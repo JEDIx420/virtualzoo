@@ -11,7 +11,7 @@ function bindTransform(mesh) {
 
 // Fine tapered tufts soften the silhouette. A tuft inherits its source
 // vertex's skin, UV and normal, so it cannot swim as a leg flexes.
-function guardHairs(mesh, bind, tiger) {
+function guardHairs(mesh, bind, tiger, lioness) {
   const src = mesh.geometry.attributes
   const num = src.position.count,
     capacity = num * 3
@@ -38,12 +38,15 @@ function guardHairs(mesh, bind, tiger) {
     position.copy(p).applyMatrix4(bind)
     const { x, y, z } = position
     const mane = x > 0.56 && x < 0.941 && y > 0.55 && Math.abs(z) > 0.092
-    if (y < 0.06 || x > 0.978 || (!mane && rng() > (tiger ? 0.68 : 0.4))) continue
+    if (lioness) {
+      if (y < 0.06 || x > 1.12 || (x > 0.982 && y > 0.906)) continue
+      if (rng() > (mane ? 0.42 : x > 0.22 ? 0.39 : 0.75)) continue
+    } else if (y < 0.06 || x > 0.978 || (!mane && rng() > (tiger ? 0.68 : 0.4))) continue
     n.fromBufferAttribute(src.normal, i).normalize()
-    const length =
-      (0.55 + 0.54 * rng()) *
-      (mane ? (tiger ? 0.017 : 0.033) : tiger ? 0.0095 : 0.009) *
-      (tiger && y > 1.108 ? 0.34 : 1)
+    let hairLength = tiger ? 0.0095 : 0.009
+    if (mane) hairLength = tiger ? 0.017 : 0.033
+    if (lioness) hairLength = x > 0.683 && y < 0.921 ? 0.014 : 0.008
+    const length = (0.55 + 0.54 * rng()) * hairLength * (tiger && y > 1.108 ? 0.34 : 1)
     const width = 0.00044 + rng() * (mane ? 0.00083 : 0.00074)
     axis.set(y < 0.5 ? -0.08 : -0.6, y < 0.55 ? -1 : -(mane ? 1 : 0.53), rng() * 0.28 - 0.14)
     tangent.copy(axis).addScaledVector(n, -axis.dot(n)).normalize()
@@ -143,10 +146,16 @@ export function coat(root, tiger, lioness = false) {
         }
       `
         )
-      if (hair)
+      if (hair || lioness)
         shader.fragmentShader = shader.fragmentShader.replace(
           '#include <normal_fragment_begin>',
-          '#include <normal_fragment_begin>\n normal *= faceDirection;'
+          hair
+            ? '#include <normal_fragment_begin>\n normal *= faceDirection;'
+            : `#include <normal_fragment_begin>
+          // The relaxed chest has a few in-turned folds. Their normals
+          // already face out, so keep the lighting continuous at the seam.
+          if (p.x>.29 && p.x<.98 && p.y>.371) normal *= faceDirection;
+          `
         )
       shader.fragmentShader =
         declarations +
@@ -194,14 +203,49 @@ export function coat(root, tiger, lioness = false) {
         ${
           lioness
             ? `
-          // Follow the reshaped nape in bind space, retaining the original
-          // detail on the ears, muzzle, eyes and around the lower jaw.
-          float ear=length((p-vec3(.87,1.24,p.z>0.?.135:-.142))*vec3(1.,.83,1.));
-          float bridge=1.-smoothstep(.83,.985,p.x-abs(p.z)*.38);
-          float collar=smoothstep(.1,.37,p.x)*smoothstep(.36,.58,p.y)*bridge;
-          float bib=1.-smoothstep(.45,.81,p.y+abs(p.z)*1.22);
-          vec3 tawny=mix(vec3(.34,.164,.062),vec3(.46,.295,.164),bib)*(.82+.32*tufts);
-          fur=mix(fur,tawny,collar*smoothstep(.026,.063,ear));
+          // Short coat, a pale throat bib and broken cheek markings. The
+          // head in the scan sits slightly off the long axis of the spine.
+          float u=p.x-.163*(p.z+.008)*smoothstep(.704,.935,p.x);
+          float side=abs(p.z-mix(.011,.154-.163*p.x,smoothstep(.7,.935,p.x)));
+          float coarse=furNoise(p*vec3(18.,28.,32.));
+          float grain=furNoise(p*vec3(347.,407.,361.));
+          float brisket=smoothstep(.404,.566,p.x)*(1.-smoothstep(.143,.232,side));
+          float neck=smoothstep(.083,.222,p.x)*smoothstep(.425-.13*brisket,.559-.11*brisket,p.y);
+
+          float forehead=smoothstep(1.125,1.173,p.y);
+          float bridge=1.-smoothstep(.874,.993,u-.026*forehead+.017*(tufts-.5));
+          float throat=1.-smoothstep(.751,.964,p.y+side*.524-.388*(u-.65));
+          float cheek=smoothstep(.633,.797,u)*(1.-smoothstep(.915,1.009,u));
+          float bib=max(throat,cheek*(1.-smoothstep(.918,1.028,p.y)));
+          float ridge=smoothstep(.943,1.144,p.y);
+          float chest=1.-smoothstep(.52,.74,p.y+.42*side);
+          float black=1.-smoothstep(.012,.055,fur.r);
+          vec3 gold=vec3(.313,.163,.067);
+          vec3 sand=vec3(.568,.39,.219);
+          vec3 tawny=mix(gold,vec3(.245,.128,.059),ridge*.64);
+          tawny=mix(tawny,sand,max(.94*bib,.49*chest));
+          float fleck=furNoise(vec3((p.x-p.y*.39)*23.,(p.y+p.x*.39)*86.,p.z*67.));
+          float run=furNoise(vec3((p.x+p.y*.44)*39.,(p.y-p.x*.44+.007*coarse)*437.,p.z*338.));
+          // Lay the neck fur down and back, towards the shoulder.
+          strands=mix(strands,run,neck*bridge);
+          tawny*=mix(vec3(1.),diffuse*vec3(1.11,1.298,1.642),.632);
+          tawny*=.76+.145*coarse+.145*tufts+.213*fleck;
+          // Darker hair along the raised ridge of each shoulder blade.
+          float blade=exp(-pow(abs((u-.469-(p.y-.779)*.346)/.076),2.))*smoothstep(.55,.775,p.y);
+          float fold=exp(-pow(abs((u-.325+(p.y-.719)*.205)/.042),2.))*smoothstep(.642,.782,p.y);
+          tawny*=1.+.107*blade-.112*fold;
+          float channel=1.-smoothstep(.005,.067,abs(side-.068-.045*(p.y-.57)));
+          tawny*=1.-.146*brisket*channel*(1.-smoothstep(.62,.814,p.y));
+          float flank=(1.-smoothstep(.265,.747,p.y))*(1.-smoothstep(.133,.473,abs(p.x)));
+          float cream=smoothstep(.421,.555,p.y)*(1.-smoothstep(.561,.718,p.y+side*.351));
+          fur*=vec3(.91,1.009,1.237);
+          fur=mix(fur,sand,cream*.42);
+          fur=mix(fur,tawny,neck*bridge);
+          // Short stipple across the forehead and the cheekbones.
+          fur*=.762+.334*grain+.142*run;
+          fur*=1.+.58*flank;
+          float accent=smoothstep(.974,1.05,u)*(1.-smoothstep(1.085,1.14,p.y));
+          fur=mix(fur,fur*vec3(.7,.762,.82),accent*black);
         `
             : ''
         }
@@ -227,7 +271,7 @@ export function coat(root, tiger, lioness = false) {
           )
     }
   }
-  if (!lioness) finish(guardHairs(mesh, rest, tiger), true)
+  finish(guardHairs(mesh, rest, tiger, lioness), true)
   finish(mesh.material)
   return (t, turn, motion, reach) => {
     const blinkTime = t * (tiger ? 1.74 : 1.47) + 0.53 * sin(t * 0.71) + (tiger ? 1.85 : 0.29)

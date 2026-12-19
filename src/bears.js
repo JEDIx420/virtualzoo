@@ -228,6 +228,7 @@ export function rigBear(h, model) {
     local.yaw = a.yaw
     local.turn = turn
     local.speed = speed / s
+    const j = (local.leap = a.leap)
     const plane = support(local, dt, reset)
     model.rotation.set(plane.roll, 0, plane.pitch, 'ZXY')
     model.position.y = plane.y
@@ -243,8 +244,9 @@ export function rigBear(h, model) {
     weight = reset ? effort : damp(weight, effort, effort > weight ? 16 : 7, dt)
     lean = reset ? 0 : damp(lean, clamp((a.acceleration || 0) * 0.008, -0.038, 0.05), 6.5, dt)
     const step = cycle * 2 * PI
-    const bound = weight * canter
-    const walk = weight - bound
+    const strideWeight = weight * (1 - (j?.lift || 0))
+    const bound = strideWeight * canter
+    const walk = strideWeight - bound
     const balance = cos(step + 0.19)
     const heft = cos(step * 2 - 1.21)
     const breathing = sin(t * 1.58 + 0.6 * sin(0.57 * t))
@@ -302,6 +304,12 @@ export function rigBear(h, model) {
       -0.055 * walk * sin(step) - flex,
       0.011 * breathing + 0.017 * walk * heft - 0.064 * bound * cos(step) - 0.065 * dip
     )
+    if (j) {
+      Spine.position.y -= 0.097 * j.load + 0.108 * j.impact
+      Spine.rotation.z += 0.139 * j.pitch + 0.047 * j.load - 0.054 * j.impact
+      Chest.rotation.z += 0.058 * j.pitch
+      Hip.rotation.z -= 0.062 * j.pitch
+    }
     Neck.position.copy(neckRest)
     Neck.position.x += 0.057 * dip
     Neck.position.y -= 0.1 * forage
@@ -332,6 +340,10 @@ export function rigBear(h, model) {
         0.027 * chewBeat * chew,
       'YXZ'
     )
+    if (j) {
+      Neck.rotation.z -= 0.137 * j.pitch - 0.07 * j.impact
+      Head.rotation.z -= 0.094 * j.lift
+    }
     // Cradle the serving between the open jaws, then pull the bite
     // back towards the tongue before the food disappears.
     muzzle.feedPoint.position.set(0.344 - 0.087 * smooth((u - 0.31) / 0.22), -0.167 - 0.038 * open, 0)

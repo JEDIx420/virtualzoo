@@ -65,6 +65,18 @@
       </header>
       <div id="middle">
         <button id="leave" class="glass pill"><i data-lucide="arrow-left"></i>Back to trail</button>
+        <div id="roster" class="glass" role="group" aria-label="Switch animal" hidden>
+          <button id="memberPrev" aria-label="Previous animal" aria-keyshortcuts="Shift+Q">
+            <i data-lucide="chevron-left"></i>
+          </button>
+          <div role="status">
+            <small>Playing as <span id="memberCount"></span></small>
+            <span id="memberName"></span>
+          </div>
+          <button id="memberNext" aria-label="Next animal" aria-keyshortcuts="Q">
+            <kbd class="desktop">Q</kbd><i data-lucide="chevron-right"></i>
+          </button>
+        </div>
       </div>
       <div id="toast" role="status" hidden></div>
       <div id="stick"><span></span></div>
@@ -82,6 +94,9 @@
             </div>
           </div>
           <div id="actions">
+            <button id="leap" class="pill primary" aria-keyshortcuts="J" hidden>
+              <i data-lucide="arrow-up-from-line"></i><span>Jump</span><kbd>J</kbd>
+            </button>
             <button id="bite" class="glass pill">
               <i data-lucide="zap"></i><span>Bite</span><kbd>Space</kbd>
             </button>
@@ -210,8 +225,16 @@
                 <dd><kbd>E</kbd></dd>
               </div>
               <div>
+                <dt>Switch animal</dt>
+                <dd><kbd>Q</kbd></dd>
+              </div>
+              <div>
                 <dt>Move / turn</dt>
                 <dd><kbd>W</kbd><kbd>S</kbd><kbd>A</kbd><kbd>D</kbd></dd>
+              </div>
+              <div>
+                <dt>Jump / special action</dt>
+                <dd><kbd>J</kbd></dd>
               </div>
               <div>
                 <dt>Bite / reach</dt>
@@ -232,6 +255,11 @@
           Drag to look around. On touchscreens, use the joystick and hold Sprint to move faster. On land, hold
           Shift while moving forward to see the saltwater crocodile or mugger bound. Tap the scene to restore
           a hidden HUD.
+        </p>
+        <p class="lesson">
+          When playing in a group, use the arrows beside the animal’s name or press Q to switch.
+          Shift + Q goes back. Press J or tap the highlighted action to leap as a lion, raise an elephant’s
+          trunk or surge as a shark. Some actions change in water.
         </p>
         <p class="lesson">
           The animal follows food until you steer. Hold Bite or Space to open the jaws, then release. Try V to
@@ -302,7 +330,10 @@
         </div>
       </div>
       <div class="loadFoot">
-        <button class="pill primary" hidden id="continue">Let’s go to the zoo!</button>
+        <div class="welcome">
+          <button class="pill primary" hidden id="continue">Welcome to the Jungle</button>
+          __ZOO_coffee__
+        </div>
         <div class="loader">
           <span id="loadingStage" role="status">Preparing the trail</span>
           <span id="percent">2%</span>

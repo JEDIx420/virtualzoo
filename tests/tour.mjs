@@ -1,6 +1,7 @@
 // Run against a local preview or a deployed Pages build via ZOO_URL.
 // The full behavioral regression uses the original zoo. Forks exercise the
 // same UI with the models, map order, labels and menus in their own config.
+import config from '../zoo.config.js'
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
@@ -67,7 +68,15 @@ try {
   await page.waitForSelector('#continue:visible,#error:visible', { timeout: 120000 })
   assert.equal(await page.locator('#error').isVisible(), false, errors.join('\n'))
   assert.equal(await page.locator('#progress').getAttribute('value'), '100')
-  assert.equal(await page.textContent('#continue'), 'Let’s go to the zoo!')
+  assert.equal(await page.textContent('#continue'), 'Welcome to the Jungle')
+  assert.equal(await page.isVisible('#coffee'), !!config.coffee)
+  if (config.coffee) {
+    assert.equal(
+      await page.getAttribute('#coffee', 'href'),
+      'https://buymeacoffee.com/' + encodeURIComponent(config.coffee)
+    )
+    assert.equal(await page.getAttribute('#coffee', 'target'), '_blank')
+  }
   await page.click('#continue')
   await page.waitForSelector('#loading', { state: 'hidden', timeout: 60000 })
   assert.equal(await page.locator('#sound').getAttribute('aria-pressed'), 'true')
@@ -206,6 +215,13 @@ try {
   await page.click('#play')
   assert.equal(await view.textContent(), 'Orbit')
   if (original) {
+    assert.equal(await page.textContent('#memberName'), 'Bull crocodile')
+    await page.keyboard.press('q')
+    assert.equal(await page.textContent('#memberName'), 'Female crocodile')
+    await page.keyboard.press('j')
+    await page.waitForSelector('#leap:disabled')
+    await page.keyboard.press('Shift+q')
+    assert.equal(await page.textContent('#memberName'), 'Bull crocodile')
     await page.click('#feed')
     await page.getByRole('button', { name: 'Chicken', exact: true }).click()
     for (const state of ['Chasing', 'Death roll', 'Floating']) {
@@ -293,6 +309,8 @@ try {
     const cameras = page.locator('#cameraList button')
     assert.equal(await cameras.count(), 5)
     await cameras.nth(3).tap()
+    assert.equal(await page.isVisible('#roster'), false)
+    assert.equal(await page.isVisible('#leap'), false)
     if (h.aviary) {
       assert.equal(await view.textContent(), 'Lookout')
       await page.tap('#play')
@@ -307,6 +325,26 @@ try {
     assert.equal(await view.textContent(), 'Far view')
     await page.tap('#play')
     assert.equal(await view.textContent(), h.snake ? 'Visitor' : 'Orbit')
+    if (original) {
+      const count = [2, 2, 2, 2, 2, 3, 4, 5][i] || 1
+      assert.equal(await page.isVisible('#roster'), count > 1)
+      assert.equal(await page.isVisible('#leap'), !h.snake)
+      if (count > 1) {
+        const seen = new Set()
+        for (let j = 0; j < count; j++) {
+          seen.add(await page.textContent('#memberName'))
+          await page.tap('#memberNext')
+        }
+        assert.equal(seen.size, count)
+        if (h.id === 'lion') {
+          await page.tap('#memberPrev')
+          assert.equal(await page.textContent('#memberName'), 'Lioness 2')
+          await page.tap('#leap')
+          await page.waitForSelector('#leap:disabled')
+          await page.waitForSelector('#leap:enabled')
+        }
+      }
+    }
     await page.keyboard.press('3')
     assert.equal(await view.textContent(), 'Close-up')
     await page.keyboard.press('1')

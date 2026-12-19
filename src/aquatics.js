@@ -122,12 +122,16 @@ function spray(root, variant) {
   const o = new T.Object3D(),
     up = new T.Vector3(0, 1, 0),
     direction = new T.Vector3()
-  return (eat, swim, level) => {
+  return (eat, swim, level, lunge) => {
     mist.visible = false
-    if (!eat || swim < 0.45) return
+    if ((!eat && !lunge) || swim < 0.45) return
     let count = 0
     for (const { start, x, z, vx, vy, vz, size } of drops) {
-      const u = 3 * eat - start
+      // The first fan follows the head leaving the water. A second sheet
+      // breaks from the sides when the shoulders come down again.
+      const u = lunge
+        ? lunge.age - lunge.windup - (start < 0.5 ? start - 0.19 : lunge.flight * (0.68 + 0.14 * start))
+        : 3 * eat - start
       if (u <= 0 || u >= vy / 4.905) continue
       const height = u * (vy - 4.905 * u)
       const radius = size * min(1, height * 24)
@@ -214,7 +218,10 @@ function crocodile(bones, root, variant, feedPoint) {
     // Skip unobserved cycles when the exhibit returns to the camera.
     const elapsed = max(dt, t - lastTime)
     lastTime = t
-    splash(eat, swim, -y)
+    const j = a.leap
+    const height = j ? j.height / j.size : 0
+    const lunge = j?.kind === 'lunge'
+    splash(eat, swim, -y - height, lunge && j)
     const live = a.meal?.live
     const strike = live ? a.meal.strike : 0
     const hold = live ? smooth(eat * 20) * (1 - smooth((eat - 0.83) * 6)) : 0
@@ -222,7 +229,7 @@ function crocodile(bones, root, variant, feedPoint) {
     const v = abs(speed)
     const move = min(1, v * 1.46 + 0.46 * abs(turn))
     support = damp(support, move, 7, dt)
-    const walk = support * (1 - swim)
+    const walk = support * (1 - swim) * (1 - (j?.lift || 0))
     const spin = sin(roll * PI)
     const fold = max(swim, spin)
     const breath = sin(t * 1.14 + 0.26 * sin(0.64 * t)) + 0.12 * sin(t * 2.31)
@@ -231,11 +238,13 @@ function crocodile(bones, root, variant, feedPoint) {
     const gait = feet.advance(dt, a, fold, strike)
     const stride = gait.cycle * TAU
     const level = walk * (1 - 0.82 * gait.bound)
-    wave += elapsed * (1.05 + min(6.8, v * 1.83) + spin * 3)
+    wave += elapsed * (1.05 + min(6.8, v * 1.83) + spin * 3 + (lunge ? j.drive * 3.4 : 0))
     const sway =
       (gharial ? 0.13 : mugger ? 0.104 : 0.092) * sin(stride + 0.36) * level + 0.056 * sin(wave) * swim
     coil = damp(coil, turn, 4.2, dt)
-    jaw = damp(jaw, bite, bite > jaw ? 16 : 32, dt)
+    const snap = lunge ? j.lift * smooth((0.57 - j.phase) / 0.15) * 0.7 : 0
+    const opening = max(bite, snap)
+    jaw = damp(jaw, opening, opening > jaw ? 16 : 32, dt)
     const alert = smooth(0.5 + 0.5 * sin(0.62 * t + 0.78 * sin(0.91 * t)))
     const gape =
       (live ? 0 : alligator ? 0.047 : gharial ? 0.079 : mugger ? 0.24 : 0.16) *
@@ -292,6 +301,17 @@ function crocodile(bones, root, variant, feedPoint) {
         0.56 * gait.pitch -
         0.69 * gait.flex
     )
+    if (j) {
+      // Drive the upper body out with the tail still pushing underwater.
+      // The snout levels first as the breast settles back onto the surface.
+      // A landing animal meets the bank with its forefeet. Limit the
+      // nose-down angle so the long lower jaw clears the substrate.
+      const thrust = lunge ? 0.156 * j.lift + 0.218 * j.pitch : max(-0.031, 0.101 * j.pitch)
+      Body.position.y -= 0.042 * j.load + 0.034 * j.impact
+      Body.rotation.z += thrust - gait.pitch * j.lift
+      Chest.rotation.z += 0.19 * thrust - 0.061 * j.load
+      Neck.rotation.z += 0.24 * thrust - 0.091 * j.impact
+    }
     Skull.rotation.z = 0.005 * breath + (live ? 0.58 : 0.46) * jaw + gape + 0.125 * tilt
     Jaw.rotation.z = -0.012 - 0.31 * jaw - 0.006 * breath - 0.19 * gape
     if (variant) {
@@ -356,7 +376,7 @@ function crocodile(bones, root, variant, feedPoint) {
     // trails along the shore even while the front half is already afloat.
     let tx = -0.36,
       tz = 0,
-      ty = rise - 0.52 * Body.rotation.z + 1.244 * heave
+      ty = rise - 0.52 * Body.rotation.z + 1.244 * heave + height
     let bend = sway,
       pitch = Body.rotation.z
     for (let i = 0; i < tail.length; i++) {
@@ -429,7 +449,11 @@ function sharkSwim(bones, id, feedPoint, membrane) {
     }
   }
   return (dt, a) => {
-    const { time: t, speed, turn, bite, eat, pitch = 0, acceleration = 0, gaze = 0, meal } = a
+    const { time: t, speed, turn, bite, eat, acceleration = 0, gaze = 0, meal } = a
+    // Send the climb through the existing vertebral history too. The tail
+    // is still climbing when the nose tips down over the crest.
+    const lift = a.leap?.lift || 0
+    const pitch = clamp((a.pitch || 0) * (1 - lift * 0.66) + (a.leap?.pitch || 0), -0.81, 0.81)
     if (t < lastTime) {
       arc.fill(0)
       climb.fill(pitch)
@@ -467,7 +491,7 @@ function sharkSwim(bones, id, feedPoint, membrane) {
       hammer && !meal
         ? moving * Math.tanh(2.25 * sin(t * 0.216 + 0.36 * sin(t * 0.13))) * smooth((t - 1.5) / 3.6)
         : 0
-    dorsum = damp(dorsum, roll * (1 - smooth(abs(turn) / 0.37)), meal ? 1.74 : 0.68, dt)
+    dorsum = damp(dorsum, roll * (1 - smooth(abs(turn) / 0.37)) * (1 - lift), meal || lift ? 1.74 : 0.68, dt)
     power = damp(power, clamp(acceleration * 0.19 + abs(turn) * 0.34 + strike * 0.7, 0, 1), 5.6, dt)
     const surge = smooth(cruiseEffort(t))
     const shake = meal?.live

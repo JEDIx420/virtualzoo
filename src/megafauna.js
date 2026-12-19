@@ -175,6 +175,17 @@ function elephant(scene, clips) {
     head.rotateZ(glance * 0.57)
     head.rotateY(glance * 0.12)
     head.rotateX(balance * (0.017 * sin(2 * step - 1.27) + 0.37 * lean))
+    // Elephants keep the feet in support. Lift the poll before the trunk,
+    // passing a curl down its length and fanning both ears on the upswing.
+    const j = a.leap
+    const raise = j
+      ? smooth((j.age / j.windup - 0.52) / 1.55) *
+        smooth((j.windup + j.flight + j.settle - j.age) / (1.32 * j.settle))
+      : 0
+    if (j) {
+      neck.rotateX(-0.072 * raise + 0.024 * j.load)
+      head.rotateX(-0.207 * raise + 0.059 * j.load)
+    }
     // The muscular root opens first. The outer margin folds back on the
     // downstroke and trails the return, independently on either side.
     const clock = t * (1 + young * 0.37)
@@ -183,7 +194,7 @@ function elephant(scene, clips) {
       const beat = clock * 5.93 + i * 0.39 + 0.25 * sin(t * 1.1)
       const amplitude = fan * (1 - 0.61 * running) * (1 - 0.42 * feeding)
       const bounce = balance * cos(2 * step - 0.44 * i)
-      ear.rotateX((0.2 + 0.18 * sin(beat)) * amplitude + 0.045 * bounce)
+      ear.rotateX((0.2 + 0.18 * sin(beat)) * amplitude + 0.045 * bounce + 0.28 * raise)
       top.rotateX(0.094 * amplitude * sin(beat - 0.64) + 0.024 * bounce)
       middle.rotateX(0.146 * amplitude * sin(beat - 0.95))
       low.rotateX(0.123 * amplitude * sin(beat - 1.36) - 0.047 * bounce)
@@ -194,7 +205,7 @@ function elephant(scene, clips) {
     let fore = 6.5 * lean + 0.071 * balance * cos(2 * step)
     const follow = reset ? 1 : 1 - Math.exp(-29 * dt)
     const curl = smooth((sin(clock * 0.71) + 0.47 * sin(clock * 1.23) - 0.34) * 1.44)
-    const loose = (1 - feeding) * (1 - 0.4 * running)
+    const loose = (1 - feeding) * (1 - 0.4 * running) * (1 - raise)
     for (let i = 0; i < trunk.length; i++) {
       sway[i] += (lateral - sway[i]) * follow
       swing[i] += (fore - swing[i]) * follow
@@ -203,6 +214,14 @@ function elephant(scene, clips) {
       const tip = smooth((i - 8) / 7)
       trunk[i].rotateX(loose * (0.076 * fore + 0.012 * sin(1.65 * clock - i * 0.21) + tip * 0.099 * curl))
       trunk[i].rotateZ(loose * (0.077 * lateral + 0.012 * sin(1.28 * clock - i * 0.18)))
+      if (j) {
+        const delay = i / 15
+        const wave =
+          smooth((j.age / j.windup - 0.77 - 0.94 * delay) / 1.65) *
+          smooth((j.windup + j.flight + j.settle - j.age) / j.settle - 0.5 * (1 - delay))
+        trunk[i].rotateX(-(0.21 + 0.052 * cos(i * 0.41) + 0.023 * sin(6 * j.phase - i * 0.33)) * wave)
+        trunk[i].rotateZ(wave * sin(PI * j.phase - delay) * 0.021)
+      }
     }
   }
   return { update, feedPoint }
@@ -323,6 +342,13 @@ function hippo(scene) {
     torso.rotation.x = 0.036 * sin(stride) * shift + 0.011 * breathing - bend * clamp(speed * 0.3, -1, 1)
     torso.rotation.y = bend * 0.58 + 0.029 * shift * sin(stride + 0.5) - 0.021 * supportTwist
     torso.rotation.z = -loading * (1 - 0.84 * water) + 0.006 * cos(stride * 2) * shift - 0.025 * gulp
+    const j = a.leap
+    if (j) {
+      const push = j.kind === 'push'
+      torso.position.y -= 0.049 * j.load + (push ? 0.025 : 0.059) * j.impact
+      torso.rotation.z += (push ? 0.092 * j.pitch : 0.058 * j.lift) - 0.041 * j.impact
+      if (!push) torso.position.z -= 0.052 * j.lift
+    }
     // The loaded diagonal braces the forward shoulder while the opposite
     // hip pushes off. Buoyancy gradually unloads both feet.
     let diagonal = 0
@@ -332,7 +358,7 @@ function hippo(scene) {
     }
     supportTwist = damp(supportTwist, diagonal, 8, dt)
 
-    resting = effort > 0.06 || a.meal || bite > 0.04 ? 0 : resting + dt
+    resting = effort > 0.06 || a.meal || bite > 0.04 || j ? 0 : resting + dt
     graze = damp(graze, (a.forage || 0) * (1 - swim), 5, dt)
     const yawn = (1 - graze) * smooth((resting - 2.2) / 1.14) * smooth((5.2 - resting) / 1.25) * (1 - swim)
     const chew = eat ? smooth((eat - 0.2) * 9) * smooth((1 - eat) * 6) : 0
@@ -346,6 +372,7 @@ function hippo(scene) {
       -0.73 -
       0.58 * scene.rotation.z * water +
       0.235 * water +
+      (j ? 0.154 * j.lift - 0.079 * j.impact : 0) +
       0.53 * liftHead -
       0.24 * gulp -
       0.178 * dip -

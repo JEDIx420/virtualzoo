@@ -185,9 +185,34 @@ export function makeLeg(model, ankle, fore, sole, x, z, aquatic = false) {
     anchor.z = az + pad.x * s + pad.z * c
     const support = height(a, anchor.x, anchor.z)
     const water = aquatic ? smooth((-support - 0.049) / 0.135) * a.swim : 0
-    const weight = (1 - smooth(lift * swingEffort * 3.1)) * (1 - water)
+    let weight = (1 - smooth(lift * swingEffort * 3.1)) * (1 - water)
     const raise = lift * swingEffort * clearance * (1 - 0.53 * water)
     pad.y = support + (float - support) * water + raise - (compact ? 0.005 : 0.009)
+    const j = a.leap
+    let curl = 0
+    if (j?.lift && compact) {
+      if (j.kind === 'stamp') {
+        // One front foot lifted deliberately. Keep the other three on
+        // the existing stance solver throughout the weight transfer.
+        if (fore && side > 0) {
+          const up = j.lift * smooth((1 - j.phase) / 0.32)
+          pad.y += 0.186 * up
+          pad.x += 0.138 * up
+          weight *= 1 - up
+          curl = -0.163 * up
+        }
+      } else {
+        const u = j.phase,
+          reach = smooth((u - 0.08) / 0.54)
+        const free = j.lift * (fore ? smooth((1 - u) / 0.2) : smooth(u / 0.18))
+        const stretch = fore ? -0.071 + 0.401 * reach : -0.298 + 0.43 * smooth((u - 0.36) / 0.55)
+        pad.x += (x + stretch * (aquatic ? 0.78 : 1) - pad.x) * free
+        pad.z += (z - pad.z) * free
+        pad.y += (0.124 + 0.116 * sin(PI * u) - pad.y) * free
+        curl = (fore ? -0.53 + 0.57 * reach : -0.53 + 0.24 * reach) * free
+        weight *= j.height > 0 ? 0 : 1 - free
+      }
+    }
     contact.x = anchor.x
     contact.z = anchor.z
     contact.load = weight
@@ -229,7 +254,7 @@ export function makeLeg(model, ankle, fore, sole, x, z, aquatic = false) {
     const twist = clamp(Math.atan2(sin(yaw - heading), cos(yaw - heading)), -0.24, 0.24)
     ankleRotation.copy(neutral).premultiply(delta.setFromAxisAngle(Y, twist))
     const roll = -sin(2 * PI * recovery) * lift * swingEffort * (a.speed < 0 ? -0.34 : 0.34)
-    ankleRotation.premultiply(delta.setFromAxisAngle(tangent.set(0, 0, 1), roll - water * 0.29))
+    ankleRotation.premultiply(delta.setFromAxisAngle(tangent.set(0, 0, 1), roll - water * 0.29 + curl))
     const rise = height(a, anchor.x + 0.17, anchor.z) - height(a, anchor.x - 0.17, anchor.z)
     const tilt = height(a, anchor.x, anchor.z + 0.17) - height(a, anchor.x, anchor.z - 0.17)
     normal.set(-rise * c - tilt * s, 0.34, rise * s - tilt * c).normalize()

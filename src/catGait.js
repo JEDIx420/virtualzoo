@@ -182,6 +182,31 @@ function makeLeg(bones, fore, side) {
     contact.weight = weight
     contact.reach = paw.position.x - base.x
     contact.extended = outside
+    const j = a.leap
+    if (j?.lift) {
+      // Continue planning the next print under the trajectory. Release the
+      // forepaws first and tuck the hind feet through the forepaw landing.
+      const u = j.phase
+      const free = j.lift * (fore ? 1 - smooth((u - 0.77) / 0.23) : smooth(u / 0.14))
+      const reach = smooth((u - 0.08 + side * 0.028) / 0.42)
+      const tuck = smooth((u - 0.42 - side * 0.043) / 0.49)
+      const stride = fore ? 0.57 + 0.61 * reach - 0.25 * tuck : -1.08 + 0.73 * tuck
+      const up = fore
+        ? 0.21 + 0.17 * sin(PI * reach) + 0.076 * reach - 0.21 * tuck
+        : 0.097 + 0.163 * sin(PI * u) + 0.039 * tuck
+      paw.position.x += (stride + 0.044 * side - paw.position.x) * free
+      paw.position.y += (pad.y + up - paw.position.y) * free
+      paw.position.z += (side * (fore ? 0.151 : 0.185) - paw.position.z) * free
+      paw.rotation.x *= 1 - free
+      paw.rotation.y *= 1 - free
+      const roll = fore ? -0.96 + 0.93 * reach : -0.96 + 0.71 * tuck
+      paw.rotation.z += (roll - paw.rotation.z) * free
+      rising += ((fore ? 0.98 - 0.96 * reach : 0.47 * tuck) - rising) * free
+      const support = j.height > 0 ? 0 : 1 - free
+      contact.load *= support
+      contact.weight *= support
+      contact.planted &&= support > 0.99
+    }
   }
   function solve(g, body) {
     const { spineBob, motion, run } = g

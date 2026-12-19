@@ -226,18 +226,27 @@ export function crocodileSteps(bones, variant, root) {
         pin.y - y + lift * clearance,
         dz * c - dx * s + side * (0.05 + 0.11 * run) * lift
       )
+      const j = a.leap
+      if (j?.lift && fold < 1) {
+        const u = j.phase
+        const free = j.lift * (front ? smooth((1 - u) / 0.21) : smooth(u / 0.16))
+        const sweep = front ? 0.15 * sin(PI * u) : -0.21 + 0.23 * smooth(u)
+        xyz.x += (reach + sweep - xyz.x) * free
+        xyz.y += (sole + 0.096 + 0.078 * sin(PI * u) - xyz.y) * free
+        xyz.z += (spread - xyz.z) * free
+      }
       // Retract feet progressively when weight transfers from land to water.
       hip.rotation.set(-0.17 * side, -side * (front ? 0.86 : 0.97), 0, 'YXZ')
       knee.rotation.set(-0.21 * side, -side * (front ? 0.69 : 0.29), front ? 0.18 : -0.18)
       ankle.rotation.set(0, -side * 0.23, 0)
       l.solve(xyz, front ? chest : body, lift, swing, 1 - smooth(fold), run)
-      ankle.userData.planted = !l.air && fold < 0.08
+      ankle.userData.planted = !l.air && fold < 0.08 && !j?.height
       ankle.userData.contact = pin
       const footprint = ankle.userData.stance
       footprint.x = pin.x
       footprint.z = pin.z
       const contact = smooth(phase / 0.047) * smooth((duty - phase) / 0.076)
-      footprint.load = (1 - fold) * (l.settle ? 1 - lift : 1 + load * (contact - 1))
+      footprint.load = (1 - fold) * (1 - (j?.lift || 0)) * (l.settle ? 1 - lift : 1 + load * (contact - 1))
     }
   }
   return { advance, place }

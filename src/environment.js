@@ -449,8 +449,9 @@ export async function buildWorld(scene, layout) {
     park(px, pz, time, immersion, camera)
     wind(time)
 
-    const cx = inside ? h.x + a.x : x,
-      cz = inside ? Math.min(-9, a.z) : visitorZ - 10
+    const subject = a.player || a
+    const cx = inside ? h.x + subject.x : x,
+      cz = inside ? Math.min(-9, subject.z) : visitorZ - 10
     sun.target.position.set(cx, 0, cz)
     sun.position.set(
       cx + T.MathUtils.lerp(26 * east, 17, immersion),

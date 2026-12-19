@@ -67,7 +67,7 @@ We adjusted the stance, muzzle and tusks, added a 19-joint skeleton and skin wei
 
 ### Group variants
 
-The smaller crocodile and tigress, lionesses, elephant cow and young, and hippo mother and calves adapt the respective models credited above. The runtime changes include individual size and colour, a reshaped neck and ears for the lionesses, and altered proportions and tusks for the elephants. The elephant variants retain the AnimalAnimator.com attribution and CC BY 4.0 license.
+The smaller crocodile and tigress, lionesses, elephant cow and young, and hippo mother and calves adapt the respective models credited above. The runtime changes include individual size and colour, reshaped heads, necks, chests and ears with individual coat shading for the lionesses, and altered proportions and tusks for the elephants. The elephant variants retain the AnimalAnimator.com attribution and CC BY 4.0 license.
 
 ### Live prey
 

@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { clearAngle, roster, cycleMember, control, playerSubject } from './player.js'
+import { triggerLeap, leapLabel } from './leap.js'
 import { createBear } from './bears.js'
 import { createSnake } from './snakes.js'
 import { createAviary, aviaryViews } from './aviary.js'
@@ -43,7 +45,7 @@ function position() {
 function poseRoot(rig, a) {
   if (a.h.aviary || a.h.snake) rig.root.position.set(a.h.x, 0, 0)
   else {
-    rig.root.position.set(a.h.x + a.x, a.y, a.z)
+    rig.root.position.set(a.h.x + a.x, a.y + (a.leap?.height || 0), a.z)
     rig.root.rotation.y = -a.yaw
   }
 }
@@ -62,6 +64,7 @@ let tracking = false,
   visitor,
   azimuth,
   elevation,
+  clearance = 0,
   distance,
   zoom = 1
 const focus = new T.Vector3(),
@@ -126,6 +129,7 @@ function select(i) {
   resetFocus()
 }
 function jump(i) {
+  if (playing) control(animals[index])
   Object.assign(motion, { keys: {}, dx: 0, dy: 0, held: false, sprint: false })
   const a = animals[i],
     h = a.h
@@ -164,17 +168,37 @@ function switchMode() {
   tracking = true
   const a = animals[index]
   if (!playing) {
-    visitor.yaw = atan2(a.h.x + a.x - visitor.x, visitor.z - a.z)
-    visitor.pitch = atan2(a.y + a.h.height - 1.91, hypot(a.h.x + a.x - visitor.x, visitor.z - a.z))
-    a.wait = 2
+    const body = a.player || a
+    visitor.yaw = atan2(h.x + body.x - visitor.x, visitor.z - body.z)
+    visitor.pitch = atan2(
+      body.y + h.height * (body.scale || 1) - 1.91,
+      hypot(h.x + body.x - visitor.x, visitor.z - body.z)
+    )
+    tracking = !a.player
+    control(a)
   }
   ui.location(a, index, playing)
   mode = 0
   resetFocus()
 }
-function resetFocus() {
+function cycle(delta) {
+  const lead = animals[index]
+  if (!playing || !lead.hunters.length) return
+  cycleMember(lead, delta)
+  followed = null
+  chaseRange = 0
+  changeCamera(mode)
+  ui.player()
+}
+function leap() {
   const a = animals[index]
-  focus.set(a.h.x + a.x, a.y + a.h.height, a.z)
+  if (!playing || a.meal || ui.paused) return
+  triggerLeap(a.player || a, a.h)
+}
+function resetFocus() {
+  clearance = 0
+  const a = playerSubject(animals[index])
+  focus.set(a.h.x + a.x, a.y + a.h.height * (a.scale || 1), a.z)
   azimuth = playing ? 1.46 : 1.14
   elevation = a.h.ocean ? 0.06 : 0.29
   distance = [6.4, 4.45, 4.55, 8.7, 6.3, 7.65, 6.6][a.h.slot] * (a.h.rigSize || 1)
@@ -208,9 +232,10 @@ function changeCamera(choice) {
     elevation = [0, 0.35, 0.22, 0.53, 1.46][mode]
     return
   }
-  if (mode === 1) azimuth = animals[index].yaw + PI - 0.32
+  const body = animals[index].player || animals[index]
+  if (mode === 1) azimuth = body.yaw + PI - 0.32
   if (mode === 2) {
-    const yaw = animals[index].yaw
+    const yaw = body.yaw
     // Pick a side once per shot, favouring open water behind the shark.
     // Re-evaluating it during a turn would flip the camera across its face.
     closeSide = h.ocean && sin(yaw + 0.98) < sin(yaw - 0.98) ? -1 : 1
@@ -223,6 +248,8 @@ function look(dx, dy) {
   tracking = false
   if ((playing || mode) && !habitats[index].aviary) {
     azimuth += dx * 0.006
+    elevation += clearance
+    clearance = 0
     elevation = clamp(elevation + dy * 0.006, animals[index].h.ocean ? -0.78 : 0.07, 1.5)
   } else {
     visitor.yaw = angle(visitor.yaw - dx * 0.005)
@@ -302,6 +329,15 @@ let followed,
   chaseRange = 0
 function huntSubject(lead) {
   const m = lead.meal
+  if (playing) {
+    // Don't transfer the controls or the camera when another hunter wins.
+    const body = playerSubject(lead)
+    const eating = m && (!m.live || m.stage === 'eat')
+    const other = eating && (m.recipient || m.winner || lead) !== (lead.player || lead)
+    if (other || (m?.live && lead.player?.manual > 0)) return { ...body, meal: null, roll: 0, eat: 0 }
+    return body
+  }
+  if (tracking && m?.recipient) return playerSubject({ ...lead, player: m.recipient })
   if (!tracking || !m?.live || !lead.hunters.length || (!m.auto && !m.winner)) {
     followed = null
     return lead
@@ -417,7 +453,12 @@ function view(dt) {
         : a.meal?.stage === 'flight'
           ? (v.z - a.meal.z) * 0.44 + z * 0.56
           : z
-      const y = a.y + h.height - (a.rest || 0) * 0.34 - 1.91 + (a.meal?.stage === 'flight' ? 0.89 : 0)
+      const y =
+        a.y +
+        h.height * (a.scale || 1) -
+        (a.rest || 0) * 0.34 -
+        1.91 +
+        (a.meal?.stage === 'flight' ? 0.89 : 0)
       v.yaw += angle(atan2(dx, dz) - v.yaw) * (1 - Math.exp(-5 * dt))
       v.pitch = damp(v.pitch, atan2(y, hypot(dx, dz)) - (camera.aspect < 0.82 ? 0.096 : 0.056), 5, dt)
     }
@@ -491,11 +532,17 @@ function view(dt) {
       : 0
   const target = cameraTarget.set(
     h.x + a.x + offset * cos(a.yaw),
-    a.y + h.height * (a.scale || 1) - (a.rest || 0) * 0.34 - (holding && !h.ocean ? 0.15 : 0),
+    a.y +
+      (a.leap?.height || 0) * 0.64 +
+      h.height * (a.scale || 1) -
+      (a.rest || 0) * 0.34 -
+      (holding && !h.ocean ? 0.15 : 0),
     a.z + offset * sin(a.yaw)
   )
   if (mode === 2) {
-    const ahead = h.id === 'crocodile' ? h.reach * 0.54 : [1.03, 0.67, 0.71, 1.27, 0.87, 1.13, 1.01][h.slot]
+    const ahead =
+      (a.scale || 1) *
+      (h.id === 'crocodile' ? h.reach * 0.54 : [1.03, 0.67, 0.71, 1.27, 0.87, 1.13, 1.01][h.slot])
     target.x = h.x + a.x + ahead * cos(a.yaw)
     target.z = a.z + ahead * sin(a.yaw)
     target.y += [-0.09, 0.028, 0.01, 0.24, 0.06, -0.12, -0.084][h.slot]
@@ -567,13 +614,19 @@ function view(dt) {
         : mode === 1
           ? distance * 1.18
           : distance + (hunting ? 0.61 : 0.42) * pursuit
-  const d = range * zoom * (wide || high ? 1 : aspect)
+  const framing = !playing || wide || high || hunting ? 1 : Math.pow(a.scale || 1, 0.78)
+  const d = range * zoom * (wide || high ? 1 : aspect) * framing
   const w = h.ocean ? 31 : 17.35
-  const ex = clamp(focus.x + d * cos(azimuth) * cos(elevation), h.x - w, h.x + w)
-  const ez = clamp(focus.z + d * sin(azimuth) * cos(elevation), h.ocean ? -61 : -31, -1.24)
-  const extra = max(0, d * cos(elevation) - hypot(ex - focus.x, ez - focus.z))
+  const lead = animals[index]
+  const check = playing && tracking && mode <= 2 && !feeding && lead.hunters.length
+  const rise = check ? max(0, clearAngle(lead, focus, azimuth, d) - elevation) : 0
+  clearance = damp(clearance, rise, rise > clearance ? 9 : 3, dt)
+  const pitch = elevation + clearance
+  const ex = clamp(focus.x + d * cos(azimuth) * cos(pitch), h.x - w, h.x + w)
+  const ez = clamp(focus.z + d * sin(azimuth) * cos(pitch), h.ocean ? -61 : -31, -1.24)
+  const extra = max(0, d * cos(pitch) - hypot(ex - focus.x, ez - focus.z))
   const ey = clamp(
-    focus.y + d * sin(elevation) + extra * (mode === 2 ? 0.41 : 0.82),
+    focus.y + d * sin(pitch) + extra * (mode === 2 ? 0.41 : 0.82),
     max(h.ocean ? -6 : 0.39, ground(h, ex - h.x, ez) + 0.39),
     h.ocean ? 10.5 : 42
   )
@@ -595,7 +648,7 @@ function frame(ms) {
   // The map freezes the world. Keep the mixer current, but leave the GPU
   // free for panning and pinching over the last rendered frame.
   if (ui.paused) {
-    const a = animals[index]
+    const a = playerSubject(animals[index])
     ui.tick(a, label(a), playing, !!rigs[index], visitor.yaw, false, camera)
     requestAnimationFrame(frame)
     return
@@ -612,6 +665,7 @@ function frame(ms) {
   )
   const run = motion.sprint || k.ShiftLeft || k.ShiftRight
   if (!playing) walk(dt, drive, side, run)
+  const input = { drive, side, run, held: motion.held }
   const site = park.stops[index],
     p = position()
   for (const [i, a] of animals.entries()) {
@@ -626,30 +680,24 @@ function frame(ms) {
     const n = Math.ceil(dt / 0.025),
       count = a.meals
     for (let j = 0; j < n; j++) {
-      step(
-        a,
-        dt / n,
-        active && playing,
-        playing && active ? drive : 0,
-        playing && active ? side : 0,
-        playing && active && motion.held,
-        run
-      )
-      const winner = a.meal?.winner
-      const actor = winner ? { ...a, meal: null, roll: 0, eat: 0, bite: 0 } : a
+      if (active && playing && !a.player) step(a, dt / n, true, drive, side, motion.held, run)
+      else step(a, dt / n)
+      const actor = a.meal?.winner || a.meal?.recipient ? { ...a, meal: null, roll: 0, eat: 0, bite: 0 } : a
       if (rig.root.visible) {
         if (a.h.aviary || a.h.snake) {
           if (j === n - 1) rig.update(dt, a)
-        } else rig.update(dt / n, active ? ui.pose(actor) : actor)
+        } else rig.update(dt / n, active && !a.player ? ui.pose(actor) : actor)
       }
-      rig.group.update(dt / n, a, rig.root.visible)
+      const voice = a.player ? ui.pose({ h: a.h, meal: a.meal, bite: 0 }).bite : 0
+      rig.group.update(dt / n, a, rig.root.visible, a.player ? input : undefined, voice)
     }
     if (active && count !== a.meals)
       ui.toast(remaining(a) ? 'Meal finished' : 'Full · feeding resumes in ' + digestion / 60 + ' minutes')
     poseRoot(rig, a)
   }
   const a = animals[index]
-  displayMeal(a, rigs[index])
+  const recipient = a.meal?.recipient
+  displayMeal(recipient ? { ...recipient, h: a.h, meal: a.meal } : a, recipient?.rig || rigs[index])
   const winner = a.meal?.winner
   displayPrey(
     a.h.snake ? { ...a, meal: null } : subject(a, winner),
@@ -674,7 +722,16 @@ function frame(ms) {
   view(elapsed)
   const inside = playing || (!a.h.aviary && mode !== 0)
   world.update(index, inside ? a.h.x : visitor.x, a, time, inside, animals, rigs, visitor.z, camera)
-  ui.tick(a, label(a), playing, !!rigs[index], visitor.yaw, !playing && hypot(side, drive) > 0.1, camera)
+  const body = playerSubject(a)
+  ui.tick(
+    body,
+    label(body),
+    playing,
+    !!rigs[index],
+    visitor.yaw,
+    !playing && hypot(side, drive) > 0.1,
+    camera
+  )
   renderer.render(scene, camera)
   if (!slow && time > 2 && time < 12 && elapsed > 0.07 && ++poorFrames > 14) {
     slow = 1
@@ -705,7 +762,11 @@ async function init() {
     changeCamera,
     look,
     feed,
-    bite: () => act(animals[index]),
+    roster: () => roster(animals[index]),
+    cycle,
+    leap,
+    leapLabel: () => leapLabel(animals[index].player || animals[index], habitats[index]),
+    bite: () => act(animals[index].player || animals[index]),
     zoom: (d) =>
       (zoom = clamp(
         zoom * Math.exp(d),

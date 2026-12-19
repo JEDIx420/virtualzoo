@@ -180,7 +180,11 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
     }
     previous = t
     const g = feet.advance(a, dt)
-    const { motion, run, phase } = g
+    const j = a.leap
+    const grounded = 1 - (j?.lift || 0)
+    const motion = g.motion * grounded,
+      run = g.run * grounded,
+      phase = g.phase
     // Settle on the hindquarters first. Lower the chest between extended
     // forelegs, leaving the head free to scan the enclosure and breathe.
     const folded = smooth((a.rest || 0) / 0.87)
@@ -239,7 +243,7 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
       0.064 * motion * run * cos(step - 0.96) +
       0.011 * walk * sin(2 * step - 0.39) -
       0.025 * ready
-    const front =
+    let front =
       -(tiger ? 0.41 : 0.469) * reclining +
       0.098 * launch -
       0.074 * stalking -
@@ -252,7 +256,7 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
       0.067 * run +
       foreStride +
       0.021 * push
-    const back =
+    let back =
       -(tiger ? 0.479 : 0.529) * folded -
       0.045 * stalking -
       0.059 * launch -
@@ -265,6 +269,12 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
       0.061 * run +
       hipStride -
       0.029 * push
+    if (j) {
+      // Load the haunches, extend through take-off, then land shoulder
+      // first. The forequarters flex more deeply as they take the weight.
+      front += 0.107 * j.pitch - 0.124 * j.load - 0.187 * j.impact
+      back -= 0.086 * j.pitch + 0.194 * j.load + 0.113 * j.impact
+    }
     const sway = 0.009 * still * sin(t * 0.79) + 0.023 * ready * rotate
     const spineBob = (front + back) * 0.43 + 0.054 * gather
     g.spineBob = spineBob
@@ -287,6 +297,13 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
       -0.097 * gather - 0.095 * reach
     )
     Hip.rotation.set(0.65 * bank - 0.91 * g.hindSway, g.rearTwist + 0.067 * turn, 0.119 * gather)
+    if (j) {
+      const arch = j.lift * cos(PI * (j.phase - 0.38)) - j.load - j.impact
+      Chest.position.x += 0.046 * arch
+      Hip.position.x -= 0.037 * arch
+      Chest.rotation.z += 0.095 * j.pitch + 0.054 * arch
+      Hip.rotation.z += 0.113 * j.pitch - 0.051 * arch
+    }
     feet.solve(a, dt, front, back)
 
     // During a pounce, lead with the muzzle before curling the neck down.
@@ -328,6 +345,12 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
       0.084 * tension +
       0.108 * sin(PI * swallow)
     Head.rotation.x = 0.054 * sin(0.95 * t) * still + 0.04 * neckTurn + 0.037 * chew * sin(t * 6.13)
+    if (j) {
+      Neck.position.x += 0.058 * j.lift
+      Neck.rotation.z -= 0.12 * j.pitch - 0.052 * j.impact
+      Head.rotation.z -= 0.09 * j.lift
+      Head.rotation.y *= 1 - j.lift
+    }
     Jaw.rotation.z = -0.52 * bite - 0.13 * chew * (0.5 + 0.5 * sin(eat * PI * 13.6))
     if (grip) pin(a, grip)
     revealTeeth(-Jaw.rotation.z)
@@ -357,6 +380,8 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
         0.019 * sin(wave) -
         0.03 * reach -
         (i < 3 ? Math.max(0, slope) * 0.38 : 0)
+      if (j && i < 4)
+        segment.rotation.z -= (0.176 * j.lift + 0.084 * j.pitch + 0.086 * j.impact) * (1 - i * 0.16)
     }
   }
   update(0, { time: 0, speed: 0, turn: 0, bite: 0, eat: 0 })

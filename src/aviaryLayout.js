@@ -1,10 +1,10 @@
 // Look through the roosts into the main flight space. The eye positions are
 // also the four vertices of the indoor boardwalk (see trails.js).
 export const aviaryViews = [
-  { name: 'Archway', eye: [0, 1.91, 0], target: [4.4, 4.45, -9.7] },
-  { name: 'Canopy', eye: [-6, 1.91, -10], target: [-12.3, 4.42, -17.1] },
-  { name: 'Crossing', eye: [3, 1.91, -19], target: [-5.7, 4.82, -26.6] },
-  { name: 'Lookout', eye: [7, 1.91, -28], target: [14.85, 4.46, -32.35] },
+  { name: 'Archway', eye: [0, 1.91, 0], target: [2.6, 5.49, -11] },
+  { name: 'Canopy', eye: [-6, 1.91, -10], target: [-12.4, 4.87, -17.9] },
+  { name: 'Crossing', eye: [3, 1.91, -19], target: [-7, 5.6, -24.1] },
+  { name: 'Lookout', eye: [7, 1.91, -28], target: [10.2, 4.87, -16.26] },
   { name: 'Skywatch', eye: [3, 1.91, -19], target: [-6, 8.2, -21] },
 ]
 
@@ -77,9 +77,37 @@ const groves = [
     ],
   ],
 ]
-export function roosts(big) {
+// Open forks give the residents somewhere to land before a second bird
+// departs. The habitat and the flight planner use identical grip points.
+const empty = [
+  [
+    13.6,
+    -10.6,
+    [
+      ['green', 'condor', 3.91, 2.22, 2.4],
+      ['blue', null, 3.13, 1.89, -1.64],
+    ],
+  ],
+  [
+    -11.6,
+    -22.1,
+    [
+      ['scarlet', 'king', 3.72, 2.22, 0.27],
+      ['cobalt', null, 3.12, 1.88, -1.37],
+    ],
+  ],
+  [
+    -1.46,
+    -30.9,
+    [
+      ['palm', 'beard', 3.37, 1.97, 0.69],
+      ['rainbow', null, 3.85, 1.83, 2.28],
+    ],
+  ],
+]
+export function roosts(big, includeEmpty = false) {
   const sites = []
-  for (const [cx, cz, branches] of groves) {
+  for (const [cx, cz, branches] of includeEmpty ? [...groves, ...empty] : groves) {
     for (const [parrot, vulture, height, span, angle] of branches) {
       const id = big ? vulture : parrot
       if (!id) continue

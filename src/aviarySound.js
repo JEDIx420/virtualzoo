@@ -102,33 +102,38 @@ export function aviarySound(big, roost, flyers) {
     camera.getWorldPosition(listener)
     right.set(1, 0, 0).applyQuaternion(camera.quaternion)
     if (now > callTime && climate.day > 0.36) {
-      let nearest = speakers[0],
+      let nearest,
         d = Infinity
       for (const bird of speakers) {
+        if (!bird.perched) continue
         const distance = bird.root.getWorldPosition(soundPoint).distanceTo(listener)
         if (distance < d) {
           nearest = bird
           d = distance
         }
       }
-      const x = pan(nearest)
-      const attenuation = 1 / (1 + d * 0.035)
-      if (big) {
-        // Condors have no syrinx. Build a low airy hiss with a soft beak tap.
-        nearest.call(0.96)
-        burst(now, x, attenuation * 0.12, 0.76, 1160, 0.71)
-        burst(now + 0.095, x, 0.093, 0.42, 208, 1.25)
-        burst(now + 0.87, x, 0.31, 0.029, 1400, 1.6)
-        burst(now + 0.924, x, 0.19, 0.026, 1950, 1.08)
-      } else if (call) {
-        const phrase = ctx.createBufferSource()
-        phrase.buffer = call
-        phrase.playbackRate.value = 0.93 + Math.random() * 0.14
-        nearest.call(Math.min(2.1, phrase.buffer.duration))
-        stereo(phrase, x, 0.51 * attenuation)
-        phrase.start(now)
+      if (!nearest) {
+        callTime = now + 0.45
+      } else {
+        const x = pan(nearest)
+        const attenuation = 1 / (1 + d * 0.035)
+        if (big) {
+          // Condors have no syrinx. Build a low airy hiss with a soft beak tap.
+          nearest.call(0.96)
+          burst(now, x, attenuation * 0.12, 0.76, 1160, 0.71)
+          burst(now + 0.095, x, 0.093, 0.42, 208, 1.25)
+          burst(now + 0.87, x, 0.31, 0.029, 1400, 1.6)
+          burst(now + 0.924, x, 0.19, 0.026, 1950, 1.08)
+        } else if (call) {
+          const phrase = ctx.createBufferSource()
+          phrase.buffer = call
+          phrase.playbackRate.value = 0.93 + Math.random() * 0.14
+          nearest.call(Math.min(2.1, phrase.buffer.duration))
+          stereo(phrase, x, 0.51 * attenuation)
+          phrase.start(now)
+        }
+        callTime = !big && !call ? now + 0.16 : now + (big ? 3.6 : 8.3) + 5 * Math.random()
       }
-      callTime = !big && !call ? now + 0.16 : now + (big ? 3.6 : 8.3) + 5 * Math.random()
     }
     if (now > flightTime) {
       let distance = 1e3,

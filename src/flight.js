@@ -239,9 +239,15 @@ function cubic(a, b, c, d, t) {
   return b + t * (m + t * (3 * (c - b) - 2 * m - n + t * (2 * (b - c) + m + n)))
 }
 
-// The flight and perching postures have different folds to the mantle,
-// individual primaries and alula. They use the same neck and jaw pivots.
+// Match vertex order between the open and folded plumage, including
+// every primary and covert. Both rigs can then share one draw and one
+// skeleton layout, with a continuous handoff when a bird reaches a perch.
 const templates = new Map()
+const crown = (id, open) => {
+  const big = !!flocks[id][9]
+  if (open) return [big ? 0.29 : 0.226, 0.291]
+  return [big ? 0.209 : 0.137, big ? (id === 'condor' ? 0.421 : 0.452) : 0.396]
+}
 function sculpt(id, flight) {
   const [name, breast, back, cover, middle, primary, face, bill, size, span] = flocks[id]
   const vulture = !!span,
@@ -254,11 +260,12 @@ function sculpt(id, flight) {
     base = model.frames[0]
   const body = model.fixed('Breast', base, 0, 0.135, 0)
   const neck = model.fixed('Throat', body, 0.092, 0.285, 0)
-  const hx = flight ? (vulture ? 0.29 : 0.226) : vulture ? 0.209 : 0.137
-  const hy = flight ? 0.291 : vulture ? (id === 'condor' ? 0.421 : 0.452) : 0.396
+  // Move the skull on its joint so glances always rotate about the nape.
+  const [hx, hy] = crown(id, false)
+  const [nx, ny] = crown(id, flight)
   const head = model.fixed('Crown', neck, hx, hy, 0)
   const jaw = model.fixed('Beak', head, hx + 0.051, hy - 0.026, 0)
-  const tail = model.fixed('Fan', body, -0.164, flight ? 0.21 : 0.145, 0)
+  const tail = model.fixed('Fan', body, -0.164, 0.171, 0)
   const wings = [-1, 1].map((s) => {
     const upper = model.fixed('Shoulder' + s, body, 0.063, 0.287, s * 0.077)
     const wrist = model.fixed('Wrist' + s, upper, 0.068, 0.305, s * 0.355)
@@ -294,7 +301,7 @@ function sculpt(id, flight) {
       a = abs(w)
     const l = length * (1 - a ** 1.3 * (vulture ? 0.13 : toucan ? 0.07 : 0.38))
     const x = flight ? -0.18 - l : -0.139 - l * (vulture ? 0.92 : 0.63)
-    const y = flight ? 0.237 - 0.017 * a : 0.145 - l * (vulture ? 0.34 : 0.794) - 0.01 * a
+    const y = flight ? 0.243 - 0.039 * a : 0.145 - l * (vulture ? 0.34 : 0.794) - 0.023 * a
     const c =
       id === 'scarlet' && a < 0.63 ? breast : cockatoo ? 0xe2dfce : id === 'rainbow' ? 0x387039 : primary
     model.feather(
@@ -336,18 +343,18 @@ function sculpt(id, flight) {
       })
       for (let i = 0; i < 18; i++) {
         const f = i / 17,
-          outer = smoothstep(f, 0.52, 1)
+          outer = smoothstep(f, 0.44, 1)
         const root = 0.065 + f * (half * 0.74 - 0.065)
-        const endZ = Math.min(half, root + 0.032 + outer * 0.25) * s
-        const endX = 0.102 - 0.435 * (1 - outer * 0.8) + 0.05 * sin(f * PI) + 0.026 * f
+        const endZ = s * (0.11 + f * (half - 0.11) + 0.028 * sin(PI * f))
+        const endX = (vulture ? -0.28 : -0.214) * (1 - outer) + 0.086 * outer - 0.054 * sin(f * PI)
         const c = id === 'condor' && i < 10 ? middle : primary
         model.feather(
           bind,
           c,
           [0.076, 0.309 - 0.036 * f, s * root],
-          [endX, 0.217 + 0.018 * sin(PI * f) - 0.038 * outer, endZ],
+          [endX, 0.243 + 0.039 * outer + 0.008 * sin(PI * f), endZ],
           [outer, 0, s * (1 - outer)],
-          0.033 + 0.017 * outer,
+          0.043 + 0.009 * outer,
           0.012,
           1,
           true
@@ -376,37 +383,53 @@ function sculpt(id, flight) {
         }
       }
     } else {
-      // Resting flight feathers leave a tapered edge above the tail.
-      const side = (u, w) => {
-        const q = -0.241 + u * 0.36
-        const y = 0.19 + 0.13 * u + 0.087 * sin(PI * u) * cos(tau * w)
+      // As the elbow closes, the leading edge lies along the flank.
+      // Overlapping the shorter secondaries keeps the folded wing full
+      // near the shoulder, tapering into the long outer primaries.
+      model.surface(11, 10, upper, cover, 0.5, (u, w) => {
+        const arc = sin(PI * u)
         return [
-          v(q, y, s * (0.055 + 0.029 * u + 0.039 * sin(PI * u) * sin(tau * w))),
+          v(
+            0.117 - u * 0.361,
+            0.279 - 0.1 * u + 0.093 * arc * cos(tau * w),
+            s * (0.084 - 0.029 * u + 0.043 * arc * sin(tau * w))
+          ),
           1 + 0.13 * cos(tau * w),
         ]
+      })
+      for (let i = 0; i < 18; i++) {
+        const f = i / 17
+        const z = 0.067 + 0.046 * sin(f * PI)
+        model.feather(
+          upper,
+          id === 'condor' && i < 10 ? middle : primary,
+          [0.014 - 0.088 * f, 0.178 + 0.143 * f, s * z],
+          [-0.199 - 0.204 * f, 0.089 + 0.036 * sin(f * PI) - 0.039 * f, s * (z - 0.022)],
+          [-0.47, 1, 0],
+          0.018,
+          -s * 0.006,
+          1.06,
+          true
+        )
       }
-      model.surface(12, 14, upper, cover, 0.5, side)
-      for (let row = 0; row < 4; row++) {
-        const pieces = [9, 10, 10, 9][row]
-        const c = [primary, middle, cover, cover][row]
-        for (let j = 0; j < pieces; j++) {
-          const f = j / (pieces - 1)
-          const arc = sin(f * PI)
-          const x = 0.019 + 0.029 * row - 0.064 * f
-          const y = 0.186 + 0.137 * f + 0.002 * row
-          const dx = [0.343, 0.224, 0.157, 0.088][row] * (0.91 + 0.12 * arc)
-          const dy = [0.171, 0.103, 0.057, 0.033][row]
-          const z = 0.077 + arc * 0.036 + 0.005 * row
+      for (let row = 0; row < 3; row++) {
+        for (let j = 0; j < 15; j++) {
+          const f = j / 14
+          const arc = sin(PI * f)
+          const x = 0.048 + 0.029 * row - 0.064 * f
+          const y = 0.185 + 0.14 * f + 0.003 * row
+          const dx = [0.231, 0.157, 0.088][row] * (0.91 + 0.12 * arc)
+          const dy = [0.103, 0.057, 0.033][row]
+          const z = 0.082 + arc * 0.036 + 0.005 * row
           model.feather(
             upper,
-            c,
+            row ? cover : middle,
             [x, y, s * z],
-            [x - dx, y - dy + 0.006 * sin(0.7 * j), s * (z - 0.025 + row * 0.012)],
-            [0.51, -1, 0],
-            0.024 + 0.002 * arc,
-            s * 0.007,
-            1.07,
-            true
+            [x - dx, y - dy + 0.006 * sin(0.7 * j), s * (z - 0.013 + row * 0.012)],
+            [-0.51, 1, 0],
+            0.021,
+            -s * 0.007,
+            1.07
           )
         }
       }
@@ -428,7 +451,7 @@ function sculpt(id, flight) {
     model.cord(
       neck,
       face,
-      [[0.053, 0.258, 0], [0.092, 0.318, 0], bend, [hx - 0.054, hy - 0.026, 0], [hx, hy, 0]],
+      [[0.053, 0.258, 0], [0.092, 0.318, 0], bend, [nx - 0.054, ny - 0.026, 0], [nx, ny, 0]],
       [0.074, 0.064, 0.049, 0.046, 0.041],
       16,
       id === 'condor' || id === 'king'
@@ -453,8 +476,8 @@ function sculpt(id, flight) {
     model.oval(
       neck,
       throat,
-      (0.082 + hx) / 2,
-      (0.247 + hy) / 2,
+      (0.082 + nx) / 2,
+      (0.247 + ny) / 2,
       0,
       flight ? 0.119 : 0.127,
       0.083,
@@ -463,7 +486,7 @@ function sculpt(id, flight) {
       19,
       0.5
     )
-    if (id === 'blue') model.oval(neck, black, hx + 0.035, hy - 0.065, 0, 0.048, 0.02, 0.054, 0.9, 16)
+    if (id === 'blue') model.oval(neck, black, nx + 0.035, ny - 0.065, 0, 0.048, 0.02, 0.054, 0.9, 16)
   }
 
   const radius = vulture ? 0.058 : toucan ? 0.073 : 0.081
@@ -703,56 +726,50 @@ function sculpt(id, flight) {
         8
       )
     const lateral = side * 0.05
-    if (flight) {
+    // Tibiotarsus and hock extend before contact. Opposing groups of
+    // toes open separately, then lock around the branch in the bind pose.
+    const thigh = model.fixed('Thigh' + side, base, -0.016, 0.164, lateral)
+    const hock = model.fixed('Hock' + side, thigh, -0.061, 0.089, lateral)
+    const front = model.fixed('Toes' + side, hock, 0.002, 0.008, lateral)
+    const backToe = model.fixed('Hallux' + side, hock, 0.002, 0.008, lateral)
+    model.oval(thigh, breast, -0.038, 0.133, lateral, 0.033, 0.066, 0.032, -0.42, 13, 0.5)
+    model.cord(
+      (p) => [thigh, hock, 1 - smoothstep(p.y, 0.075, 0.106)],
+      grey,
+      [
+        [-0.016, 0.164, lateral],
+        [-0.061, 0.089, lateral],
+        [-0.018, 0.023, lateral],
+        [0.002, 0.008, lateral],
+      ],
+      [0.022, 0.02, 0.012, 0.011]
+    )
+    for (let j = 0; j < 4; j++) {
+      const s = j < (vulture ? 3 : 2) ? 1 : -1
+      const reach = (0.047 + (j % 2) * 0.012) * s
+      const z = lateral + side * (j - 1.5) * 0.015
+      const joint = s > 0 ? front : backToe
       model.cord(
-        base,
+        joint,
         grey,
         [
-          [0.009, 0.168, lateral],
-          [-0.046, 0.12, lateral],
-          [-0.153, 0.149, lateral],
+          [0, 0.011, lateral],
+          [reach * 0.42, 0.012, z],
+          [reach, -0.013, z],
+          [reach * 1.09, -0.032, z],
         ],
-        [0.022, 0.011, 0.006]
+        [0.008, 0.0075, 0.006, 0.005]
       )
-    } else {
-      model.oval(base, breast, -0.038, 0.119, lateral, 0.038, 0.052, 0.037, -0.42, 13, 0.5)
       model.cord(
-        base,
-        grey,
+        joint,
+        black,
         [
-          [-0.016, 0.164, lateral],
-          [-0.061, 0.089, lateral],
-          [-0.018, 0.023, lateral],
-          [0.002, 0.008, lateral],
+          [reach * 1.09, -0.032, z],
+          [reach, -0.049, z],
+          [reach * 0.65, -0.064, z],
         ],
-        [0.022, 0.02, 0.012, 0.011]
+        [0.005, 0.004, 0.0006]
       )
-      for (let j = 0; j < 4; j++) {
-        const s = j < (vulture ? 3 : 2) ? 1 : -1,
-          reach = (0.047 + (j % 2) * 0.012) * s
-        const z = lateral + side * (j - 1.5) * 0.015
-        model.cord(
-          base,
-          grey,
-          [
-            [0, 0.011, lateral],
-            [reach * 0.42, 0.012, z],
-            [reach, -0.013, z],
-            [reach * 1.09, -0.032, z],
-          ],
-          [0.008, 0.0075, 0.006, 0.005]
-        )
-        model.cord(
-          base,
-          black,
-          [
-            [reach * 1.09, -0.032, z],
-            [reach, -0.049, z],
-            [reach * 0.65, -0.064, z],
-          ],
-          [0.005, 0.004, 0.0006]
-        )
-      }
     }
   }
   const rig = model.build()
@@ -762,78 +779,134 @@ function sculpt(id, flight) {
 }
 
 export function birdRig(id, flight = false) {
-  const key = id + (flight ? '-air' : '-roost')
-  if (!templates.has(key)) {
-    const model = sculpt(id, flight)
-    model.boundingSphere = new T.Sphere(v(0, 0.24, 0), flight ? 0.96 : 0.82)
-    templates.set(key, model)
+  if (!templates.has(id)) {
+    const model = sculpt(id, true)
+    const folded = sculpt(id, false)
+    const geo = model.geometry
+    geo.morphAttributes.position = [folded.geometry.attributes.position]
+    geo.morphAttributes.normal = [folded.geometry.attributes.normal]
+    model.updateMorphTargets()
+    model.boundingSphere = new T.Sphere(v(0, 0.24, 0), 1.03)
+    templates.set(id, model)
   }
-  const root = clone(templates.get(key))
-  const [, body, neck, head, jaw, tail, left, tipL, right, tipR, crest, eyes] = root.skeleton.bones
+  const root = clone(templates.get(id))
+  const [, body, neck, head, jaw, tail, left, tipL, right, tipR, crest, eyes, ...legs] = root.skeleton.bones
+  const wings = [
+    [-1, left, tipL],
+    [1, right, tipR],
+  ]
+  const [hx, hy] = crown(id, false)
+  const [nx, ny] = crown(id, true)
+  const skull = head.position.clone()
   const big = !!flocks[id][9]
-  const hz = big ? 1.31 + (2.21 - flocks[id][8]) * 0.61 : 3.39 / flocks[id][8] ** 0.72
+  const size = flocks[id][8]
+  const hz = big ? 1.31 + (2.21 - size) * 0.61 : 3.39 / size ** 0.72
+  // A lorikeet scans with brisk head turns. Scavengers hold their gaze
+  // longer and fly on slower, shallower power strokes.
+  const tempo = big ? 0.67 : id === 'rainbow' ? 1.47 : id === 'toucan' ? 0.88 : 1.05 / size
+  const tuck = big ? 1.26 : id === 'toucan' ? 1.42 : 1.73
+  root.morphTargetInfluences[0] = flight ? 0 : 1
+
   function pose(t, bank = 0, voice = 0, climb = 0, night = 0, flare = 0, fold = 0) {
-    const nod = sin(t * 1.63 + 0.16 * sin(t * 3.8))
-    if (flight) {
-      const stroke = tau * hz * t + 0.47 * sin(t * 1.86)
-      // Climbing calls for longer powered bouts. Let descending birds
-      // glide, then flare with raised primaries and spread the tail.
-      const drive = cos(t * (big ? 0.83 : 1.48) + sin(t * 0.85) + 0.73 * sin(0.357 * t))
-      const effort = smoothstep(drive + 2.99 * climb + 0.45 * flare, big ? 0.27 : -0.78, big ? 0.94 : -0.16)
-      const amplitude = (big ? 0.035 : 0.15) + (big ? 0.49 : 0.67) * effort
-      const beat = amplitude * sin(stroke) * (1 - fold)
-      body.rotation.z = 0.038 * sin(stroke - 1.1) * effort - 0.008 + 0.49 * fold
-      neck.rotation.z = -body.rotation.z - 0.062 + 0.037 * nod - climb * 0.63
-      head.rotation.y = bank * 0.32
-      head.rotation.z = -0.11 + 0.028 * sin(0.7 * t)
-      tail.rotation.y = 0.36 * bank
-      tail.rotation.z = 0.094 + 0.039 * nod - 0.12 * beat + 0.18 * flare
-      tail.scale.z = 1 + 0.31 * flare - 0.35 * fold
-      for (const [s, arm, tip] of [
-        [-1, left, tipL],
-        [1, right, tipR],
-      ]) {
-        arm.rotation.x = -s * (0.118 + beat + 0.083 * s * bank + 0.55 * flare * (1 - fold))
-        arm.rotation.y = s * (0.043 * nod - 0.12 * beat - 1.235 * fold)
-        arm.rotation.z = -0.13 * amplitude * cos(stroke)
-        tip.rotation.x = -s * (0.36 * amplitude * sin(stroke - 1.13) - 0.053)
-        tip.rotation.y =
-          -s * (0.024 + 0.33 * amplitude * smoothstep(cos(stroke - 0.34), -0.22, 0.84) + 0.35 * fold)
-        tip.rotation.z = 0.184 * amplitude * cos(stroke - 0.7)
-      }
-      return
+    const closed = flight ? clamp(fold, 0, 1) : 1
+    const air = 1 - closed
+    const braking = flight ? flare * air : 0
+    root.morphTargetInfluences[0] = closed
+    head.position.set(skull.x + (nx - hx) * air, skull.y + (ny - hy) * air, 0)
+
+    // Reach out before the final braking stroke. The near foot leads
+    // slightly, and the toes close only as the wrist folds against the body.
+    // Legs are rooted independently of the breathing and preening torso.
+    for (let i = 0; i < 2; i++) {
+      const j = i * 4
+      const reach = flight ? smoothstep(flare, 0.22 + 0.08 * i, 0.78 + 0.09 * i) : 1
+      const open = reach * (1 - smoothstep(closed, 0.56, 0.99))
+      const tucked = (1 - reach) * air
+      const thigh = -1.13 * tucked + 0.23 * open
+      const hock = -1.07 * tucked + 0.12 * open
+      const foot = -thigh - hock - 1.3 * tucked
+      const spread = 0.46 * open - 0.67 * tucked
+      legs[j].rotation.z = thigh
+      legs[j + 1].rotation.z = hock
+      legs[j + 2].rotation.z = foot + spread
+      legs[j + 3].rotation.z = foot - spread
     }
-    // Resting birds tuck the head in the mantle and blink for longer.
-    // Offset their waking glances. A call still lifts the speaker's head.
+
+    const time = t * tempo
+    const nod = sin(time * 1.63 + 0.16 * sin(time * 3.8))
+    const rest = smoothstep(closed, 0.53, 1)
     const doze =
+      rest *
       night *
       (1 - smoothstep(voice, 0, 0.13)) *
-      smoothstep(sin(t * 0.317 + 0.5 * sin(t * 0.179)), -0.997, -0.62)
-    const awake = 1 - doze
-    const blink = Math.cos(1.7 * t + 0.25 * sin(4.34 * t))
+      smoothstep(sin(time * 0.317 + 0.5 * sin(time * 0.179)), -0.997, -0.62)
+    const awake = rest - doze
+    const blink = cos(1.7 * time + 0.25 * sin(4.34 * time))
     eyes.scale.y = 1 - 0.96 * max(doze, smoothstep(blink, 0.996, 0.99991))
-    const preen = doze + 0.947 * awake * smoothstep(sin(t * 0.344 + 0.69 * sin(0.145 * t)), 0.875, 0.997)
-    const glance = awake * Math.tanh(4.1 * (0.67 * sin(t * 0.74) + 0.45 * cos(t * 1.1) + 0.16 * nod))
-    const stretch = awake * smoothstep(cos(0.42 * t + 0.73 * sin(0.218 * t)), 0.875, 0.997)
-    const chirp = Math.max(
+    const preen =
+      doze + 0.947 * awake * smoothstep(sin(time * 0.344 + 0.69 * sin(0.145 * time)), 0.875, 0.997)
+    const glance = awake * Math.tanh(4.1 * (0.67 * sin(time * 0.74) + 0.45 * cos(time * 1.1) + 0.16 * nod))
+    const stretch = awake * smoothstep(cos(0.42 * time + 0.73 * sin(0.218 * time)), 0.875, 0.997)
+    const chirp = max(
       voice,
-      awake * 0.45 * smoothstep(sin(t * 1.36), 0.86, 0.99) * (0.55 + 0.45 * sin(t * 22))
+      awake * (big ? 0.16 : 0.45) * smoothstep(sin(time * 1.36), 0.86, 0.99) * (0.55 + 0.45 * sin(time * 22))
     )
-    crest.rotation.z = -(0.29 * stretch + 0.18 * chirp + 0.06 * nod)
-    body.rotation.x = 0.039 * sin(0.83 * t) + 0.027 * nod
-    body.rotation.z = 0.009 * cos(t * 3.37) + 0.021 * nod - 0.07 * preen
-    neck.rotation.z = 0.09 * nod + 0.05 * stretch - 0.096 * preen
+    crest.rotation.z = -(0.29 * stretch + 0.21 * chirp + 0.06 * nod + 0.13 * braking)
+    jaw.rotation.z = -(big ? 0.089 : 0.18) * max(chirp, 0.49 * awake * preen * (sin(14 * time) + 1))
+
+    // A fast downstroke and a longer, folded return. Keep the stroke
+    // phase continuous through glides, with a lagging wrist and a small
+    // asymmetric trim in a bank. Braking fans the tail and raises the wing.
+    const phase = tau * hz * t + 0.47 * sin(time * 1.86)
+    const stroke = phase - 0.17 * sin(phase)
+    const drive = cos(time * (big ? 0.83 : 1.48) + sin(time * 0.85) + 0.73 * sin(0.357 * time))
+    const power = drive + 3.25 * climb + 0.33 * abs(bank) + 0.54 * braking
+    const effort = smoothstep(power, big ? 0.24 : id === 'toucan' ? -0.29 : -0.78, big ? 0.93 : -0.08)
+    const amplitude = ((big ? 0.034 : 0.096) + (big ? 0.53 : 0.734) * effort) * air
+    const beat = amplitude * sin(stroke)
+    const upstroke = amplitude * smoothstep(cos(stroke - 0.34), -0.22, 0.84)
+    const breath = 0.005 * cos(time * 3.37) * rest
+    body.position.y = 0.135 + breath + 0.011 * amplitude * sin(stroke - 1.61) - 0.014 * sin(PI * closed)
+    body.rotation.x = rest * (0.039 * sin(0.83 * time) + 0.027 * nod)
+    body.rotation.z =
+      0.04 * amplitude * sin(stroke - 1.1) -
+      0.008 * air +
+      0.097 * braking +
+      rest * (0.009 * cos(time * 3.37) + 0.021 * nod) -
+      0.07 * preen
+    neck.rotation.z =
+      air * (-body.rotation.z - 0.062 + 0.037 * nod - climb * 0.63) +
+      0.09 * nod * rest +
+      0.05 * stretch -
+      0.096 * preen
     neck.rotation.y = 0.16 * glance + 0.36 * preen
-    head.rotation.y = glance * 0.53 * (1 - preen) + 1.64 * preen
-    head.rotation.z = 0.08 * sin(2.71 * t) + 0.08 * chirp - 0.28 * abs(glance) - 0.36 * preen
-    head.rotation.x = 0.17 * glance * cos(t * 0.84) + preen * 0.23
-    jaw.rotation.z = -(big ? 0.089 : 0.18) * max(chirp, 0.49 * awake * preen * (sin(14 * t) + 1))
-    tail.rotation.z = 0.04 * sin(t * 1.42) + 0.077 * stretch
-    tail.rotation.y = 0.06 * cos(t * 0.84) + 0.08 * glance
-    left.rotation.y = -0.235 * stretch - 0.083 * preen
-    right.rotation.y = 0.12 * stretch + 0.183 * preen
-    left.rotation.z = -0.179 * stretch + 0.024 * nod
-    right.rotation.z = -0.07 * stretch - 0.02 * nod
+    head.rotation.y = bank * 0.32 * air + glance * 0.53 * (1 - preen) + tuck * preen
+    head.rotation.z =
+      air * (-0.11 + 0.028 * sin(0.7 * time) - 0.19 * braking) +
+      0.08 * sin(2.71 * time) * rest +
+      0.08 * chirp -
+      0.28 * abs(glance) -
+      0.36 * preen
+    head.rotation.x = -0.52 * bank * air + 0.17 * glance * cos(time * 0.84) + preen * 0.23
+    tail.rotation.z =
+      air * (0.094 + 0.039 * nod) -
+      0.12 * beat +
+      0.18 * braking +
+      0.04 * rest * sin(time * 1.42) +
+      0.077 * stretch
+    tail.rotation.y = 0.36 * bank * air + 0.06 * rest * cos(time * 0.84) + 0.08 * glance
+    tail.scale.z = 1 + 0.47 * braking + 0.19 * abs(bank) * air + 0.13 * stretch
+    for (const [s, arm, tip] of wings) {
+      const trim = 0.083 * s * bank * air
+      const extension = s < 0 ? 0.235 * stretch + 0.083 * preen : 0.12 * stretch + 0.183 * preen
+      arm.rotation.x = -s * (0.118 * air + beat + trim + 0.58 * braking)
+      arm.rotation.y = s * (0.043 * air * nod - 0.12 * beat - 0.16 * braking + extension)
+      arm.rotation.z =
+        -0.13 * amplitude * cos(stroke) - (s < 0 ? 0.179 : 0.07) * stretch - s * 0.022 * nod * rest
+      tip.rotation.x = -s * (0.38 * amplitude * sin(stroke - 1.13) - 0.053 * air - 0.17 * upstroke)
+      tip.rotation.y = -s * (0.024 * air + 0.42 * upstroke + 0.17 * braking)
+      tip.rotation.z = 0.184 * amplitude * cos(stroke - 0.7)
+    }
   }
   return { root, pose }
 }

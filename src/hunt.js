@@ -211,6 +211,7 @@ function intercept(a, m, canBite) {
   let score = Infinity,
     winner
   function consider(hunter) {
+    if (hunter === a.player && hunter.manual > 0 && !hunter.snapping) return
     const dx = m.x - hunter.x,
       dz = m.z - hunter.z
     const reach = contactDistance(h, hunter, m)

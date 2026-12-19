@@ -1,16 +1,29 @@
+import { updateLeap } from './leap.js'
 import { destination, arrive } from './activity.js'
 import * as T from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { rigAquatic } from './aquatics.js'
 import { rigCat } from './cats.js'
+import { sculptLioness, pinnae } from './lioness.js'
 import { rigMegafauna } from './megafauna.js'
 import { contactDistance } from './hunt.js'
-import { ground, bounds, grove, clamp, damp, smooth, angle, hippoWaterline, hippoPace } from './simulation.js'
+import {
+  ground,
+  bounds,
+  grove,
+  clamp,
+  damp,
+  smooth,
+  angle,
+  step,
+  hippoWaterline,
+  hippoPace,
+} from './simulation.js'
 
 const { cos, sin, hypot, min, max, atan2, abs, PI } = Math
 
 // Each row gives role, relative size, x/z in metres, yaw, wait and coat tint.
-// The playable adult has priority when two paths meet.
+// Roles stay with their individual rigs as player control changes.
 const families = {
   crocodile: [['Female', 0.714, 3.15, -10.6, 2.88, 4.2, 0xf1e3c5]],
   tiger: [['Tigress', 0.856, -4.16, -8.75, 0.48, 0.85, 0xffe8cc]],
@@ -54,108 +67,6 @@ function reshape(mesh, change) {
   geometry.computeBoundingBox()
   geometry.computeBoundingSphere()
   mesh.geometry = geometry
-  if (change === lionessNeck) {
-    // Remove the long-hair normal map on the nape. Blend to a short smooth
-    // surface while retaining the fine scanned detail around the muzzle.
-    const normal = geometry.attributes.normal
-    const n = new T.Vector3(),
-      curve = new T.Vector3()
-    for (let i = 0; i < position.count; i++) {
-      const { x, y, z } = v.fromBufferAttribute(position, i).applyMatrix4(bind)
-      const blend =
-        smooth((x - 0.2) / 0.13) * smooth((y - 0.41) / 0.22) * (1 - smooth((x - 0.81 - abs(z) * 0.46) / 0.17))
-      if (!blend) continue
-      const up = y - (0.709 + 0.343 * (x - 0.19))
-      curve.set(-up * 0.37 + 0.24 * (x - 0.65), up, z * 1.28).normalize()
-      n.fromBufferAttribute(normal, i)
-        .lerp(curve, 0.954 * blend)
-        .normalize()
-      normal.setXYZ(i, n.x, n.y, n.z)
-    }
-    mesh.material.normalMap = null
-  }
-}
-
-// In the male scan the mane and skin are a single surface. Taper the neck
-// towards the jaw while preserving the face and the weight-bearing limbs.
-function lionessNeck(v) {
-  const { x, y, z } = v
-  if (x < 0.16 || x > 1.04 || y < 0.28) return false
-  const rear = smooth((x - 0.16) / 0.25)
-  const chin = 1 - smooth((x - 0.8 - abs(z) * 0.36) / 0.19)
-  const weight = rear * max(chin, smooth((y - 1.12) / 0.14)) * smooth((y - 0.28) / 0.26)
-  const collar = smooth((x - 0.48) / 0.26)
-  const crown = smooth((y - 0.8) / 0.31)
-  const centre = 0.703 + 0.388 * (x - 0.21)
-  v.z *= 1 - weight * (0.195 + 0.27 * collar + 0.125 * crown)
-  v.y += (centre - y) * weight * (0.174 + 0.217 * collar + 0.281 * crown)
-  return true
-}
-
-// The outer rims, recessed cups and dark backs of the lionesses' ears
-// replace ears buried in the original mane. Each pivots at its own base.
-function pinnae(head) {
-  const points = [],
-    colors = [],
-    indices = [],
-    segments = 48
-  const profile = [
-    [0, -0.032, 0x5a3422],
-    [0.81, -0.019, 0x372421],
-    [1, 0.001, 0x915532],
-    [0.92, 0.015, 0xa36f3d],
-    [0.75, 0.011, 0x8f5b34],
-    [0.44, -0.011, 0x5c4534],
-    [0, -0.019, 0x443327],
-  ]
-  for (let i = 0; i < profile.length; i++) {
-    const [r, x, color] = profile[i]
-    for (let j = 0; j < segments; j++) {
-      const a = (2 * PI * j) / segments,
-        w = r * cos(a) + 0.032 * sin(16 * a) * r
-      points.push(x - 0.024 * w, 0.046 + 0.067 * w, 0.052 * r * sin(a) * (1 + 0.34 * w))
-      colors.push(
-        ...new T.Color(color).multiplyScalar(0.89 + 0.19 * sin(j * 12) + 0.15 * cos(j * 4)).toArray()
-      )
-      const t = i * segments + j,
-        u = i * segments + ((j + 1) % segments)
-      if (i) indices.push(t - segments, t, u, u, u - segments, t - segments)
-    }
-  }
-  const geo = new T.BufferGeometry()
-  geo.setIndex(indices)
-  geo.setAttribute('position', new T.Float32BufferAttribute(points, 3))
-  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-  geo.computeVertexNormals()
-  const mat = new T.MeshStandardMaterial({ side: T.DoubleSide, vertexColors: true, roughness: 0.9 })
-  const fringe = []
-  for (let i = 0; i < 110; i++) {
-    const a = i * 2.413,
-      u = sin(a),
-      w = cos(a)
-    const y = 0.046 + 0.061 * w,
-      z = 0.048 * u * (1 + 0.34 * w)
-    const len = 0.44 + 0.41 * sin(4.7 * i)
-    fringe.push(
-      0.012 - 0.024 * w,
-      y,
-      z,
-      0.015 - 0.02 * w,
-      y - 0.012 * w * len + 0.006 * sin(i),
-      z - 0.027 * u * len
-    )
-  }
-  const hairs = new T.BufferGeometry()
-  hairs.setAttribute('position', new T.Float32BufferAttribute(fringe, 3))
-  const down = new T.LineBasicMaterial({ color: 0xefe2bb, transparent: true, opacity: 0.25 })
-  return [-1, 1].map((side) => {
-    const ear = new T.Mesh(geo, mat)
-    ear.position.set(0.091, 0.079, 0.094 * side - 0.013)
-    ear.add(new T.LineSegments(hairs, down))
-    ear.castShadow = ear.receiveShadow = true
-    head.add(ear)
-    return ear
-  })
 }
 
 function shortenTusks(scale) {
@@ -184,11 +95,11 @@ function makeRig(h, leader, member) {
     if (node.isSkinnedMesh && node.material.map) node.material.color.multiply(new T.Color(member.tint))
   })
   const mesh = scene.getObjectByProperty('isSkinnedMesh', true)
-  if (h.id === 'lion') reshape(mesh, lionessNeck)
+  if (h.id === 'lion') sculptLioness(mesh, member.index)
   if (h.id === 'elephant') reshape(mesh, shortenTusks(member.scale))
   if (h.id === 'tiger' || h.id === 'lion') {
     const rig = rigCat(h.id, scene, false, h.id === 'lion')
-    if (h.id === 'lion') member.ears = pinnae(scene.getObjectByName('Head'))
+    if (h.id === 'lion') member.ears = pinnae(scene.getObjectByName('Head'), member.index)
     return rig
   }
   if (h.id === 'crocodile') return rigAquatic(h.id, scene, false, h.variant)
@@ -269,6 +180,13 @@ function memberState(h, spec, i) {
   const rigBounds = { width: b.width / scale, back: b.back / scale, front: b.front / scale }
   return {
     name,
+    // Drive in enclosure metres. Only the pose below uses full-size units.
+    h: { ...h, reach: h.reach * scale, pace: h.pace * Math.sqrt(scale), sprint: h.sprint * Math.sqrt(scale) },
+    action: 0,
+    manual: 0,
+    rest: 0,
+    leap: null,
+    leapCooldown: 0,
     scale,
     x,
     z,
@@ -519,8 +437,8 @@ function steer(h, m, members, a, dt) {
   }
   if (lion || h.id === 'tiger') {
     const rest = m.pause?.rest && !live && m.wait > 1.16 && abs(m.speed) < 0.12
-    m.pose.rest = clamp((m.pose.rest || 0) + dt * (rest ? 0.7 : live ? -2.6 : -0.98))
-    speed *= 1 - smooth(m.pose.rest * 4)
+    m.rest = clamp(m.rest + dt * (rest ? 0.7 : live ? -2.6 : -0.98))
+    speed *= 1 - smooth(m.rest * 4)
   }
   const dx = tx - m.x,
     dz = tz - m.z,
@@ -585,7 +503,7 @@ function steer(h, m, members, a, dt) {
   m.gaze = damp(m.gaze, clamp(glance, -1.12, 1.12) * (live ? 0.95 : 0.62) + 0.13 * sin(1.56 * t), 3.5, dt)
 }
 
-function pose(h, m, dt, visible = true) {
+function pose(h, m, dt, visible = true, voice = 0) {
   const s = m.scale,
     hippo = h.id === 'hippo'
   const floor = ground(h, m.x, m.z)
@@ -620,7 +538,9 @@ function pose(h, m, dt, visible = true) {
   }
   if (hippo) p.forage = forage && m.foraging ? sin(PI * m.foraging) : 0
   p.eat = hippo ? m.eat : m.foraging || m.eat
-  p.bite = m.bite
+  p.bite = max(m.bite, voice)
+  p.rest = m.rest
+  p.leap = m.leap
   p.roll = m.roll
   // Hidden hunters keep their own clocks and can still catch a meal.
   // Only visible groups need skinning and IK.
@@ -636,7 +556,7 @@ function pose(h, m, dt, visible = true) {
         0.06 + 0.11 * twitch
       )
     })
-  m.rig.root.position.set(m.x, m.y, m.z)
+  m.rig.root.position.set(m.x, m.y + (m.leap?.height || 0), m.z)
   m.rig.root.rotation.y = -m.yaw
 }
 
@@ -654,7 +574,7 @@ export async function createGroup(h, leaderRig) {
   })
   let last = -1,
     lastPrey = null
-  function update(dt, a, visible = true) {
+  function update(dt, a, visible = true, input = {}, voice = 0) {
     const reset = last < 0 || a.time < last
     // When the map portrait gives way to the live encounter, inherit the
     // enclosure clock. The smaller animals keep their own stride phases.
@@ -683,8 +603,29 @@ export async function createGroup(h, leaderRig) {
       for (const m of members) {
         m.oldX = m.x
         m.oldZ = m.z
-        m.time += delta
-        steer(h, m, members, a, delta)
+        const selected = m === a.player
+        const driving = selected && abs(input.drive || 0) + abs(input.side || 0) > 0.09
+        // Steering interrupts only this hunter's intercept. The others
+        // keep their flanks, and the AI can take over again after six seconds.
+        if (selected && prey?.stage === 'hunt' && driving) m.manual = 6
+        else m.manual = max(0, m.manual - delta)
+        m.snapping = selected && (input.held || m.action > 0)
+        m.direct =
+          a.meal?.recipient === m ||
+          !!m.leap ||
+          (selected && (!prey || (prey.stage === 'hunt' && m.manual > 0)))
+        if (m.direct) {
+          m.wait = m.foraging = m.strike = 0
+          m.pose.prepare = 0
+          const controls = selected ? input : {}
+          step(m, delta, selected || !!m.leap, controls.drive, controls.side, controls.held, controls.run, a)
+          m.drive = m.speed
+        } else {
+          m.time += delta
+          m.action = max(0, m.action - delta)
+          updateLeap(m, delta)
+          steer(h, m, members, a, delta)
+        }
       }
       for (let pass = 0; pass < (prey ? 5 : 3); pass++) {
         for (const m of members) {
@@ -718,8 +659,20 @@ export async function createGroup(h, leaderRig) {
         )
         m.acceleration = damp(m.acceleration, (speed - m.speed) / delta, 4, delta)
         m.speed = speed
-        trackMeal(m, a, delta)
-        pose(h, m, delta, visible)
+        if (m.direct) {
+          const meal = a.meal?.recipient === m ? a.meal : null
+          // Keep keeper targets in the rig's coordinates, just like live prey.
+          m.pose.meal = meal && {
+            food: meal.food,
+            stage: meal.stage,
+            age: meal.age,
+            stalk: meal.stalk,
+            x: meal.x / m.scale,
+            y: meal.y / m.scale,
+            z: meal.z / m.scale,
+          }
+        } else trackMeal(m, a, delta)
+        pose(h, m, delta, visible, m === a.player ? voice : 0)
       }
     }
   }

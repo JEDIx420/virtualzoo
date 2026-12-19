@@ -39,7 +39,7 @@ for (const [id, count, kinds] of [
         }
       }
     }
-    // Talons stay on their branch even during the longest head turn.
+    // Talons stay planted while the head moves before takeoff.
     rig.update(0, { time: 0 })
     rig.root.updateMatrixWorld(true)
     const anchors = birds
@@ -47,7 +47,7 @@ for (const [id, count, kinds] of [
       .map((m) => m.skeleton.getBoneByName('Base').matrixWorld.clone())
     const first = birds[0].skeleton.getBoneByName('Crown')
     const start = first.matrixWorld.clone()
-    rig.update(0, { time: 4.5 })
+    rig.update(0.3, { time: 0.3 })
     rig.root.updateMatrixWorld(true)
     assert.ok(!start.equals(first.matrixWorld))
     anchors.forEach((m, i) => assert.ok(m.equals(birds[i].skeleton.getBoneByName('Base').matrixWorld)))

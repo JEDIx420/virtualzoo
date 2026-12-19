@@ -5,6 +5,7 @@ import { parkMap } from './parkMap.js'
 import { sectionName } from './park.js'
 import {
   Gamepad2,
+  Coffee,
   BookOpen,
   Footprints,
   AudioLines,
@@ -26,9 +27,12 @@ import {
   ArrowRight,
   Camera,
   ArrowUpRight,
+  ArrowUpFromLine,
   Zap,
   Fish,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   EyeOff,
   Mouse,
   ScanSearch,
@@ -94,6 +98,8 @@ export function interfaceFor(game) {
   const canvas = $('view'),
     panel = $('panel'),
     foods = $('foods'),
+    leap = $('leap'),
+    leapName = leap.querySelector('span'),
     stick = $('stick')
   let current = 0,
     playing = false,
@@ -103,6 +109,7 @@ export function interfaceFor(game) {
   createIcons({
     icons: {
       Gamepad2,
+      Coffee,
       Navigation,
       ChevronsUp,
       Plus,
@@ -119,9 +126,12 @@ export function interfaceFor(game) {
       ArrowRight,
       Camera,
       ArrowUpRight,
+      ArrowUpFromLine,
       Zap,
       Fish,
       ChevronUp,
+      ChevronLeft,
+      ChevronRight,
       EyeOff,
       Mouse,
       ScanSearch,
@@ -171,6 +181,25 @@ export function interfaceFor(game) {
     }
     if ($('ration')) set($('ration'), left + ' of ' + capacity + ' portions left')
   }
+  function leapState(a) {
+    const label = playing && game.leapLabel()
+    if (leap.hidden !== !label) leap.hidden = !label
+    if (!label) return
+    set(leapName, label)
+    const busy = !!a?.meal || !!a?.leap || a?.leapCooldown > 0
+    if (leap.disabled !== busy) leap.disabled = busy
+  }
+  function player() {
+    leapState()
+    const members = playing && game.roster()
+    $('roster').hidden = !members || members.names.length < 2
+    if ($('roster').hidden) return
+    const { names, selected } = members
+    set($('memberCount'), selected + 1 + ' / ' + names.length)
+    set($('memberName'), names[selected])
+    $('memberPrev').title = 'Play as ' + names[(selected + names.length - 1) % names.length] + ' (Shift + Q)'
+    $('memberNext').title = 'Play as ' + names[(selected + 1) % names.length] + ' (Q)'
+  }
   function location(a, i, play) {
     const { h } = a
     // Switch the menu state with the exhibit, even between animation frames.
@@ -183,6 +212,7 @@ export function interfaceFor(game) {
     menu(false)
     $('toast').hidden = true
     document.body.classList.toggle('playing', play)
+    player()
     set($('zone'), sectionName(h))
     set($('place'), h.place)
     set($('name'), h.name)
@@ -422,6 +452,18 @@ export function interfaceFor(game) {
   }
   $('camera').onclick = () => showCameras($('cameraList').hidden)
   $('feed').onclick = () => menu(foods.hidden)
+  function cycle(delta) {
+    if ($('roster').hidden) return
+    menu(false)
+    showCameras(false)
+    motion.held = false
+    game.cycle(delta)
+  }
+  $('memberPrev').onclick = () => cycle(-1)
+  $('memberNext').onclick = () => cycle(1)
+  leap.onclick = () => {
+    if (!leap.hidden) game.leap()
+  }
   $('sprint').onpointerdown = (e) => {
     $('sprint').setPointerCapture(e.pointerId)
     motion.sprint = true
@@ -519,6 +561,8 @@ export function interfaceFor(game) {
     if (c === 'KeyC') game.changeCamera()
     if (/^Digit[1-5]$/.test(c)) game.changeCamera(Number(c.at(-1)) - 1)
     if (c === 'KeyE') game.switchMode()
+    if (c === 'KeyQ') cycle(e.shiftKey ? -1 : 1)
+    if (c === 'KeyJ') leap.click()
     if (c === 'KeyH' && habitats[current].live && !$('feed').disabled) order(habitats[current].live[0])
     if (c === 'KeyF' && !habitats[current].aviary && !$('feed').disabled) order(habitats[current].food[0])
     if (c === 'Escape') {
@@ -557,6 +601,7 @@ export function interfaceFor(game) {
     },
     view,
     location,
+    player,
     get paused() {
       return panel.open
     },
@@ -567,6 +612,7 @@ export function interfaceFor(game) {
       if (play || a.h.snake) set($('species'), play || a.meal ? status : a.h.latin)
       $('play').disabled = !ready
       feedState(a, ready)
+      if (play) leapState(a)
       set(
         $('feed').querySelector('span'),
         a.meal

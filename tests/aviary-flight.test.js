@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { climate } from '../src/climate.js'
 import { roostLine, highRoosts } from '../src/aviaryFlight.js'
-import { createAviary, roosts } from '../src/aviary.js'
+import { createAviary } from '../src/aviary.js'
 
 for (const [id, big, airborne, night] of [
   ['aviary', false, 18, 3],
@@ -13,8 +13,7 @@ for (const [id, big, airborne, night] of [
     t.after(() => Object.assign(climate, previous))
     Object.assign(climate, { hour: 12, lighting: 'Day', day: 1 })
     const rig = createAviary({ id })
-    const residents = roosts(big).length
-    const flyers = () => rig.root.children.slice(residents)
+    const flyers = () => rig.flyers.map((bird) => bird.root)
     const poles = highRoosts(big)
     const dt = 1 / 15
     const turns = flyers().map(() => new Set())
@@ -59,5 +58,50 @@ for (const [id, big, airborne, night] of [
     )
     assert.ok(minGap > (big ? 1.82 : 0.92), 'clearance in flight')
     assert.ok(peakSpeed < 7.1, 'no jumps at a lighting change')
+  })
+}
+
+for (const id of ['aviary', 'vultures']) {
+  test(id + ' residents cross the boardwalk, find new branches and settle after dusk', (t) => {
+    const { clock, ...previous } = climate
+    t.after(() => Object.assign(climate, previous))
+    Object.assign(climate, { day: 1, rain: 0 })
+    let seed = 21346
+    const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+    const { update, residents } = createAviary({ id }, random)
+    const tracked = residents.map((b) => ({
+      seats: new Set([b.seat]),
+      point: b.root.position.clone(),
+      rotation: b.root.quaternion.clone(),
+    }))
+    const dt = 1 / 24
+    let crossings = 0,
+      landings = 0
+    for (let i = 1; i <= 150 / dt; i++) {
+      if (i * dt >= 135) climate.day = 0
+      update(dt, { time: i * dt })
+      const reserved = new Set()
+      for (const [j, b] of residents.entries()) {
+        const state = tracked[j],
+          p = b.root.position
+        const seat = b.route?.to || b.seat
+        assert.ok(!reserved.has(seat))
+        reserved.add(seat)
+        assert.ok(p.distanceTo(state.point) < 7.4 * dt, 'continuous movement')
+        assert.ok(b.root.quaternion.angleTo(state.rotation) < 11 * dt, 'no heading flips')
+        if (!b.perched && p.x * state.point.x < 0 && p.z > -26) crossings++
+        if (b.perched) {
+          assert.ok(p.equals(b.seat.point))
+          if (!state.seats.has(b.seat)) landings++
+          state.seats.add(b.seat)
+        }
+        state.point.copy(p)
+        state.rotation.copy(b.root.quaternion)
+      }
+    }
+    assert.ok(residents.every((b) => b.perched))
+    assert.ok(tracked.every((t) => t.seats.size >= 2))
+    assert.ok(landings > residents.length * 2)
+    assert.ok(crossings > 3)
   })
 }

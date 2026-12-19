@@ -1,3 +1,4 @@
+import { leapSpeed, updateLeap } from './leap.js'
 import { finishMeal, remaining } from './feeding.js'
 import { destination, arrive, foraging } from './activity.js'
 import { initSnake, stepSnake, feedSnake, snakeLabel } from './snakes.js'
@@ -278,20 +279,61 @@ function position(a, dt) {
   a.drift = damp(a.drift, dive, 4, dt)
   a.y = Math.max(floor, -sink - a.drift + 0.018 * sin(time * 1.68))
 }
+// Give the selected animal a clear approach to a keeper throw. Test a fan
+// in front of its head against the island, walls and moving herd before
+// committing the trajectory. A small calf may need a much shorter toss.
+function openThrow(a) {
+  const animal = a.player
+  const { x, z, yaw, scale } = animal
+  const { width, front, back } = bounds(a.h)
+  const herd = [a, ...a.hunters].filter((other) => other !== animal)
+  let best = -Infinity,
+    point
+  for (const reach of [2.85, 1.64]) {
+    const length = animal.h.reach + reach * Math.sqrt(scale)
+    for (let i = 0; i < 20; i++) {
+      const theta = yaw + (Math.PI * i) / 10
+      const dx = length * cos(theta),
+        dz = length * sin(theta)
+      const u = x + dx,
+        v = z + dz
+      if (Math.abs(u) > width || v > front || v < back) continue
+      let space = 4
+      for (const other of herd) {
+        const advance = Math.max(0, other.speed) * 0.75
+        const ox = other.x + cos(other.yaw) * advance - x,
+          oz = other.z + sin(other.yaw) * advance - z
+        const along = clamp((ox * dx + oz * dz) / (length * length), 0.3, 1)
+        space = Math.min(space, hypot(ox - along * dx, oz - along * dz) - (other.scale || 1) * a.h.reach)
+      }
+      if (a.h.wet && hypot(u - grove.x, v - grove.z) < grove.r + 0.8) continue
+      const score = space + 0.69 * cos(theta - yaw) - 0.22 * Math.abs(v + 8) + reach * 0.23
+      if (score > best) {
+        best = score
+        point = [u, v]
+      }
+    }
+  }
+  return point
+}
+
 export function toss(a, food) {
   if (a.meal || a.h.aviary || !remaining(a)) return false
   if (a.h.snake) return feedSnake(a, food)
   if (a.h.live?.includes(food)) return release(a, food)
   if (!a.h.food.includes(food)) return false
-  const { x, h, z, meals } = a
+  const { h, meals } = a
+  const { x, z } = a.player || a
   const side = x > 1.4 ? -1 : 1
   // Land keeper throws on the level track beyond the sloping rock shelf.
   const avoidLedge = side < 0 && (h.id === 'lion' || h.id === 'tiger')
-  const targetX = h.ocean ? side * 8 : h.wet ? 5.55 + (meals % 3) * 0.36 : avoidLedge ? -7.51 : side * 5.45
+  let targetX = h.ocean ? side * 8 : h.wet ? 5.55 + (meals % 3) * 0.36 : avoidLedge ? -7.51 : side * 5.45
   let targetZ = h.ocean ? -9 : h.wet ? -10.2 : -6.8
   if (hypot(x - targetX, z - targetZ) < h.reach + 2) targetZ = z < -8 ? -4 : -12.8
+  if (a.player) [targetX, targetZ] = openThrow(a) || [targetX, targetZ]
   const lift = food === 'Melon' ? 0.17 : food === 'Chicken' ? 0.088 : 0.1
   a.meal = {
+    recipient: a.player || null,
     food,
     x: targetX,
     z: targetZ,
@@ -326,13 +368,16 @@ export function label(a) {
   return a.h.id === 'crocodile' ? 'Basking' : 'Resting'
 }
 // Advance with short fixed-size steps. Steering temporarily takes over an automatic hunt.
-export function step(a, dt, playing = false, drive = 0, steer = 0, held = false, fast = false) {
+export function step(a, dt, playing = false, drive = 0, steer = 0, held = false, fast = false, owner = a) {
   if (a.h.snake) return stepSnake(a, dt)
   if (a.h.aviary) {
     a.time += dt
     return
   }
-  const { h, x, z, yaw, meal: m } = a
+  const { h, x, z, yaw } = a
+  // Only the recipient advances a prepared throw. Live prey are still
+  // simulated once by the lead, with every hunter eligible for the catch.
+  const m = (owner.meal?.recipient || owner) === a ? owner.meal : null
   const b = bounds(h)
   const elephant = h.id === 'elephant'
   const patrol = !m && !playing && !h.ocean && h.id !== 'crocodile'
@@ -463,7 +508,7 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
       else a.roll = 0
       if (u >= 1) {
         a.eat = 0
-        finishMeal(a, m.food)
+        finishMeal(owner, m.food)
         a.wait = 3
         a.waypoint = 0
       }
@@ -530,6 +575,7 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
     const targetDepth = 1.7 + 1.28 * sin(a.time * 0.33) + 0.62 * sin(a.time * 0.74)
     a.depth += clamp((targetDepth - a.depth) * 0.62, -0.54, 0.54) * dt
   }
+  speed = leapSpeed(a, speed)
   if (h.ocean) {
     if (playing || m) a.cursor = undefined
     const arc = swimArc(a, b, speed, turn, playing && (!m || !m.auto))
@@ -628,12 +674,15 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
       a.z = grove.z + grove.r * (d ? dz / d : 0)
     }
   }
+  a.bite = damp(a.bite, clamp(mouth), mouth > a.bite ? 13 : 21, dt)
+  updateLeap(a, dt)
+  // Companions measure their final travel and pose after group separation.
+  if (owner !== a) return
   const delta = hypot(a.x - x, a.z - z)
   a.distance += delta
   if (dt > 0) {
     a.speed = (Math.sign(a.speed) * delta) / dt
     a.acceleration = damp(a.acceleration, (a.speed - oldSpeed) / dt, 7, dt)
   }
-  a.bite = damp(a.bite, clamp(mouth), mouth > a.bite ? 13 : 21, dt)
   position(a, dt)
 }

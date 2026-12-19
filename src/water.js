@@ -228,7 +228,14 @@ export function estuary() {
       u.wake.value[n].set(b.x, b.z, Math.cos(b.yaw), Math.sin(b.yaw))
       u.motion.value[n++].set(wet, Math.abs(b.speed || 0), scale * (b.h?.rigSize || 1), thrash)
     }
-    const disturbance = (b) => (b.roll ? 1.9 * Math.sin(Math.PI * b.roll) : b.strike || b.meal?.strike || 0)
+    const disturbance = (b) => {
+      if (b.roll) return 1.9 * Math.sin(Math.PI * b.roll)
+      // The first pulse comes from pushing off. Spread a second ring as
+      // the chest comes back down, even if the player has stopped steering.
+      const j = b.leap
+      if (j) return (j.load * 0.37 + j.lift * 0.51 + j.impact * 1.47) * j.size
+      return b.strike || b.meal?.strike || 0
+    }
     if (!backwater) add(a, a.swim, hippo ? 1.48 : 1, a.meal?.winner ? 0 : disturbance(a))
     for (const b of others) add(b, b.swim, b.scale * (hippo ? 1.48 : 1), disturbance(b))
     const m = a.meal

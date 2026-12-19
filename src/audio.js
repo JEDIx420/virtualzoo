@@ -5,6 +5,7 @@ import { islandScore } from './score.js'
 import { makeCalls } from './calls.js'
 export function makeAudio(habitats) {
   const calls = makeCalls(habitats)
+  const heard = new WeakSet()
   let context, master, noise, wind, stream, insects, depths, rain, score, aviary
   let enabled = false,
     lastMeal,
@@ -205,6 +206,29 @@ export function makeAudio(habitats) {
       const impact = pan(meal.x, meal.z)
       if (sea || h.wet) splash(now, impact, sea ? 0.39 : 0.95)
       else sound(now, 0.22, impact, 0.41, [610, 142, 98], 0.75)
+    }
+    // Trigger once on contact, even when switching away and back during
+    // recovery. Underwater actions displace water without a footfall.
+    const j = a.leap
+    if (j && nearby && !paused && !heard.has(j)) {
+      const x = pan(a.x, a.z)
+      if (j.kind === 'surge' && j.phase > 0.08) {
+        sound(now, 1.28, x, 0.21, [80, 195, 90], 0.64)
+        heard.add(j)
+      } else if (j.kind === 'trunk' && j.phase > 0.38) {
+        sound(now, 0.78, x, 0.11 * j.size, [320, 890, 214], 0.83)
+        heard.add(j)
+      } else if (j.phase === 1) {
+        if (h.wet && a.swim > 0.34) {
+          splash(now, x, j.size * (j.kind === 'push' ? 0.44 : 0.81))
+          nextWake = now + 0.7
+        } else {
+          const weight = (h.bear || h.id === 'hippo' ? 1.42 : 1) * j.size
+          sound(now, 0.31, x, 0.37 * weight, [176, 89, 48], 1.27)
+          sound(now + 0.071, 0.24, x, 0.133 * weight, [1210, 660, 187], 0.76)
+        }
+        heard.add(j)
+      }
     }
     const hunter = meal?.winner || a
     if (

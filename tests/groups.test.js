@@ -8,8 +8,10 @@ import { rigCat } from '../src/cats.js'
 import { rigMegafauna } from '../src/megafauna.js'
 import { remaining } from '../src/feeding.js'
 import { contactDistance } from '../src/hunt.js'
+import { triggerLeap } from '../src/leap.js'
+import { clearAngle, cycleMember, playerSubject, roster, control } from '../src/player.js'
 import { createGroup } from '../src/groups.js'
-import { bounds, ground, grove, newAnimal, step, toss } from '../src/simulation.js'
+import { act, bounds, ground, grove, newAnimal, step, toss } from '../src/simulation.js'
 import { standardZoo } from '../src/exhibits.js'
 const { habitats } = standardZoo
 
@@ -227,3 +229,89 @@ for (const h of habitats.filter((h) => h.live && !h.ocean)) {
     }
   })
 }
+
+for (const h of habitats.filter((h) => !h.ocean)) {
+  test(h.key + ' gives each resident steering, a bite and an independent movement action', async () => {
+    const { members, update } = await createGroup(h, await leader(h))
+    const dt = 1 / 40
+    const a = newAnimal(h)
+    a.hunters = members
+    update(0, a)
+    const names = roster(a).names
+    assert.equal(new Set(names).size, members.length + 1)
+    if (h.id === 'lion') assert.deepEqual(names, ['Male lion', 'Lioness 1', 'Lioness 2'])
+    for (const member of members) {
+      const positions = [a, ...members].map((b) => [b.x, b.z, b.yaw])
+      assert.equal(cycleMember(a), member)
+      assert.deepEqual(
+        [a, ...members].map((b) => [b.x, b.z, b.yaw]),
+        positions
+      )
+      assert.equal(roster(a).selected, member.index + 1)
+      const heading = member.yaw
+      act(member)
+      for (let k = 0; k < 19; k++) {
+        step(a, dt)
+        update(dt, a, true, { drive: 1, side: -0.73, held: true })
+      }
+      assert.ok(member.bite > 0.9)
+      assert.ok(Math.abs(member.yaw - heading) > 0.11)
+      assert.equal(playerSubject(a).x, member.x)
+      assert.ok(triggerLeap(member, h))
+      for (let k = 0; k < 13; k++) {
+        step(a, dt)
+        update(dt, a, true, { drive: 1, side: 0 })
+      }
+      assert.ok(member.leap)
+      assert.equal(member.pose.leap, member.leap)
+      assert.equal(member.rig.root.position.y, member.y + member.leap.height)
+      assert.ok(member.distance > 0.04)
+      assert.ok(!a.leap)
+      // Jump actions must complete even with this habitat hidden.
+      control(a)
+      for (let k = 0; k < 120; k++) {
+        step(a, dt, true)
+        update(dt, a, false)
+      }
+      assert.equal(member.leap, null)
+      assert.equal(member.leapCooldown, 0)
+      cycleMember(a, member.index + 1)
+    }
+    assert.equal(cycleMember(a), a)
+    assert.equal(cycleMember(a, -1), members.at(-1))
+  })
+  test(h.key + ' completes a single prepared meal for the chosen animal after switching', async () => {
+    const { members, update } = await createGroup(h, await leader(h))
+    for (const [i, member] of members.entries()) {
+      const a = newAnimal(h)
+      a.hunters = members
+      update(0, a)
+      cycleMember(a, i + 1)
+      assert.equal(toss(a, h.food[0]), true)
+      assert.equal(a.meal.recipient, member)
+      assert.equal(toss(a, h.food[0]), false)
+      cycleMember(a)
+      let fed = false
+      for (let k = 0; k < 1200 && a.meal; k++) {
+        step(a, 0.025, !a.player)
+        update(0.025, a, false)
+        if (member.eat > 0.4) fed = true
+        assert.equal(remaining(playerSubject(a)), remaining(a))
+      }
+      assert.ok(fed)
+      assert.equal(a.meal, null)
+      assert.equal(a.meals, 1)
+      assert.ok(remaining(a) < 3)
+    }
+  })
+}
+
+test('automatic camera lifts over a crossing adult and leaves a clear shot alone', () => {
+  const h = habitats.find((h) => h.id === 'elephant')
+  const calf = { x: 0, y: 0, z: -10, scale: 0.42, yaw: 0 }
+  const a = { h, player: calf, hunters: [calf], x: 0, y: 0, z: -7, yaw: 0 }
+  const focus = { x: h.x, y: 0.6, z: -10 }
+  assert.ok(clearAngle(a, focus, Math.PI / 2, 5) > 0.7)
+  assert.equal(clearAngle(a, focus, -Math.PI / 2, 5), 0)
+  assert.equal(clearAngle(a, focus, 0, 5), 0)
+})

@@ -2,7 +2,7 @@
 
 [Walk through the zoo](https://jedix420.github.io/virtualzoo/) · [Build your own zoo](CUSTOMIZE.md) · [MIT license](LICENSE)
 
-Choose **Let’s go to the zoo!** once the 21 habitats finish loading. This starts the wildlife sounds and an original tropical score. Use the speaker to mute everything. The on-screen clock or **?** opens the time, weather and music controls. A full day takes about seven minutes, with sun, clouds, showers and mist. Choose a fixed time of day and weather independently or use **Cycle**.
+Choose **Welcome to the Jungle** once the 21 habitats finish loading. This starts the wildlife sounds and an original tropical score. Use the speaker to mute everything. The on-screen clock or **?** opens the time, weather and music controls. A full day takes about seven minutes, with sun, clouds, showers and mist. Choose a fixed time of day and weather independently or use **Cycle**.
 
 Start at the saltwater crocodiles. The route links **Crocodilians**, **Big cats**, **Giants**, **Aquarium**, **Bears**, **Aviaries** and **Snakes**. Follow the direction signs at the junctions. At each viewing shelter look for the numbered information board.
 
@@ -31,6 +31,8 @@ The original Virtual Zoo code and documentation use the [MIT license](LICENSE). 
 | Explore the map | + and − to zoom, 0 to reset, arrows to select, Enter to visit | Select a section, scroll or pinch, drag to pan, tap the percentage to reset |
 | Sprint as an animal | Hold Shift while moving | Hold Sprint and move with the joystick |
 | Play as an animal or return to the path | E | Play as / Back to trail |
+| Switch animal while playing | Q for next, Shift + Q for previous | Arrows beside the animal’s name |
+| Jump or use the species’ movement action | J | Leap, Bound, Hop, Lunge, Surge, Push off, Stamp or Raise trunk |
 | Steer an animal | W/S for speed, A/D to turn | Joystick |
 | Aviary viewpoints | E or 1–5 | Next viewpoint or camera menu |
 | Observe a snake | E or 1–5 | Close-up or camera menu |
@@ -45,9 +47,11 @@ The original Virtual Zoo code and documentation use the [MIT license](LICENSE). 
 
 The first camera is **Visitor** while walking and **Orbit** while playing. Select **2** for Follow, **3** for Close-up, **4** for Far view or **5** for Overhead. Drag to adjust an angle. Select the same view again to reset it. Releasing live prey from Visitor on a narrow portrait screen switches to Follow. Moving on the boardwalk returns to first person.
 
+In a group habitat, **E** puts you in control of the first adult. Use **Q** to take over another member where they are standing or swimming. Each animal keeps its own momentum. Cats leap, bears bound, crocodilians hop or lunge and sharks surge upward. Hippos push off underwater and stamp on shore. Elephants raise their trunks. The movement action rests briefly after each use and is unavailable during meals. The walk-in aviaries and snake displays use observation cameras.
+
 ## Feeding
 
-Each enclosure has three portions. A fish uses one, a chicken uses two, and a goat or deer uses the entire remaining ration. After the last portion is eaten, the feeding controls disappear for three minutes of active play. Switching viewpoints or walking to another animal keeps the timer running. Pausing the tour pauses digestion.
+Prepared food goes to the animal you controlled when you requested it. All hunters can compete for live prey. Each enclosure has three portions. A fish uses one, a chicken uses two, and a goat or deer uses the entire remaining ration. After the last portion is eaten, the feeding controls disappear for three minutes of active play. Switching viewpoints or walking to another animal keeps the timer running. Pausing the tour pauses digestion.
 
 Release a fish in the pool or a chicken on the crocodile bank. Offer goats to saltwater and mugger crocodiles, American alligators and both big cats. The big cats can also hunt deer or chicken. Offer tuna to any of the four sharks. The elephant and hippo menus offer plants. Gharials have a fish-only menu. Bears accept fish and apples. The anaconda and both pythons take rabbits and rats. The anaconda rests beside a shallow pool with canopy reflections and ripples from falling drops. Offer the king cobra a snake. Snake feeding switches to a close observation camera. Use **E** to return to the path. The snakes are oversized and the strike, grip, constriction or envenomation and swallowing sequences compress feeding into about 7–14 seconds.
 
@@ -83,13 +87,15 @@ The seventeen outdoor enclosures each measure 48 × 44 metres. The four adjoinin
 
 **Aviaries** are walk-through habitats. Walk from the archway along the timber rails or use the five viewpoints to move between the entrance, canopy, crossing, lookout and skywatch. Bird and snake models use original procedural geometry. The three bear variations share one adapted base mesh, including the grizzly and Eurasian brown bear, which are both brown bears.
 
+In both walk-in aviaries, follow the boardwalk or press **E** to move between lookouts. Look up for the high flock. At branch level, birds pivot before takeoff, fly between groves, brake and settle onto empty forks. Listen for wingbeats crossing the path.
+
 **Try the same habitat at different hours.** Choose the clock, select **Day** or **Night** and close the controls to resume time. Give the animals a little time to change course. Watch for hippos leaving the pool to graze, big cats rising from the rocks and the last birds of the day settling on the high branches. **Cycle** runs a full day in just over seven minutes. A few birds keep flying after dark so you can still watch them at Skywatch.
 
 Each visit starts with different locations and activities. Animals continue moving and feeding while you visit other habitats. The lion and tiger can settle on rock shelves and rise again. Sharks follow curved paths at changing depths, banking into turns. The shoals scatter around a passing hunter and regroup.
 
 To see a bound, play as a saltwater crocodile or mugger, turn along the dry bank and hold **W + Shift**. Watch the hind legs drive off the sand, the feet tuck and the forefeet catch the landing. The game exaggerates the largest adults’ bounds for visibility. [Crocodilian gait research](https://www.nature.com/articles/s41598-019-55768-6) informed the different stride patterns. The hammerhead’s banked glides draw on [observations of wild hammerheads](https://www.nature.com/articles/ncomms12289).
 
-The models use real-time skeletal animation. The elephant combines the source animation clips with inverse kinematics (IK). The other land animals use procedural gaits with IK. The sharks use separate skinned models and share a swimming controller. The browser builds the hammerhead, bull shark and tiger shark meshes and skeletons. Reference photographs and species descriptions from the Florida Museum informed the [bull shark](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/bull-shark/) and [tiger shark](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/tiger-shark/) shapes and markings. The bull shark is deliberately oversized at about 4.1 metres. The tiger shark measures about 4.9 metres. The tiger retains its original base mesh with changes to proportions and coat shading. The four crocodilians share a base mesh with separate shapes, colours and jaw alignment. The companions have independent motion and share adapted base rigs with the playable adults. The lionesses have reshaped necks and ears. Close encounters can cause occasional overlap. Tight turns and steep banks can still cause some foot sliding, and an orbiting camera can pass through foliage.
+The models use real-time skeletal animation. The elephant combines the source animation clips with inverse kinematics (IK). The other land animals use procedural gaits with IK. The sharks use separate skinned models and share a swimming controller. The browser builds the hammerhead, bull shark and tiger shark meshes and skeletons. Reference photographs and species descriptions from the Florida Museum informed the [bull shark](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/bull-shark/) and [tiger shark](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/tiger-shark/) shapes and markings. The bull shark is deliberately oversized at about 4.1 metres. The tiger shark measures about 4.9 metres. The tiger retains its original base mesh with changes to proportions and coat shading. The four crocodilians share a base mesh with separate shapes, colours and jaw alignment. You can control every member of each group. Their skeletons move independently. Both lionesses use a reshaped head, chest, neck and ears with individual coat shading. Close encounters can cause occasional overlap. Tight turns and steep banks can still cause some foot sliding, and an orbiting camera can pass through foliage.
 
 ## Run locally
 
