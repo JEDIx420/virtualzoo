@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Vector3 } from 'three'
 import { buildZoo } from '../src/exhibits.js'
-import { label, newAnimal, step, toss } from '../src/simulation.js'
+import { label, newAnimal, startLife, step, toss } from '../src/simulation.js'
+import { climate } from '../src/climate.js'
 import { createSnake } from '../src/snakes.js'
 
 const { habitats } = buildZoo({
@@ -119,3 +120,61 @@ for (const h of habitats) {
     }
   })
 }
+
+test('individual snake trails diverge and place prey at the current head', () => {
+  for (const h of habitats) {
+    let seed = 83
+    const rng = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
+    const rig = createSnake(h),
+      spine = rig.root.getObjectByName('Spine')
+    const places = new Set()
+    let reference
+    for (let visit = 0; visit < 7; visit++) {
+      const a = startLife(h, rng)
+      places.add(Math.round(a.x) + ',' + Math.round(a.z))
+      rig.update(0, a)
+      const length = measure(spine)
+      reference ??= length
+      assert.ok(Math.abs(length - reference) < 0.14, 'body length changes at a turn')
+      const { x, z } = a
+      assert.ok(toss(a, h.live[0]))
+      for (let i = 0; i < 111; i++) step(a, 1 / 30)
+      assert.equal(a.meal.stage, 'eat')
+      assert.ok(
+        Math.abs(Math.hypot(a.x - x, a.z - z) - 1.02) < 0.01,
+        'strike should be relative to current position'
+      )
+      rig.update(0, a)
+      assert.ok(Math.abs(measure(spine) - reference) < 0.14)
+      for (let i = 0; i < 340; i++) step(a, 1 / 30)
+      assert.equal(label(a), 'Digesting')
+    }
+    assert.ok(places.size >= 3, h.name + ' always returns to one resting spot')
+  }
+})
+
+test('daylight changes activity and each snake can travel and pause without jumping', () => {
+  const previous = climate.hour
+  try {
+    for (const h of habitats) {
+      const ranges = [10, 22].map((hour) => {
+        climate.hour = hour
+        const a = newAnimal(h),
+          states = new Set()
+        for (let i = 0; i < 2700; i++) {
+          const { x, y, z } = a
+          step(a, 1 / 30)
+          states.add(label(a))
+          assert.ok(Math.hypot(a.x - x, a.y - y, a.z - z) < 0.092, h.name + ' pose discontinuity')
+          assert.ok(Math.abs(a.x) < 4.35 && a.z > -9.4 && a.z < -2.35, h.name + ' left the clearing')
+        }
+        assert.ok(states.has('Exploring') && states.size >= 2)
+        return a.distance
+      })
+      const [day, night] = ranges
+      assert.ok(h.id === 'cobra' ? day > night * 1.3 : night > day * 1.3)
+    }
+  } finally {
+    climate.hour = previous
+  }
+})

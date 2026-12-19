@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { bedHeight, shapeBed, mangrove, eelgrass, eagleRay } from './coast.js'
 
 const { sin, cos, PI, exp, sqrt } = Math
 const tau = 2 * PI
@@ -45,10 +46,21 @@ function waveMap() {
   map.needsUpdate = true
   return map
 }
-const uniforms = { reefLight: { value: 0 }, seaTime: { value: 0 }, seaTex: { value: null } }
+const uniforms = {
+  ...waterProfile(),
+  reefLight: { value: 0 },
+  seaTime: { value: 0 },
+  seaTex: { value: null },
+}
+// Program variants can be shared across tanks, the optical properties cannot.
+// Keep uniforms on the material so neighbouring tanks render independently.
+function waterProfile(id) {
+  return { coastalWater: { value: new T.Vector2(Number(id === 'bullShark'), Number(id === 'tigerShark')) } }
+}
 const waterLight = `
   uniform float seaTime;
   uniform float reefLight;
+  uniform vec2 coastalWater;
   uniform sampler2D seaTex;
   vec3 waterRadiance(vec3 ray) {
     vec3 sun=normalize(vec3(.49,1.,-.56));
@@ -62,7 +74,16 @@ const waterLight = `
     p.y+=seaTime*.004;
     float rays=texture2D(seaTex,p).g*.62+texture2D(seaTex,p*3.0).g*.28
                   +texture2D(seaTex,p*8.0).g*.1;
+    rays=mix(rays,.54*rays+.28,coastalWater.x+coastalWater.y);
     vec3 light=a*(.78+.62*rays*rays)+vec3(.043,.18,.22)*glint*glint;
+    if(coastalWater.x>0.){
+      // Fine suspended silt scatters green light back towards the viewer.
+      vec3 jade=mix(vec3(.004,.038,.043),vec3(.074,.37,.28),h*h);
+      jade+=vec3(.24,.40,.21)*(h*h*h+glint);
+      return jade*(.76+.74*rays*rays)+vec3(.42,.36,.18)*glint*glint;
+    }
+    if(coastalWater.y>0.)
+      return light*vec3(1.36,1.21,1.48)+vec3(.02,.15,.145)*pow(h,4.)*(1.+glint);
     return light*mix(vec3(1.),vec3(1.45,1.66,1.06),reefLight);
   }
   float movingLight(vec3 p) {
@@ -77,8 +98,9 @@ const waterLight = `
   vec3 inWater(vec3 light,vec3 p, float facing){
     vec3 ray=p-cameraPosition;
     float d=length(ray);
-    float haze=1.-exp(-.0031*pow(d,1.72));
-    vec3 transmission=exp(-vec3(.038,.008,.005)*d);
+    float haze=1.-exp(-(.0031+.00085*coastalWater.x-.00062*coastalWater.y)*pow(d,1.72));
+    vec3 tint=vec3(.038,.008,.005)+coastalWater.x*vec3(-.008,0.,.015);
+    vec3 transmission=exp(-tint*d);
     float depth=smoothstep(-11.,6.5,p.y);
     float flicker=mix(.86,movingLight(p),.16+.84*max(0.,facing));
     light*=transmission*flicker*(.66+.59*depth);
@@ -116,20 +138,21 @@ function immerse(mat, declarations = '', deformation = '', surface = '', localUn
   mat.needsUpdate = true
   return mat
 }
-export function immerseShark(root) {
+export function immerseShark(root, id) {
+  const profile = waterProfile(id)
   const seen = new Set()
   root.traverse((mesh) => {
     if (mesh.isMesh && mesh.material.isMeshStandardMaterial && !seen.has(mesh.material)) {
       seen.add(mesh.material)
-      immerse(mesh.material)
+      immerse(mesh.material, '', '', '', profile)
     }
   })
 }
 
-function backdrop(tank) {
+function backdrop(tank, profile) {
   const mat = new T.ShaderMaterial({
     side: T.BackSide,
-    uniforms,
+    uniforms: { ...uniforms, ...profile },
     vertexShader: `varying vec3 waterPoint;void main(){
       waterPoint=(modelMatrix*vec4(position,1.)).xyz;
       gl_Position=projectionMatrix*viewMatrix*vec4(waterPoint,1.);
@@ -155,6 +178,8 @@ function backdrop(tank) {
           float a=smoothstep(.54,.76,index);
           vec3 reflected=vec3(.003,.086,.147)+c*.33;
           vec3 sky=mix(vec3(.18,.8,.9),vec3(1.7,2.6,2.9),a);
+          reflected+=coastalWater.x*vec3(.027,.048,-.084);
+          sky*=mix(vec3(1.),vec3(1.22,1.,.62),coastalWater.x);
           c=mix(c,mix(reflected,sky,a),exp(-dist*.037)*smoothstep(.09,.42,d.y));
         }
         gl_FragColor=vec4(c,1.);
@@ -170,21 +195,26 @@ function backdrop(tank) {
   box.renderOrder = 5
   tank.add(box)
 }
-export function ocean(parent, add, finish, reef = false) {
+export function ocean(parent, add, finish, reef = false, id) {
+  const profile = waterProfile(id),
+    estuary = id === 'bullShark',
+    lagoon = id === 'tigerShark'
   if (!uniforms.seaTex.value) uniforms.seaTex.value = waveMap()
-  backdrop(parent)
-  innerFrame(parent)
+  backdrop(parent, profile)
+  innerFrame(parent, profile)
   const floor = parent.parent?.children.find((c) => c.isMesh && c.material.isMeshStandardMaterial)
   if (floor) {
     floor.material.color.multiplyScalar(2.65)
-    immerse(floor.material)
+    if (estuary || lagoon) sandbars(floor, estuary, profile)
+    else immerse(floor.material)
   }
   // A repeated tank needs its own kelp displacement, even when both tanks
   // are simultaneously visible from the boardwalk.
   const seaHunter = { value: new T.Vector3() }
-  landscape(parent, add, finish, reef, seaHunter)
+  if (estuary || lagoon) coast(parent, add, finish, estuary, profile)
+  else landscape(parent, add, finish, reef, seaHunter)
   particles(parent)
-  const rand = seeded(reef ? 722 : 963)
+  const rand = seeded(estuary ? 2658 : lagoon ? 694 : reef ? 722 : 963)
   const schools = [
     {
       type: 'yellowtail',
@@ -254,8 +284,17 @@ export function ocean(parent, add, finish, reef = false) {
       spec.radius *= 0.91
       spec.center += i === 0 ? 1.4 : -1
     }
-    return shoal(parent, rand, spec)
+    if (estuary || lagoon) {
+      spec.height = (estuary ? [-1.1, 3.8, 1.1, 0.48, 2.2] : [2.8, 1.2, -1.1, 4.4, 1.8])[i]
+      spec.start = (estuary ? [-0.3, 0.91, 1.33, 0.26, -1.36] : [-0.96, -0.21, 0.75, 1.6, 0.37])[i]
+      spec.count = (estuary ? [16, 72, 12, 94, 13] : [21, 86, 28, 43, 19])[i]
+      spec.radius *= estuary ? 0.85 : 0.91
+      spec.dir *= estuary ? -1 : 1
+      if (estuary && i === 2) spec.type = 'yellowtail'
+    }
+    return shoal(parent, rand, spec, profile)
   })
+  if (lagoon) schools.push(eagleRays(parent, profile))
   let last
   return (t, a, light = Number(reef)) => {
     uniforms.reefLight.value = light
@@ -499,7 +538,12 @@ function passage(radius, center, height, start) {
   }
 }
 
-function shoal(tank, rng, { type, count, scale, radius, center, height, start, travel, dir, spread }) {
+function shoal(
+  tank,
+  rng,
+  { type, count, scale, radius, center, height, start, travel, dir, spread },
+  profile
+) {
   const geo = pelagic(type)
   const skin = new T.MeshStandardMaterial({
     vertexColors: true,
@@ -550,7 +594,8 @@ function shoal(tank, rng, { type, count, scale, radius, center, height, start, t
     outgoingLight*=1.-flankMask*(1.-smoothstep(.0005,.0036,abs(line)))*.29;
     float glimmer=pow(1.-abs(dot(normal,normalize(vViewPosition))),4.);
     outgoingLight+=vec3(.07,.16,.20)*glimmer;
-  `
+  `,
+    profile
   )
   const school = new T.InstancedMesh(geo, mat, count)
   school.name = type
@@ -842,22 +887,37 @@ function plates(rng) {
   }
   return g.build()
 }
-function coralGarden(tank, stone, rng) {
+function coralGarden(tank, stone, rng, profile) {
+  const lagoon = !!profile
   const ledges = [],
     branches = []
   // Keep the central feeding lane and the depth of the hammerhead's
   // pectoral fins clear. Larger outcrops frame the far edge and sides.
-  const ridges = [
-    [-6, -15],
-    [10, -16],
-    [-18, -10],
-    [18, -9],
-    [-1, -26],
-    [12, -32],
-    [-14, -29],
-    [-23, -44],
-    [15, -48],
-  ]
+  const ridges = lagoon
+    ? [
+        [-13, -10],
+        [-18, -12],
+        [-21, -16],
+        [-24, -21],
+        [-27, -27],
+        [-28, -36],
+        [11, -12],
+        [17, -17],
+        [22, -24],
+        [25, -31],
+        [28, -38],
+      ]
+    : [
+        [-6, -15],
+        [10, -16],
+        [-18, -10],
+        [18, -9],
+        [-1, -26],
+        [12, -32],
+        [-14, -29],
+        [-23, -44],
+        [15, -48],
+      ]
   for (const [x, z] of ridges) {
     for (let k = 0; k < 10; k++) {
       const a = k * 2.4,
@@ -865,8 +925,9 @@ function coralGarden(tank, stone, rng) {
       const cx = x + cos(a) * r,
         cz = z + sin(a) * r
       const high = cz < -30 || Math.abs(cx) > 25
-      const height = (high ? 9.2 : 3.28) * rng(0.69, 1.08) * (1 - 0.049 * k)
-      const base = -9.13
+      const ridge = lagoon ? 3.65 + 10.5 * T.MathUtils.smoothstep(Math.abs(cx), 15, 30) : high ? 9.2 : 3.28
+      const height = ridge * rng(0.69, 1.08) * (1 - 0.049 * k)
+      const base = lagoon ? -9.9 : -9.13
       const w = rng(1.15, 2.34)
       stone('crag', cx, base, cz, w, height, w, rng(0, tau), 0xf9ddba)
       const crown = base + height * 0.78
@@ -884,7 +945,11 @@ function coralGarden(tank, stone, rng) {
     const o = new T.Object3D()
     function colonies(geo, poses, colors) {
       const mat = immerse(
-        new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.82 })
+        new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.82 }),
+        '',
+        '',
+        '',
+        profile
       )
       // Batch one outcrop at a time so the renderer can skip colonies
       // behind the lens instead of submitting the entire reef every frame.
@@ -981,13 +1046,7 @@ function landscape(tank, stone, finish, reef, seaHunter) {
     patch(x, -6.5, z, h, 2.7, 6)
   }
   finish()
-  for (const node of tank.children) {
-    if (!node.isInstancedMesh) continue
-    // Rock materials are shared with terrestrial exhibits, so isolate the
-    // underwater lighting and retain the original normal maps.
-    node.material = immerse(node.material.clone())
-    node.castShadow = false
-  }
+  submergeRocks(tank)
   if (garden) return garden()
   const flow = `
     vec3 delta=(instanceMatrix*vec4(position,1.)).xyz;
@@ -1083,13 +1142,13 @@ function particles(parent) {
 
 // Viewed from inside the tank, the seawall carries the reflected blue
 // ambient light. The middle section remains transparent to the gallery.
-function innerFrame(tank) {
+function innerFrame(tank, profile) {
   const wall = new T.Mesh(
     new T.PlaneGeometry(72, 27),
     new T.ShaderMaterial({
       side: T.BackSide,
       transparent: true,
-      uniforms,
+      uniforms: { ...uniforms, ...profile },
       vertexShader: `varying vec3 pt;void main(){
       pt=(modelMatrix*vec4(position,1.)).xyz;
       gl_Position=projectionMatrix*viewMatrix*vec4(pt,1.);
@@ -1100,7 +1159,7 @@ function innerFrame(tank) {
       varying vec3 pt;
       void main(){
         float d=length(pt-cameraPosition);
-        float top=pt.y-7.45,bottom=.54-pt.y;
+        float top=pt.y-7.45,bottom=.33-pt.y;
         float gap=max(top,bottom);
         vec3 ray=normalize(pt-cameraPosition);
         float haze=1.-exp(-.0031*pow(d,1.72));
@@ -1122,4 +1181,208 @@ function innerFrame(tank) {
   wall.position.set(0, -1.5, -0.26)
   wall.renderOrder = 1
   tank.add(wall)
+}
+
+function submergeRocks(tank, profile) {
+  for (const node of tank.children) {
+    if (!node.isInstancedMesh) continue
+    // Rock materials are shared with terrestrial exhibits, so isolate the
+    // underwater lighting and retain the original normal maps.
+    node.material = immerse(node.material.clone(), '', '', '', profile)
+    node.castShadow = false
+  }
+}
+
+function sandbars(floor, estuary, profile) {
+  // Landscape shares a template among the four tanks. Reshape just this bed.
+  floor.geometry = floor.geometry.clone()
+  shapeBed(floor.geometry, estuary)
+  immerse(
+    floor.material,
+    'varying vec3 surfacePoint;',
+    'surfacePoint=position;',
+    `
+    vec2 bed=surfacePoint.xz;
+    float crest=bed.x*14.+bed.y*2.+2.3*sin(.97*bed.y+.6*bed.x)+.66*sin(.74*bed.x);
+    float rib=pow(.5+.5*cos(crest),3.);
+    float mask=1.-smoothstep(.43,2.7,fwidth(crest));
+    outgoingLight*=1.+mask*(.17*rib-.064*sin(crest));
+  `,
+    profile
+  )
+}
+
+function coast(tank, stone, finish, estuary, profile) {
+  const rng = seeded(estuary ? 1455 : 8749)
+  const garden = !estuary && coralGarden(tank, stone, rng, profile)
+  // Keep the channel open to the back of the tank. Windrowed rubble
+  // catches the light below the mangrove roots and around the reef base.
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 10; i++) {
+      const z = -6 - i * 5.8
+      const x = side * rng(32.4, 34.3)
+      const y = bedHeight(x, z, estuary) - 0.52
+      stone(
+        'crag',
+        x,
+        y,
+        z,
+        3.5,
+        estuary ? rng(2, 5) : rng(9, 17),
+        5,
+        rng(-0.24, 0.24),
+        estuary ? 0xb9a26e : 0x85aabe
+      )
+    }
+    for (let i = 0; i < 80; i++) {
+      const x = side * rng(6, 29),
+        z = rng(-52, -5),
+        r = rng(0.34, 2)
+      stone(
+        i % 2 ? 'stone' : 'boulder',
+        x,
+        bedHeight(x, z, estuary) - 0.26,
+        z,
+        r,
+        0.61 * r,
+        1.14 * r,
+        rng(0, tau),
+        estuary ? 0xd4c57e : 0xa6b7bd
+      )
+    }
+  }
+  finish()
+  submergeRocks(tank, profile)
+  if (garden) return garden()
+  const organic = () =>
+    new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.88 })
+  const roots = new T.Mesh(
+    mangrove(meshData(), rng),
+    immerse(
+      organic(),
+      'varying vec3 surfacePoint;',
+      'surfacePoint=position;',
+      `
+    vec2 bark=vec2(surfacePoint.x+.48*surfacePoint.z,.36*surfacePoint.y);
+    float crust=texture2D(seaTex,bark*.24).g+texture2D(seaTex,bark*.81).g;
+    outgoingLight*=mix(vec3(.52,.42,.34),vec3(1.18,1.46,.83),smoothstep(.48,1.49,crust));
+    outgoingLight*=.72+.31*texture2D(seaTex,bark*3.7).g;
+  `,
+      profile
+    )
+  )
+  roots.name = 'Mangrove roots'
+  tank.add(roots)
+  const leaf = immerse(
+    organic(),
+    '',
+    `
+    vec3 base=instanceMatrix[3].xyz;
+    float wave=seaTime*.84+.5*base.z-.8*base.x+.77*position.y;
+    transformed.xz+=position.y*position.y*vec2(.13*sin(wave),.09*cos(.93*wave));
+  `,
+    '',
+    profile
+  )
+  const geo = eelgrass(meshData(), rng),
+    pose = new T.Object3D()
+  for (let patch = 0; patch < 18; patch++) {
+    const meadow = new T.InstancedMesh(geo, leaf, 28)
+    const cx = (patch % 2 ? -1 : 1) * rng(7, 26),
+      cz = rng(-39, -9)
+    for (let i = 0; i < meadow.count; i++) {
+      const r = sqrt(i) * 0.63,
+        a = i * 2.4,
+        x = cx + r * sin(a),
+        z = cz + r * cos(a) * 1.38
+      pose.position.set(x, bedHeight(x, z, true) - 0.12, z)
+      pose.rotation.y = rng(0, tau)
+      pose.scale.setScalar(rng(0.69, 2.15) * (1 - 0.016 * i))
+      pose.updateMatrix()
+      meadow.setMatrixAt(i, pose.matrix)
+      meadow.setColorAt(i, new T.Color().setScalar(rng(0.71, 1.33)))
+    }
+    tank.add(meadow)
+  }
+}
+
+function eagleRays(tank, profile) {
+  const geometry = eagleRay(meshData())
+  const pod = [0, 1].map((i) => {
+    const skin = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.47, side: T.DoubleSide })
+    // The wing bends at the shoulder first. The tip and trailing edge lag
+    // behind the stroke, with matching normals for the moving caustics.
+    const pulse = { value: 0 }
+    skin.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <beginnormal_vertex>',
+        `
+        #include <beginnormal_vertex>
+        float span=max(0.,abs(position.z)-.14);
+        float phase=pulse-1.45*span+1.71*position.x;
+        float bend=.49*pow(span,1.48);
+        float slope=.7252*pow(span,.48)*sin(phase)-1.45*bend*cos(phase);
+        objectNormal.xz-=objectNormal.y*vec2(1.71*bend*cos(phase),sign(position.z)*slope);
+        objectNormal=normalize(objectNormal);
+      `
+      )
+    }
+    const material = immerse(
+      skin,
+      'uniform float pulse; varying vec3 surfacePoint;',
+      `
+      surfacePoint=position;
+      transformed.y+=bend*sin(phase);
+      float trail=max(0.,-position.x-.5);
+      transformed.z+=.056*trail*trail*sin(.47*pulse-2.*trail);
+    `,
+      `
+      vec2 row=surfacePoint.xz*14.;
+      row+=.44*sin(row.yx*.77);
+      row.x+=.5*mod(floor(row.y),2.);
+      vec2 jitter=texture2D(seaTex,(floor(row)+.5)/256.).gb-.5;
+      float spots=1.-smoothstep(.096,.19,length(fract(row)-.5+.57*jitter)+.076*jitter.y);
+      spots*=1.-smoothstep(.21,1.,length(fwidth(row)));
+      outgoingLight*=1.+spots*5.7*(1.+jitter.x)*smoothstep(-.5,-.43,surfacePoint.x)*(1.-smoothstep(.4,.54,surfacePoint.x));
+    `,
+      { ...profile, pulse }
+    )
+    const ray = new T.Mesh(geometry, material)
+    ray.scale.setScalar(i ? 0.81 : 1.07)
+    ray.name = 'Spotted eagle ray'
+    tank.add(ray)
+    const path = passage(i ? 16 : 13, i ? -22 : -16, i ? 3.96 : -2.28, i ? 0.23 : 0.71)
+    return { ray, path, pulse, forward: new T.Vector3(), previous: new T.Vector3(), lift: 0 }
+  })
+  return (t, dt, shark) => {
+    pod.forEach((r, i) => {
+      const { ray, path, forward, previous, pulse } = r
+      const cruise = i ? 1.19 : 1.07
+      path((t + 0.42 * sin(0.64 * t)) * cruise + (i ? 13 : -4), ray.position, forward)
+      const p = ray.position
+      const distance = shark ? Math.hypot(p.x - shark.x, p.z - shark.z) : Infinity
+      const alarm = shark
+        ? (1 - T.MathUtils.smoothstep(distance, 1, 7)) *
+          (1 - T.MathUtils.smoothstep(Math.abs(p.y - shark.y), 1, 4))
+        : 0
+      const direction = i ? 1 : -1
+      const lift = direction * alarm * 2.04
+      r.lift += (lift - r.lift) * (dt ? 1 - exp(-dt * (alarm ? 2.1 : 0.9)) : 1)
+      p.y += r.lift
+      if (dt) forward.subVectors(p, previous)
+      previous.copy(p)
+      const yaw = Math.atan2(-forward.z, forward.x),
+        pitch = Math.atan2(forward.y, Math.hypot(forward.x, forward.z))
+      const turn = yaw - ray.rotation.y
+      const bank = T.MathUtils.clamp(-sin(turn) * 1.43, -0.41, 0.41)
+      const blend = dt ? 1 - exp(-dt * 3.8) : 1
+      ray.rotation.set(
+        dt ? ray.rotation.x + (bank - ray.rotation.x) * blend : 0,
+        dt ? ray.rotation.y + Math.atan2(sin(turn), cos(turn)) * blend : yaw,
+        dt ? ray.rotation.z + (pitch - ray.rotation.z) * blend : pitch,
+        'YZX'
+      )
+      pulse.value = t * (i ? 2.51 : 2.1) + 0.66 * sin(0.64 * t) + i * 4
+    })
+  }
 }

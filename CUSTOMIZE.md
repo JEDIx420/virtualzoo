@@ -41,7 +41,7 @@ export default {
 
 The order of `exhibits` sets the arrow-key order, exhibit numbers and section order. Repeat a template for a separate enclosure. Keys are generated automatically or you can supply a unique `key`. Set `enabled: false` to hide a stop. Keep at least one enabled.
 
-The complete 19-template collection uses the illustrated park and its junctions. Reordering the list keeps each species at its physical site. A subset or repeated template gets a generated loop and a plain route map. Both maps draw the same paths that visitors follow in 3D.
+The complete 21-template collection uses the illustrated park and its junctions. Reordering the list keeps each species at its physical site. A subset or repeated template gets a generated loop and a plain route map. Both maps draw the same paths that visitors follow in 3D.
 
 For a different park, edit the sites and curves in [src/trails.js](src/trails.js) and direction labels in [src/boardwalk.js](src/boardwalk.js). Coordinates are metres east and south from the anaconda window. Each viewing window faces south. The standard illustrated extent is 412 × 330 metres. Replace `public/park-atlas.webp` with matching overhead artwork. Use the desktop and phone checks below to check that labels and map pins stay accessible.
 
@@ -62,6 +62,8 @@ Each template supplies its habitat, movement, hunting or feeding behaviour and m
 | `hippo` | Hippopotamus | Grass, Melon, Apples | None |
 | `shark` | Great white shark | Tuna, Mackerel | Live tuna |
 | `hammerhead` | Great hammerhead | Mackerel, Tuna | Live tuna |
+| `bullShark` | Bull shark | Mackerel, Tuna | Live tuna |
+| `tigerShark` | Tiger shark | Tuna, Mackerel | Live tuna |
 | `gharial` | Gharial | Fish | Live fish |
 | `mugger` | Mugger crocodile | Fish, Chicken, Mutton | Live fish, Live chicken |
 | `alligator` | American alligator | Fish, Chicken, Mutton | Live fish, Live chicken |

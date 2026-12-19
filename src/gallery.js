@@ -152,23 +152,29 @@ export function gallery(parent, h, i, data, batch) {
   const bay = marine ? 6 : 4
   const start = -width / 2,
     end = width / 2
-  const center = marine ? 3.5 : 1.72
+  // A continuous acrylic panel through the observation bay keeps posts
+  // out of the tracking camera as a resident crosses the viewing window.
+  const sill = marine ? 0.33 : 0.54
+  const center = marine ? 15.5 : 6.37
   for (let x = start; x < end; x += bay) {
     const cx = x + bay / 2
     if (marine || Math.abs(cx) < 12)
       add('deck', cx, 0.17, 3.18, bay, 0.32, 6.42, 0, marine ? 0x697478 : 0xe9d4bd)
-    add('retaining', cx, -1.28, 0, bay, 3.65, 0.34)
-    add('metal', cx, 0.57, 0, bay, 0.145, 0.32)
+    add('retaining', cx, sill - 1.82, 0, bay, 3.65, 0.34)
+    add('metal', cx, sill + 0.03, 0, bay, 0.145, 0.32)
     add('metal', cx, H, 0, bay, 0.22, 0.32)
-    add('oak', cx, 1.205, 0.47, bay, 0.105, 0.16, 0, marine ? 0x789198 : 0xf1d0a4)
-    add('metal', cx, 1.136, 0.47, bay, 0.045, 0.119)
-    add('metal', x, 0.76, 0.47, 0.084, 0.85, 0.082)
-    for (const y of [0.57, 0.81, 1.035]) add('line', cx, y, 0.47, bay, 0.014, 0.014)
+    // The acrylic tunnel has a flush illuminated sill so a deep dive is
+    // visible right down to deck level. Outdoor windows have a standoff rail.
     if (!marine) {
+      add('oak', cx, 1.205, 0.47, bay, 0.105, 0.16, 0, 0xf1d0a4)
+      add('metal', cx, 1.136, 0.47, bay, 0.045, 0.119)
+      add('metal', x, 0.76, 0.47, 0.084, 0.85, 0.082)
+      for (const y of [0.57, 0.81, 1.035]) add('line', cx, y, 0.47, bay, 0.014, 0.014)
       if (Math.abs(cx) > 8) continue
       add('retaining', cx, 0.51, 6.19, bay, 0.77, 0.4)
       add('oak', cx, 0.95, 6.18, bay, 0.137, 0.51)
     } else {
+      add('marine', cx, sill + 0.046, 0.17, bay, 0.018, 0.02)
       add('concrete', cx, 3.86, 6.33, bay, 7.72, 0.33)
       add('concrete', cx, H + 0.12, 3.17, bay, 0.4, 6.72)
       add('marine', cx, 0.48, 6.14, bay, 0.044, 0.044)
@@ -201,7 +207,7 @@ export function gallery(parent, h, i, data, batch) {
       to = seams[k + 1]
     const post = marine ? 0.21 : 0.111
     if (to !== undefined) {
-      add('window', (x + to) / 2, (H + 0.54) / 2, 0.01, to - x, H - 0.54, 1)
+      add('window', (x + to) / 2, (H + sill) / 2, 0.01, to - x, H - sill, 1)
       if (!marine && Math.abs((x + to) / 2) > 14) {
         add('stoneWall', (x + to) / 2, 2.12, -0.31, to - x, 4.56, 0.39)
         add('panel', (x + to) / 2, 2.4, -0.09, to - x - 0.07, 3.51, 0.15)

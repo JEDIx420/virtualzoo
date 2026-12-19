@@ -315,17 +315,19 @@ function hippo(scene) {
     supportTwist = damp(supportTwist, diagonal, 8, dt)
 
     resting = effort > 0.06 || a.meal || bite > 0.04 ? 0 : resting + dt
-    const yawn = smooth((resting - 2.2) / 1.14) * smooth((5.2 - resting) / 1.25) * (1 - swim)
+    const graze = (a.forage || 0) * (1 - swim)
+    const yawn = (1 - graze) * smooth((resting - 2.2) / 1.14) * smooth((5.2 - resting) / 1.25) * (1 - swim)
     const chew = eat ? smooth((eat - 0.2) * 9) * smooth((1 - eat) * 6) : 0
     const open = eat ? 1 - smooth((eat - 0.045) / 0.14) + chew * (0.11 + 0.075 * sin(eat * 28)) : bite
-    gape = damp(gape, max(yawn, open), open > gape ? 12 : 18, dt)
+    gape = damp(gape, max(yawn, open, graze * (0.095 + 0.048 * sin(7.67 * t))), open > gape ? 12 : 18, dt)
     const dip = eat ? smooth(eat / 0.09) * smooth((0.5 - eat) / 0.28) : 0
     const pitch =
       -0.73 +
       0.235 * water +
       0.53 * gape -
       0.24 * gulp -
-      0.178 * dip +
+      0.178 * dip -
+      0.29 * graze +
       0.022 * breathing +
       0.031 * effort * cos(stride * 2)
     gaze = damp(gaze, clamp((a.gaze || 0) * 0.45 + turn * 0.135, -0.53, 0.53), 6.3, dt)

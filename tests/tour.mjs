@@ -85,7 +85,7 @@ try {
   for (const h of habitats) {
     if (h.model) required.add(h.model.src)
     else if (h.bear) required.add('animals/bear.glb')
-    else if (!h.snake && !h.aviary && h.id !== 'hammerhead') required.add('animals/' + h.id + '.glb')
+    else if (!h.snake && !h.aviary && (!h.ocean || h.id === 'shark')) required.add('animals/' + h.id + '.glb')
     if (h.live?.includes('Live chicken')) required.add('animals/chicken.glb')
     if (h.live?.includes('Deer')) required.add('animals/deer.glb')
   }
@@ -129,7 +129,7 @@ try {
       await buttons.nth(i).click()
       await page.waitForTimeout(380)
       assert.ok(parseInt(await zoom.textContent()) > 100)
-      assert.equal(await page.locator('#stops button:visible').count(), [0, 4, 2, 2, 2, 3, 2, 4][i])
+      assert.equal(await page.locator('#stops button:visible').count(), [0, 4, 2, 2, 4, 3, 2, 4][i])
     }
     await page.keyboard.press('0')
     await page.waitForFunction(() => document.getElementById('zoomLevel').textContent === '100%')
@@ -224,8 +224,8 @@ try {
     await page.click('#map')
     await stops.nth(left).click()
     for (const [key, index] of [
-      [original && habitats[left].ocean ? 'a' : 'd', left + 1],
-      [original && habitats[left].ocean ? 'd' : 'a', left],
+      ['d', left + 1],
+      ['a', left],
     ]) {
       await page.keyboard.down('Shift')
       await page.keyboard.down(key)
@@ -239,9 +239,10 @@ try {
     }
   }
   if (habitats.length > 1) await walkBoundary(0)
-  const tanks = habitats.findIndex((h, i) => h.ocean && habitats[i + 1]?.ocean)
-  if (tanks > 0) await walkBoundary(tanks)
-  if (tanks >= 0) console.log('Walked between the two aquariums in both directions')
+  for (let i = 1; i < habitats.length - 1; i++) {
+    if (habitats[i].ocean && habitats[i + 1].ocean) await walkBoundary(i)
+  }
+  if (original) console.log('Walked the full four-tank aquarium in both directions')
 
   await page.setViewportSize({ width: 390, height: 844 })
   if (original) {

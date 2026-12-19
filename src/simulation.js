@@ -1,5 +1,6 @@
+import { destination, arrive, foraging } from './activity.js'
 import { initSnake, stepSnake, feedSnake, snakeLabel } from './snakes.js'
-import { cruise, swimArc } from './swim.js'
+import { cruise, sharkMotion, swimArc } from './swim.js'
 import { placeAnimal, onLedge } from './life.js'
 import { release, pursue, keepClear } from './hunt.js'
 import config from '../zoo.config.js'
@@ -64,9 +65,8 @@ export function bounds(h) {
   if (h.id === 'elephant') return { width: 15.5, back: -27.5, front: -4 }
   return { width: 16, back: -27.5, front: h.id === 'crocodile' ? -3.5 : -3 }
 }
-// The patrol alternates moving through a bend with pauses at points of interest.
-// Each stop has a distinct route. Its first and last sections pass the viewing bay.
-const routes = {
+// Local areas of interest and typical pause weights for each species.
+const sites = {
   crocodile: [
     [3.1, -5.4, 1],
     [7.5, -8.5, 0],
@@ -211,7 +211,8 @@ export function newAnimal(h) {
 }
 export function startLife(h, random = Math.random) {
   const a = newAnimal(h)
-  if (h.snake || h.aviary) return a
+  if (h.snake) return initSnake(a, random)
+  if (h.aviary) return a
   if (h.bear) {
     a.x = (random() - 0.5) * 8
     a.yaw = a.x > 0 ? 2.8 : 0.24
@@ -284,7 +285,7 @@ export function label(a) {
     if (m.stalk && hypot(a.x - m.x, a.z - m.z) > a.h.reach + 1.9) return 'Stalking'
     return a.h.id === 'elephant' || a.h.id === 'hippo' ? 'Approaching' : 'Chasing'
   }
-  if (a.browse) return 'Foraging'
+  if (a.browse || a.forage > 0.25) return a.h.id === 'hippo' ? 'Grazing' : 'Foraging'
   if (a.bite > 0.2) return a.h.id === 'elephant' ? 'Reaching' : 'Biting'
   if (a.swim > 0.5) return abs(a.speed) > 0.15 ? 'Swimming' : 'Floating'
   if (abs(a.speed) > 0.15) return abs(a.speed) > 2 ? 'Running' : 'Walking'
@@ -330,6 +331,10 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
     turn = clamp(err * 3.25, -rate, rate)
     return abs(err)
   }
+  if (m || playing) {
+    a.plan = null
+    a.pause = null
+  }
   if (m) {
     m.age += dt
     if (m.stage === 'flight') gaze = clamp(angle(atan2(m.z - z, m.x - x) - yaw), -1.2, 1.2)
@@ -362,9 +367,22 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
           // Brake over the last body length. Approach on a curve while turning.
           speed = clamp(gap * (elephant ? 1.96 : 2.6), 0.14, rate) * arc
           if (err > 1.1 && dist > h.reach + 1.6) speed = Math.max(speed, h.pace * 0.29)
-          if (h.ocean) a.depth = damp(a.depth, 1.98, 2, dt)
+          if (h.ocean) {
+            const jaw = sharkMotion[h.id].mouth
+            a.depth = damp(a.depth, m.y + jaw - 0.16 * sin(a.time * 0.73), 3, dt)
+            // On a missed pass the fish can lie inside the turning circle.
+            // Run out into open water before lining up a second approach.
+            if (gap < -0.16 || (gap < 1.6 && err > 0.69)) m.regroup = true
+            if (gap > 4.8) m.regroup = false
+            if (m.regroup) {
+              speed = h.pace * 1.33
+              steerTo(m.x * 0.42, m.z - 12, 1.11)
+            }
+          }
         }
-        const ready = err < 0.39 && dist < h.reach + (elephant ? 0.3 : 0.41)
+        const ready = h.ocean
+          ? err < 0.19 && abs(dist - h.reach) < 0.19 && abs(a.y - m.y - sharkMotion[h.id].mouth) < 0.36
+          : err < 0.39 && dist < h.reach + (elephant ? 0.3 : 0.41)
         if (err < 0.45 && dist < h.reach + 1.24) mouth = 1
         if (ready && (m.auto || held || a.action > 0)) {
           m.stage = 'eat'
@@ -385,7 +403,7 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
           // Carry momentum past the bite, glide out and bank back to open water.
           speed = h.pace + (h.sprint * 0.56 - h.pace) * (1 - smooth(u * 2.2))
           turn = side * 0.59 * sin(PI * u)
-          const through = h.id === 'hammerhead' ? -0.41 : 0.56
+          const through = sharkMotion[h.id].through
           a.depth += dt * (through * cos(u * PI) - 0.15 * sin(PI * u))
         }
         if (m.winner) {
@@ -424,20 +442,14 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
     gaze = path.gaze
   } else if (!playing) {
     a.wait -= dt
-    const route = routes[h.variant] || routes[h.id] || routes.elephant
-    const [tx, tz, hold] = route[a.waypoint % route.length]
-    const [nx, nz] = route[(a.waypoint + 1) % route.length]
+    const goal = destination(a, h, sites[h.variant] || sites[h.id] || sites.elephant, ground)
+    const { x: nx, z: nz, via } = goal
+    const tx = via ? goal.viaX : nx,
+      tz = via ? goal.viaZ : nz
+    const hold = via ? 0 : goal.hold
     const dist = hypot(tx - x, tz - z)
     if (a.wait <= 0) {
-      // At through points, look a body length down the next segment.
-      // Adjust for segment length so short bends and long straights meet
-      // at the same turning radius.
-      const look = heavy ? 2.27 : 1.76
-      const lead = hold
-        ? 0
-        : patrol
-          ? smooth((look + 1.91 - dist) / 2.7) * Math.min(0.56, look / hypot(nx - tx, nz - tz))
-          : smooth((3.6 - dist) / 2.4) * 0.32
+      const lead = via ? smooth((4.6 - dist) / 3.17) * 0.47 : 0
       const err = steerTo(
         tx + (nx - tx) * lead,
         tz + (nz - tz) * lead,
@@ -452,6 +464,7 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
       speed =
         h.pace *
         curve *
+        goal.speed *
         brake *
         (0.96 + 0.09 * sin(a.time * 1.47) + 0.063 * cos(0.73 * a.time)) *
         (a.swim > 0.6 && h.id === 'crocodile' ? 1.45 : 1)
@@ -464,10 +477,8 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
         const next = clamp(angle(atan2(nz - z, nx - x) - yaw), -0.8, 0.8)
         gaze += (next - gaze) * check * 0.45
       }
-      if (dist < (hold ? 0.37 : 1.53)) {
-        a.waypoint++
-        // Different pauses each lap keep the groups from falling into lockstep.
-        a.wait = hold * (1 + 0.22 * sin(0.56 * a.time + a.waypoint * 2.4))
+      if (!via && dist < (hold ? 0.37 : 1.38)) {
+        arrive(a, goal)
         if (hold) turn = speed = 0
       }
     } else {
@@ -492,11 +503,13 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
     speed = arc.speed
     turn = arc.turn
   }
+  a.forage = playing ? 0 : foraging(a)
   if (elephant && !h.model) {
     // During long breaks the trunk sweeps for vegetation. Crossfade back
     // to idle when the keeper calls or a player starts to steer.
     if (playing || m || a.wait <= 0) a.browse = 0
-    else if (a.wait >= 5.5 && abs(a.speed) < 0.11 && !a.browse) a.browse = 0.001
+    else if (a.wait >= 5.5 && (!a.pause || a.pause.forage) && abs(a.speed) < 0.11 && !a.browse)
+      a.browse = 0.001
     if (a.browse) {
       a.browse += dt / 5.3
       if (a.browse >= 1) a.browse = 0
@@ -508,7 +521,7 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
     const land = clamp(speed, -0.66, 1.11)
     speed = land + (speed - land) * a.swim
   }
-  if (a.rest || (!playing && !m && a.wait > 0 && onLedge(a))) {
+  if (a.rest || (!playing && !m && a.wait > 0 && (onLedge(a) || a.pause?.rest))) {
     // Fold after decelerating and rise in anticipation of the next stride.
     // A sound or scent from the feeder brings the animal up much faster.
     const alert = !!m || playing || held || a.action > 0

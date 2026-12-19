@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { plant } from './botany.js'
 import { flocks } from './flight.js'
 import { roosts, aviaryViews } from './aviaryLayout.js'
+import { highRoosts, roostLine } from './aviaryFlight.js'
 
 const { sin, cos, PI, abs, hypot } = Math
 const tau = 2 * PI
@@ -141,63 +142,76 @@ export function aviaryLandscape(parent, h, data, batch) {
     roughness: 0.96,
     vertexColors: true,
   })
-  for (const [id, x, y, z, yaw] of roost) {
-    const size = flocks[id][8]
-    const r = 0.052 * size
+  // Each limb grows out of a shared, leaning snag. Keep the perch section
+  // level and shade the exact point at which the toes curl around it.
+  const stems = new Set()
+  for (const [id, x, y, z, , cx, cz] of roost) {
+    const r = 0.052 * flocks[id][8]
     const level = y - r
-    const bx = sin(yaw),
-      bz = -cos(yaw)
-    const run = 0.74 * size
-    const end = run * 0.73
-    const contact = [x - bx * end, level - 0.018, z - bz * end]
-    const baseX = x - bx * end - 0.15,
-      baseZ = z - bz * end - 0.15
-    const bend = 0.22 * cos(x * 7.1 + z),
-      fork = [contact[0] + bend, level * 0.74, contact[2]]
-    branch(
-      timber,
-      [[baseX, -0.11, baseZ], [baseX - bend * 0.8, level * 0.43, baseZ + 0.12], fork, contact],
-      r * 2.8,
-      r * 0.97
-    )
-    branch(
-      timber,
-      [
-        [x - bx * run, level - 0.089, z - bz * run],
-        contact,
-        [x - bx * 0.15, level, z - bz * 0.15],
-        [x, level, z],
-        [x + bx * 0.17, level, z + bz * 0.17],
-        [x + bx * run, level + 0.087, z + bz * run],
-      ],
-      r * 1.45,
-      r * 0.54,
-      point(x, y, z)
-    )
-    const twig = [fork[0] + bend * 1.55, level * 0.85, fork[2] - 0.21]
-    branch(
-      timber,
-      [fork, twig, [twig[0] + bend * 0.85, level + 0.16 * cos(z), twig[2] - 0.24]],
-      r * 0.86,
-      r * 0.09
-    )
-    if (bend > 0.04)
-      branch(
-        timber,
-        [
-          twig,
-          [twig[0] - 0.16, twig[1] + 0.11, twig[2] - 0.09],
-          [twig[0] - 0.29, twig[1] + 0.12, twig[2] - 0.14],
-        ],
-        r * 0.54,
-        r * 0.03
-      )
-    add('boulder', baseX, -0.17, baseZ, 1.25 * size, 0.74 * size, 1.1 * size, yaw, 0xd5c3a1)
-    if (!big)
-      for (let j = 0; j < 3; j++) {
-        const a = j * 2.1
-        add('fern', baseX + 0.26 * cos(a), 0.02, baseZ + 0.26 * sin(a), 0.86, 1.1, 0.86, a, 0xc8da8e)
+    const d = hypot(x-cx,z-cz), dx = (x-cx)/d, dz=(z-cz)/d
+    const bend = 0.31*sin(2.3*cx + cz)
+    if (!stems.has(cx)) {
+      stems.add(cx)
+      const height = Math.max(...roost.filter(p=>p[5]===cx).map(p=>p[2]))
+      const tip = [cx+0.43, height+0.27, cz-0.35]
+      branch(timber, [[cx - 0.43, -0.17, cz + bend], [cx + bend, 1.25, cz + 0.23],
+        [cx,2.23,cz], [cx - 0.12, height-0.32, cz], tip],big ? 0.48 : 0.37,0.068)
+      for(let k=0;k<4;k++) {
+        const a = k*1.54 + cx
+        const root = [cx-0.45+1.65*cos(a),-0.04,cz+1.7*sin(a)]
+        branch(timber, [[cx,1.12,cz+0.2], [cx+0.59*cos(a),0.39,cz+0.62*sin(a)], root], 0.23, 0.055)
+        add(big?'cliff':'boulder',root[0],-0.12,root[2], 2.35,big?1.4+0.68*sin(a):0.86,1.83,a, big?0xc7ab92:0xa8a487)
       }
+      if(!big) {
+        for(let j=0;j<6;j++) {
+          const a=j*2.39, cx2=cx+1.45*cos(a), cz2=cz+1.45*sin(a)
+          plant(add, j%2?'ginger':'bush',cx2,0,cz2,1.73,1.48+0.51*cos(a),1.53,a,0x9fbc72)
+        }
+        plant(add,'bush',...tip,1.68,0.88,1.64,cz,0xb9da84)
+      }
+    }
+    const elbow = [cx+dx*d*0.45+dz*bend,level-0.41,cz+dz*d*0.45-dx*bend]
+    const end = 0.51+0.13*sin(x)
+    branch(timber, [[cx-0.04,2.26,cz], elbow,
+      [x-dx*0.26,level-0.025,z-dz*0.26],
+      [x,level,z],[x+dx*0.21,level,z+dz*0.21],
+      [x+dx*end,level+0.076,z+dz*end]],r*2.66,r*0.43,point(x,y,z))
+    const tip = [elbow[0] + dz*0.88, level + 0.23 + bend, elbow[2]-dx*0.88]
+    branch(timber,[elbow,[elbow[0]+dz*0.48,level-0.27,elbow[2]-dx*0.48],tip], r*1.12,0.018)
+    if(!big && bend<0.19) plant(add,'bush',...tip,0.86,0.66,0.98,z,0xadd979)
+  }
+  // Keep the grip points level but let the snags bend and fork behind
+  // the evening roosts, beyond the rear flight turns.
+  for (const side of [-1, 1]) {
+    const z = roostLine, x = side * 11.84
+    branch(timber, [
+      [x + side, -.5, z - 1], [x - side * .71, 4.91, z - .47], [x + .13, 7.82, z - .51],
+      [x, 11.32, z - .21], [x + .17, 14.75, z - .25]
+    ], .53, .078)
+    for (const [i, y] of highRoosts(big).entries()) {
+      const r = big ? .105 : .059
+      const height = y - r
+      const theta = 1.92 * i + 1.13 * side
+      const limb = [[x, height - .47, z - .37]]
+      const seats = big ? [8.75, 4.05] : [10.17, 6.61, 3.05]
+      for (const [k, seat] of seats.entries()) {
+        const a = theta + 2.23 * k
+        limb.push([side * (seat + .31), height, z], [side * (seat - .27), height, z])
+        const span = k === seats.length - 1 ? 1.04 + .41 * cos(a) : big ? 2.44 : 1.92
+        const fork = [side * (seat - span), height + .31 * cos(a), z - .35 - .24 * sin(a)]
+        limb.push(fork)
+        if (sin(a) < .81) {
+          const [fx, fy, fz] = fork
+          const tip = [fx - side * (1.21 + .68 * sin(a)), fy + .59 + .35 * cos(a), fz - .8]
+          branch(timber, [fork, [fx - side * .58, fy + .09, fz - .53], tip], r * .83, .019)
+          if (!big && sin(a) < .12) plant(add, 'bush', ...tip, 1.33, .79, 1.26, a, 0xa5c17b)
+        }
+      }
+      branch(timber, limb, r * 1.84, r * .58)
+      branch(timber, [[x, height - .8, z - .25], [x + side * 1.01, height + .17, z - .64],
+        [x + side * 2.1, height + .63, z - .42]], r * 1.78, .025)
+      if (!big) plant(add, 'bush', x + side * 1.51, height + .03, z - .68, 2.13, 1.14, 2.02, i, 0x9ec776)
+    }
   }
   const leaves = big ? [0xd1bc84, 0xd7c67d, 0xb1ab62] : [0xa7cc88, 0x8bc78d, 0xe6ec9a, 0xc5d49a]
   const colour = () => leaves[Math.floor(random(0, leaves.length))]
@@ -276,7 +290,7 @@ export function aviaryLandscape(parent, h, data, batch) {
     else add('blades', x, 0.01, z, s, s * (close ? 0.43 : 1.02), s, a, colour())
   }
   // Tendrils suspended at the high eaves, with flowering ginger clumps
-  // along the tropical loop, leave the view of the near birds clear.
+  // along the tropical loop, leave the view of the roosts clear.
   if (!big) {
     for (let i = 0; i < 28; i++) {
       const x = (i % 2 ? 1 : -1) * 17.25,

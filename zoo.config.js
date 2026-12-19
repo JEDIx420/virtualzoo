@@ -16,6 +16,8 @@ export default {
     'hippo',
     'shark',
     'hammerhead',
+    'bullShark',
+    'tigerShark',
     'grizzly',
     'brownBear',
     'blackBear',

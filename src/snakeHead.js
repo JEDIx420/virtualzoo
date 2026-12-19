@@ -5,19 +5,36 @@ const { abs, sin, cos, PI, max, min, floor } = Math
 const smooth = (x, a, b) => T.MathUtils.smoothstep(x, a, b)
 const sphere = new T.SphereGeometry(1, 22, 16)
 const dark = new T.MeshStandardMaterial({ color: 0x170f08, roughness: 0.35 })
-const iris = new T.MeshStandardMaterial({ color: 0x8e6728, roughness: 0.19, metalness: 0.27 })
+const iris = new T.MeshStandardMaterial({ color: 0x82602b, roughness: 0.19, metalness: 0.27 })
 const pupil = new T.MeshStandardMaterial({ color: 0x050607, roughness: 0.074 })
-const glint = new T.MeshBasicMaterial({ color: 0xfef4d2 })
 const pink = new T.MeshStandardMaterial({ color: 0x753344, roughness: 0.27, side: T.DoubleSide })
 const ivory = new T.MeshStandardMaterial({ color: 0xe5cea4, roughness: 0.53 })
 const tongue = new T.MeshStandardMaterial({ color: 0x382335, roughness: 0.24 })
 const skin = new T.MeshStandardMaterial({
   vertexColors: true,
   bumpMap: scales(true),
-  bumpScale: 0.00123,
-  roughness: 0.41,
+  bumpScale: 0.00166,
+  roughness: 0.49,
 })
 
+// The larger shields on the crown pick up sediment in their seams.
+// Preserve fine relief under the same light used on the moving body.
+skin.onBeforeCompile = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <color_fragment>',
+    `
+    #include <color_fragment>
+    vec2 shieldUv=vBumpMapUv;
+    vec2 cell=floor(shieldUv*vec2(20.,12.));
+    float mineral=fract(sin(dot(cell,vec2(41.73,71.61)))*1983.37);
+    float relief=texture2D(bumpMap,shieldUv).r;
+    float scale=texture2D(bumpMap,shieldUv*1.71+.256).r;
+    float lip=abs(shieldUv.y-.5);
+    diffuseColor.rgb*=mix(.47+.46*relief+.21*mineral,.76+.14*mineral+.14*scale,smoothstep(.32,.47,lip));
+    diffuseColor.rgb*=.96+.075*scale;
+  `
+  )
+}
 function mesh(parent, geometry, material) {
   const object = new T.Mesh(geometry, material)
   object.castShadow = object.receiveShadow = true
@@ -25,10 +42,11 @@ function mesh(parent, geometry, material) {
   return object
 }
 const colors = {
-  anaconda: [0x555d2c, 0x363919, 0xc3ad62, 0xa15420, 0x191610],
-  reticulated: [0x998654, 0x715434, 0xe1c789, 0x895927, 0x23190e],
-  rockpython: [0x785231, 0x865130, 0xe0be83, 0xc79a55, 0x2f180f],
-  cobra: [0x786534, 0x4b4528, 0xbc975d, 0xa48649, 0x211b0c],
+  prey: [0x82653f, 0x926634, 0xbd965f, 0x7e533a, 0x2b1d14],
+  anaconda: [0x555c40, 0x363c22, 0x998d52, 0x8a542f, 0x191610],
+  reticulated: [0x857555, 0x584530, 0xc2af83, 0x895927, 0x23190e],
+  rockpython: [0x785231, 0x734e35, 0xc3ab7a, 0xc79a55, 0x2f180f],
+  cobra: [0x534e31, 0x413c2a, 0xa48555, 0xa48649, 0x211b0c],
 }
 for (const id of Object.keys(colors)) colors[id] = colors[id].map((c) => new T.Color(c))
 
@@ -46,8 +64,10 @@ const rows = [
   [0.72, 0.125, 0.108, -0.01, 0.082],
   [0.87, 0.112, 0.09, -0.012, 0.067],
   [0.957, 0.091, 0.077, -0.01, 0.052],
-  [0.991, 0.054, 0.048, -0.007, 0.034],
-  [1, 0.019, 0.033, -0.006, 0.023],
+  [0.986, 0.068, 0.064, -0.007, 0.048],
+  [0.997, 0.046, 0.046, -0.007, 0.036],
+  [0.9998, 0.022, 0.024, -0.006, 0.018],
+  [1, 0.00001, 0.00001, -0.006, 0.00001],
 ]
 function contour(t) {
   const v = t * (rows.length - 1)
@@ -80,27 +100,51 @@ function plate(id, bottom) {
       const y = cos(angle),
         z = sin(angle)
       const edge = abs(z)
-      const vertical = outside ? Math.pow(max(y, 0), 0.76) * (bottom ? depth : rise) : y * 0.014
+      const crown = Math.pow(max(y, 0), 0.68)
+      const vertical = outside ? crown * (bottom ? depth * 0.77 : rise * 0.87) : y * 0.00066
+      const orbit = Math.exp(
+        -((x - 0.596) ** 2) / 0.0053 - (edge - (id === 'anaconda' ? 0.7 : 0.86)) ** 2 / 0.014
+      )
+      const arch = bottom ? 0 : 0.013 * orbit
+      const pits = id === 'reticulated' || id === 'rockpython'
+      const brow = bottom
+        ? 0
+        : 0.01 * smooth(x, 0.36, 0.53) * (1 - smooth(x, 0.65, 0.78)) * smooth(edge, 0.45, 0.79)
+      const jawline = (pits ? 0.015 : 0.012) * (1 - smooth(x, 0.13, 0.65))
       const cheek = bottom ? 0.978 : 1
-      const seam = line - 0.009 * smooth(0.46 - x, 0, 0.29)
-      const axial =
-        0.466 * x - (bottom ? 0.006 : 0) * smooth(x, 0.74, 0.92) + (x > 0.975 ? 0.006 : 0) * (0.5 - abs(y))
-      const height = seam + (bottom ? -vertical - 0.0015 : vertical)
-      positions.push(axial, height, z * half * cheek)
-      uv.push(x, angle / PI + 0.5)
+      const seam = line * 0.48 - jawline
+      const axial = 0.466 * x - (bottom ? 0.0035 : 0) * smooth(x, 0.74, 0.92)
+      const height = seam + (bottom ? -vertical - 0.00029 : vertical + arch + brow)
+      positions.push(
+        axial,
+        height,
+        z * half * cheek * (1 + (pits ? 0.08 : 0.044) * smooth(x, 0.07, 0.3) * (1 - smooth(x, 0.4, 0.57)))
+      )
+      uv.push(
+        x + 0.021 * sin(x * 17 + angle) - 0.011 * sin(16 * angle),
+        angle / PI + 0.5 + 0.016 * sin(x * 12 + 6 * angle)
+      )
       if (!outside)
-        c.setHex(bottom ? 0x68303b : 0x542436).multiplyScalar(0.83 + 0.14 * sin(32 * x + angle * 2.45))
+        c.setHex(bottom ? 0x68303b : 0x542436)
+          .multiplyScalar(0.83 + 0.14 * sin(32 * x + angle * 2.45))
+          .lerp(black, smooth(edge, 0.86, 0.995))
       else {
         c.copy(dorsal).lerp(side, smooth(t, 0.5, 1.16))
-        const distance = height / rise + 0.05 * cos(x * 18)
+        const distance = height / max(0.056, rise) + 0.036 * cos(x * 18)
         if (id === 'reticulated') {
           c.lerp(black, 0.93 * (1 - smooth(edge, 0.025, 0.067)))
           c.lerp(black, (1 - smooth(abs(distance - 0.48 - 0.12 * x), 0.04, 0.091)) * smooth(edge, 0.5, 0.94))
         }
         if (id === 'anaconda') {
           const band = distance - (0.1 + 0.69 * x)
-          c.lerp(black, (1 - smooth(abs(band), 0.12, 0.19)) * smooth(edge, 0.4, 0.75))
-          c.lerp(orange, (1 - smooth(abs(band), 0.066, 0.099)) * smooth(edge, 0.48, 0.74))
+          c.lerp(
+            black,
+            (1 - smooth(abs(band), 0.1, 0.2)) * smooth(edge, 0.4, 0.75) * (1 - smooth(x, 0.61, 0.81))
+          )
+          c.lerp(
+            orange,
+            (1 - smooth(abs(band), 0.05, 0.086)) * smooth(edge, 0.48, 0.74) * (1 - smooth(x, 0.56, 0.71))
+          )
         }
         if (id === 'rockpython') {
           const arrow = abs(edge - 0.84 + 0.86 * x + 0.139 * sin(6 * x))
@@ -116,7 +160,9 @@ function plate(id, bottom) {
             0.79 * (1 - smooth(abs(distance - 0.36 - 0.16 * x), 0.09, 0.17)) * smooth(edge, 0.51, 0.86)
           )
         }
-        c.lerp(lip, bottom ? 0.83 + 0.1 * sin(6 * x) : 1 - smooth(y, 0.11, 0.28))
+        c.lerp(lip, bottom ? 0.76 + 0.1 * sin(6 * x) : 0.84 * (1 - smooth(y, 0.1, 0.244)))
+        c.lerp(black, bottom ? 0 : 0.88 * orbit)
+        c.multiplyScalar(0.92 + 0.082 * sin(x * 67 + sin(21 * angle) * 3) * cos(15 * angle))
         // Larger keratin plates along the closed lip, smaller scales aft.
         const sutures = abs(((x * 11 + 0.21 * y + 0.114 * sin(x * 13)) % 1) - 0.5)
         c.multiplyScalar(1 - 0.43 * (1 - smooth(sutures, 0.015, 0.096)) * (1 - smooth(y, 0.19, 0.34)))
@@ -125,8 +171,9 @@ function plate(id, bottom) {
             0.058 * sin(134 * x + angle * 13) * cos(x * 49 + angle * 16) +
             0.057 * sin(32 * x + 21 * angle)
         )
-        if (y < 0.067) c.lerp(black, 0.91)
+        if (y < 0.041) c.lerp(black, 0.94)
       }
+      if (x > 0.93 && outside) c.lerp(bottom ? lip : dorsal, 0.91 * smooth(x, 0.93, 0.99))
       colorsOut.push(c.r, c.g, c.b)
       const a = i * stride + j
       if (i < n && j < stride - 1) {
@@ -162,7 +209,7 @@ function teeth(parent, bottom, cobra) {
     index = []
   for (const side of [-1, 1]) {
     for (let i = 0; i < 14; i++) {
-      const [x, w, , seam] = contour(0.25 + 0.046 * i)
+      const [x, w, , seam] = contour(((0.25 + 0.046 * i) * 11) / (rows.length - 1))
       const fang = cobra && !bottom && i === 11
       const size = fang ? 0.061 : 0.018 + 0.009 * sin(i * 0.19)
       const base = points.length / 3
@@ -195,30 +242,29 @@ function teeth(parent, bottom, cobra) {
 function eyes(parent, id, s) {
   const water = id === 'anaconda'
   const brow = new T.Group()
-  brow.position.set(0.284, water ? 0.097 : 0.076, s * (water ? 0.093 : 0.122))
+  brow.position.set(0.277, water ? 0.102 : 0.078, s * (water ? 0.103 : 0.121))
   brow.rotation.order = 'YXZ'
   brow.rotation.set(water ? -0.78 : -0.406, s === 1 ? 0.24 : PI - 0.24, 0)
-  brow.scale.setScalar(id === 'cobra' ? 1.22 : 1)
+  brow.scale.setScalar(id === 'cobra' || id === 'prey' ? 0.86 : water ? 0.63 : 0.68)
   parent.add(brow)
-  ellipsoid(brow, dark, 0, 0, 0, 0.037, 0.034, 0.014)
+  ellipsoid(brow, dark, 0, 0, 0, 0.037, 0.034, 0.019)
   ellipsoid(brow, iris, 0, 0, 0.007, 0.026, 0.025, 0.014)
-  ellipsoid(brow, pupil, 0, 0, 0.017, id === 'cobra' ? 0.017 : 0.0075, 0.02, 0.006)
-  ellipsoid(brow, glint, 0.006, 0.011, 0.022, 0.0041, 0.0034, 0.0024)
+  ellipsoid(brow, pupil, 0, 0, 0.017, id === 'cobra' || id === 'prey' ? 0.017 : 0.0075, 0.02, 0.006)
   const nostril = ellipsoid(
     parent,
     dark,
     0.421,
-    water ? 0.067 : 0.053,
+    water ? 0.068 : 0.049,
     s * (water ? 0.062 : 0.08),
-    0.012,
+    0.01,
     0.004,
-    0.009
+    0.0056
   )
   nostril.rotation.x = s * 0.64
   if (id === 'reticulated' || id === 'rockpython') {
     for (let n = 0; n < 5; n++) {
-      const [x, w, , seam] = contour(0.594 + 0.051 * n)
-      ellipsoid(parent, dark, 0.466 * x, seam + 0.014, s * (w - 0.001), 0.008, 0.009, 0.004)
+      const [x, w, , seam] = contour(((0.594 + 0.051 * n) * 11) / (rows.length - 1))
+      ellipsoid(parent, dark, 0.466 * x, seam + 0.014, s * (w - 0.001), 0.0056, 0.006, 0.003)
     }
   }
 }
@@ -266,7 +312,8 @@ export function jaws(parent, id, size, width) {
       indices.push(n, n + 1, n + 2, n + 2, n + 1, n + 3)
     }
   cheek.setIndex(indices)
-  mesh(group, cheek, pink).frustumCulled = false
+  const tissue = mesh(group, cheek, pink)
+  tissue.frustumCulled = false
   function pose(a, flick) {
     const { time: t, bite: open } = a
     group.position.set(a.x, a.y, a.z)
@@ -280,6 +327,7 @@ export function jaws(parent, id, size, width) {
     lower.position.z = 0.005 * walk
     lower.scale.z = upper.scale.z = 1 + 0.134 * open
     topRow.visible = bottomRow.visible = open > 0.11
+    tissue.visible = open > 0.018
     tongue.visible = flick > 0.003
     tongue.scale.x = flick
     tongue.rotation.z = 0.094 * sin(41 * t) * flick

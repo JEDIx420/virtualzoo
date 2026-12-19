@@ -18,8 +18,10 @@ const sites = {
   brownBear: [192, 151],
   blackBear: [256, 146],
   hippo: [320, 150],
+  shark: [52, 246],
   hammerhead: [124, 246],
-  shark: [196, 246],
+  bullShark: [196, 246],
+  tigerShark: [268, 246],
 }
 export const sectionName = (h) =>
   h.aviary
@@ -140,15 +142,19 @@ export function planTrails(habitats) {
     }
     junctions.push(...lines.flat())
     const [west, mid, east, far] = lines[2],
-      entry = [-3, 229],
-      left = [72, 249.15],
-      right = [301, 249.15]
-    link(west, [-36, 189], [-18, 196], [-21, 222], entry)
-    link(entry, [21, 224], [39, 236], [49, 249], left)
-    link(mid, [77, 171], [68, 193], [79, 212], [74, 234], left)
-    link(east, [252, 170], [303, 184], [309, 215], [296, 234], right)
-    link(far, [352, 195], [345, 220], [323, 249], right)
-    path([left, [88, 249.15], [124, 249.15], [196, 249.15], [232, 249.15], right])
+      entry = [-14, 229],
+      left = [1, 249.15],
+      right = [324, 249.15]
+    link(west, [-36, 189], [-24, 196], [-33, 219], entry)
+    link(entry, [-15, 243], [-8, 249], left)
+    link(mid, [83, 167], [45, 169], [13, 169], [2, 186], [7, 218], [2, 236], left)
+    link(east, [244, 168], [288, 169], [318, 171], [325, 194], [315, 223], right)
+    link(far, [350, 195], [345, 220], [344, 247], right)
+    const windows = stops
+      .filter((s) => s.h.ocean)
+      .sort((a, b) => a.x - b.x)
+      .map(apron)
+    path([left, [16, 249.15], ...windows, [304, 249.15], right])
     junctions.push(left, right, entry)
   } else {
     promenade(stops, [])

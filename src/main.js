@@ -47,6 +47,7 @@ function poseRoot(rig, a) {
   }
 }
 let displayPrey
+let closeSide = 1
 const $ = (s) => document.getElementById(s)
 let renderer,
   world,
@@ -84,7 +85,7 @@ async function load(i) {
           ? await createBear(h)
           : await create(h.id, h.variant)
   await rig.ready
-  if (h.ocean) immerseShark(rig.root)
+  if (h.ocean) immerseShark(rig.root, h.id)
   if (!rig.contacts) {
     rig.contacts = []
     rig.root.traverse((node) => {
@@ -132,11 +133,15 @@ function jump(i) {
   tracking = true
   followed = null
   chaseRange = 0
-  const z =
-    camera.aspect < 0.94 ? (h.ocean || h.id === 'crocodile' || h.id === 'elephant' ? 3.06 : 2.28) : 2.08
+  const z = h.ocean
+    ? 1.26
+    : camera.aspect < 0.94
+      ? h.id === 'crocodile' || h.id === 'elephant'
+        ? 3.06
+        : 2.28
+      : 2.08
   // Arrive in the nearest clear pane, never behind a window support.
-  const bay = h.ocean ? 6.5 : 3.72
-  const shift = clamp(Math.round(a.x / bay), -1, 1) * bay
+  const shift = h.ocean ? clamp(a.x, -4.3, 4.3) : h.snake ? clamp(a.x, -1.6, 1.6) : clamp(a.x, -3.5, 3.5)
   visitor = {
     x: h.x + shift,
     z,
@@ -194,7 +199,7 @@ function changeCamera(choice) {
       pitch: atan2(ty - y, hypot(tx - x, tz - z)),
     })
     tracking = false
-    zoom = mode === 4 ? 1 : 0.76
+    zoom = mode === 4 ? 1.07 : 0.92
     return
   }
   if (h.snake) {
@@ -203,7 +208,13 @@ function changeCamera(choice) {
     return
   }
   if (mode === 1) azimuth = animals[index].yaw + PI - 0.32
-  if (mode === 2) azimuth = animals[index].yaw + 0.98
+  if (mode === 2) {
+    const yaw = animals[index].yaw
+    // Pick a side once per shot, favouring open water behind the shark.
+    // Re-evaluating it during a turn would flip the camera across its face.
+    closeSide = h.ocean && sin(yaw + 0.98) < sin(yaw - 0.98) ? -1 : 1
+    azimuth = yaw + closeSide * 0.98
+  }
   if (mode === 3) azimuth = 0.285
   if (mode) elevation = [0, 0.25, 0.11, 0.285, 1.41][mode]
 }
@@ -224,6 +235,17 @@ function feed(food) {
   if (toss(a, food)) {
     if (a.h.snake) {
       changeCamera(2)
+      // Stay broadside to the strike and on the open side of the body.
+      // Prefer the camera with room to pull back inside the planted margin.
+      const bearing = a.meal.site.yaw
+      const room = (angle) => {
+        const x = a.x + 3.8 * cos(angle),
+          z = a.z + 3.8 * sin(angle)
+        return min(4.55 - Math.abs(x), z + 9.57, -1 - z)
+      }
+      const side = bearing + 1.47
+      azimuth = room(side) >= room(side - PI) ? side : side - PI
+      elevation = 0.36
       ui.toast(food + (a.meal.live ? ' released' : ' offered'))
       return
     }
@@ -341,6 +363,18 @@ function view(dt) {
     v = visitor
   const hunting = !h.snake && a.meal?.live && a.meal.stage === 'hunt' && tracking
   const fov = clamp(48 + max(0, 1.4 - camera.aspect) * 29, 46, 80)
+  // Ease the focal length with range in the automatic viewing bay. Walking,
+  // looking around, feeding and selecting a camera restore the ordinary lens.
+  let autoLens = 1
+  if (tracking && !playing && !mode && !a.meal && (h.ocean || h.bear)) {
+    const range = hypot(a.x + h.x - v.x, v.z - a.z, 1.96 - a.y - h.height)
+    autoLens = clamp((h.ocean ? 8.7 : 8.2) / range, h.ocean ? 0.42 : 0.64, 1)
+    if (h.ocean && camera.aspect < 1) {
+      const span = (h.rigSize || 1) * 3.44
+      const fit = (360 / PI) * atan2(span, range * camera.aspect)
+      autoLens = max(autoLens, min(fit, 98) / fov)
+    }
+  }
   lens = damp(
     lens,
     (playing || mode) && !h.aviary
@@ -349,7 +383,7 @@ function view(dt) {
         : mode === 4
           ? fov + 9
           : fov + (hunting && !mode ? 6 : 0)
-      : (fov + (hunting ? 12 : 0) + Math.abs(sin(v.yaw)) * 10) * zoom,
+      : (fov + (hunting ? 12 : 0) + Math.abs(sin(v.yaw)) * 10) * zoom * autoLens,
     15,
     dt
   )
@@ -381,13 +415,16 @@ function view(dt) {
     const cobra = h.id === 'cobra'
     const close = mode === 2
     const target = cameraTarget.set(
-      h.x + a.x * (close ? 0.87 : 0.43),
-      close ? a.y * 0.75 + 0.14 : cobra ? 0.78 : 0.36,
-      a.z * (close ? 0.8 : 0.3) - 5.7 * (close ? 0.2 : 0.7)
+      h.x + a.x * (close ? 0.96 : 0.43),
+      close ? a.y * 0.83 + 0.1 : cobra ? 0.78 : 0.36,
+      a.z * (close ? 0.95 : 0.3) - 5.7 * (close ? 0.05 : 0.7)
     )
-    const gap = close && a.meal?.stage === 'hunt' ? max(0, a.meal.x - a.x) : 0
-    target.x += min(1.91, gap * 0.53)
-    if (gap) target.y += 0.12 * (a.meal.y - target.y)
+    const gap = close && a.meal?.stage === 'hunt' ? hypot(a.meal.x - a.x, a.meal.z - a.z) : 0
+    if (gap) {
+      target.x += 0.45 * (a.meal.x - a.x)
+      target.z += 0.45 * (a.meal.z - a.z)
+      target.y += 0.12 * (a.meal.y - target.y)
+    }
     focus.lerp(target, 1 - Math.exp(-dt * 4.8))
     const d =
       [0, 4.6, cobra ? 3.55 : 3.05, 7.5, 6.6][mode] *
@@ -397,7 +434,7 @@ function view(dt) {
     camera.position.set(
       focus.x + d * cos(azimuth) * cos(elevation),
       focus.y + d * sin(elevation),
-      min(-0.64, focus.z + d * sin(azimuth) * cos(elevation))
+      min(-1, focus.z + d * sin(azimuth) * cos(elevation))
     )
     camera.lookAt(focus)
     camera.fov = lens
@@ -410,7 +447,7 @@ function view(dt) {
     const heading = hunting && !h.ocean ? atan2(a.meal.z - a.z, a.meal.x - a.x) - 0.14 : a.yaw - 0.32
     azimuth += clamp(angle(heading + PI - azimuth) * (1 - Math.exp(-3.6 * dt)), -dt * 2.2, dt * 2.2)
   }
-  if (mode === 2 && tracking) azimuth += angle(a.yaw + 0.98 - azimuth) * (1 - Math.exp(-3.6 * dt))
+  if (mode === 2 && tracking) azimuth += angle(a.yaw + closeSide * 0.98 - azimuth) * (1 - Math.exp(-3.6 * dt))
   const feeding = a.meal?.auto && tracking && mode === 0
   if (feeding) {
     const m = a.meal
@@ -460,7 +497,15 @@ function view(dt) {
     target.y = h.ocean ? a.y : a.y + 1.06
   }
   if ((feeding && a.meal.stage !== 'eat') || (mode === 1 && hunting)) {
-    const weight = mode === 1 ? 0.21 : hunting ? 0.48 : 0.38
+    // Keep the hunter in shot during a long approach. Open up to both
+    // animals when they are within striking distance.
+    const weight = h.ocean
+      ? min(mode === 1 ? 0.13 : 0.39, 2.94 / max(1, hypot(a.meal.x - a.x, a.meal.z - a.z)))
+      : mode === 1
+        ? 0.21
+        : hunting
+          ? 0.48
+          : 0.38
     target.x += (h.x + a.meal.x - target.x) * weight
     target.z += (a.meal.z - target.z) * weight
   }
@@ -489,7 +534,7 @@ function view(dt) {
   if (h.ocean && hunting && (mode === 1 || feeding)) target.y += (a.meal.y - a.y) * 0.41
   focus.lerp(target, 1 - Math.exp(-7 * dt))
   chaseRange = a.meal?.live ? damp(chaseRange, spread, 4.5, dt) : spread
-  const pursuit = chaseRange
+  const pursuit = h.ocean ? min(10, chaseRange) : chaseRange
   const wide = mode === 3,
     high = mode === 4
   const aspect = max(1, 0.84 / camera.aspect)
@@ -520,7 +565,9 @@ function view(dt) {
   // Near the viewing wall a clipped camera arm shortens the shot. Recover
   // the requested scale without moving the camera through the glass.
   const correction =
-    playing && !mode && !feeding ? clamp(d / max(0.1, camera.position.distanceTo(focus)), 1, 1.38) : 1
+    playing && !mode && (!feeding || h.ocean)
+      ? clamp(d / max(0.1, camera.position.distanceTo(focus)), 1, 1.38)
+      : 1
   camera.fov = min(86, (360 / PI) * Math.atan(Math.tan((lens * PI) / 360) * correction))
   camera.updateProjectionMatrix()
   camera.lookAt(focus)
@@ -643,7 +690,11 @@ async function init() {
     feed,
     bite: () => act(animals[index]),
     zoom: (d) =>
-      (zoom = clamp(zoom * Math.exp(d), playing || mode ? 0.43 : 0.41, playing || mode ? 2.15 : 1.17)),
+      (zoom = clamp(
+        zoom * Math.exp(d),
+        habitats[index].aviary ? 0.77 : playing || mode ? 0.43 : 0.41,
+        playing || mode ? 2.15 : 1.17
+      )),
   })
   // Resolve the whole park before enabling any navigation. The loading
   // overlay covers the real framebuffer, so shaders use the final colour space.
@@ -705,9 +756,9 @@ async function init() {
       camera.lookAt(h.x + target[0], target[1], target[2])
     }
     if (h.snake) {
-      const cobra = h.id === 'cobra'
-      camera.position.set(h.x + (cobra ? 1.13 : 1.9), 1.3, -2.62)
-      camera.lookAt(h.x - 0.2, cobra ? 0.93 : 0.3, -5.84)
+      const y = a.y * 0.82 + 0.06
+      camera.position.set(h.x + a.x + 1.55, y + 0.82, a.z + 2.94)
+      camera.lookAt(h.x + a.x, y, a.z)
     }
     renderer.render(scene, camera)
     ui.thumbnail(i, renderer.domElement)

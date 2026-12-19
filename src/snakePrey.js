@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { jaws } from './snakeHead.js'
 import { spine } from './snakeSkin.js'
 
 const { sin, cos, PI, max, min, abs } = Math
@@ -96,7 +97,7 @@ function mammal(parent, rat, size) {
     const rest = m.live ? (caught ? bound : 0) : 1
     const wobble = 0.13 * sin(m.age * 36) * struggle
     const cant = rest * (rat ? 0.99 : 1.19) * (1 - smooth(intake, 0.01, 0.5))
-    const yaw = caught ? a.yaw : 0.31 + 0.16 * moving * sin(3.2 * m.clock)
+    const yaw = caught ? a.yaw : m.yaw + 0.16 * moving * sin(3.2 * m.clock)
 
     mesh.position.set(m.x, m.y + spring, m.z)
     mesh.rotation.set(
@@ -150,18 +151,9 @@ function snakePrey(group) {
   const length = 1.61
   const { path, deform } = spine(root, 'prey', length, 85, 14)
   const head = new T.Group()
-  const geo = new T.SphereGeometry(1, 12, 9)
-  const face = new T.Mesh(geo, new T.MeshStandardMaterial({ color: 0x9b6340, roughness: 0.49 }))
-  face.scale.set(0.085, 0.043, 0.052)
-  face.castShadow = true
-  head.add(face)
-  const black = new T.MeshStandardMaterial({ color: 0x090807, roughness: 0.16 })
-  for (const s of [-1, 1]) {
-    const eye = new T.Mesh(geo, black)
-    eye.scale.setScalar(0.009)
-    eye.position.set(-0.032, 0.014, 0.044 * s)
-    head.add(eye)
-  }
+  const face = jaws(head, 'prey', 0.308, 0.285)
+  face.group.name = 'Rat snake head'
+  face.pose({ time: 0, x: 0, y: 0, z: 0, roll: 0, yaw: PI, pitch: 0, bite: 0, feeding: { pulse: 0 } }, 0)
   root.add(head)
   const section = { w: 0, h: 0 }
   let gulp = 0
@@ -185,13 +177,14 @@ function snakePrey(group) {
     const speed = m.live ? struggling : 0
     gulp = feed
     const y = m.y
-    const turn = caught ? a.yaw : 0.31
+    const turn = caught ? a.yaw : m.yaw
     root.position.set(m.x, y, m.z)
     root.rotation.y = -turn
-    head.position.x = 0.066 - feed * length
+    head.position.x = 0.101 - feed * length
     head.scale.setScalar(1 - smooth(feed, 0.01, 0.085))
-    let x = 0.026,
-      z = 0
+    let x = 0.079,
+      z = 0,
+      drop = 0
     for (let i = 0; i < path.length; i++) {
       const u = i / (path.length - 1)
       const d = length * u
@@ -201,12 +194,20 @@ function snakePrey(group) {
         0.15 * sin(7 * d + m.clock * 13.7) * speed
       const stride = min(length / (path.length - 1), rem)
       const height = radius(d).h
-      const dip = min(rem * 0.88, max(0, y - height))
-      x += cos(angle) * stride * (1 - 0.71 * smooth(y, 0.1, 0.33) * (1 - smooth(rem, y, y + 0.22)))
-      z += sin(angle) * stride
+      const ground = max(0, y - height)
+      // Follow gravity out of the jaws, easing onto the soil. Spend each
+      // segment's length once between its drop and horizontal travel.
+      const fall = rem * 0.92
+      const round = min(0.11, ground * 0.37)
+      const delta = max(0, round - abs(ground - fall))
+      const dip = min(ground, fall) - (delta * delta) / (4 * round + 0.00001)
+      const horizontal = Math.sqrt(max(0, stride ** 2 - (dip - drop) ** 2))
+      drop = dip
+      x += cos(angle) * horizontal
+      z += sin(angle) * horizontal
       path[i].set(
-        x + 0.21 * min(0.5, rem) + max(-0.145, min(0, d - length * feed)),
-        -dip + 0.014 * sin(m.clock * 18 + d * 5) * speed,
+        x + max(-0.145, min(0, d - length * feed)),
+        -dip + 0.007 * (1 + sin(m.clock * 18 + d * 5)) * speed,
         z
       )
     }

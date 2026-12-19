@@ -11,17 +11,33 @@ for (const [id, count, kinds] of [
   const rig = createAviary({ id })
   const birds = rig.root.children
   const flyers = birds.slice(perches.length)
-  test(id + ' has independently articulated birds at four walk-up roosts', async () => {
+  test(id + ' keeps articulated birds up in the trees, away from the walking path', async () => {
     await rig.ready
     rig.audio(null, null, false)
     assert.equal(birds.length, count)
     assert.equal(new Set(birds.map((m) => m.name)).size, kinds)
     assert.equal(new Set(birds.map((m) => m.skeleton.getBoneByName('Crown'))).size, count)
+    assert.ok(flyers.length >= 0.44 * count)
+    const perched = birds.slice(0, perches.length)
     for (const [i, { eye, target }] of aviaryViews.slice(0, 4).entries()) {
-      const p = birds[i].position
-      assert.equal(p.x, target[0])
-      assert.equal(p.z, target[2])
-      assert.ok(p.distanceTo(new Vector3(...eye)) > 2)
+      const view = new Vector3(...eye)
+      const sight = new Vector3(...target).sub(view).normalize()
+      assert.ok(
+        perched.some((b) => {
+          const d = b.position.clone().sub(view)
+          return d.length() < 15 && d.normalize().dot(sight) > 0.96
+        }),
+        'a visible roost in the middle distance'
+      )
+      if (!i) continue
+      const previous = new Vector3(...aviaryViews[i - 1].eye)
+      for (let k = 0; k <= 40; k++) {
+        const p = previous.clone().lerp(view, k / 40)
+        for (const { position } of perched) {
+          assert.ok(position.y > 2.4)
+          assert.ok(Math.hypot(position.x - p.x, position.z - p.z) > 5, 'perch near the trail')
+        }
+      }
     }
     // Talons stay on their branch even during the longest head turn.
     rig.update(0, { time: 0 })

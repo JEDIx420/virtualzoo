@@ -1,65 +1,110 @@
-// Closed cubic B-splines in enclosure metres [horizontal, back, height].
-// The control polygon shapes the circuit. No point is a target the animal
-// must hit, avoiding the about-faces of a waypoint missed by a few metres.
-const loops = {
-  shark: [
-    [-7, -6.2, 1.9],
-    [7, -6.3, 1.4],
-    [17, -6.7, 0.45],
-    [20.7, -17.2, -3.8],
-    [10, -21, -1.6],
-    [1, -14.9, 2.9],
-    [-10, -16.2, 3.95],
-    [-17.5, -20.8, 1.75],
-    [-21, -9.7, 1.9],
-  ],
-  hammerhead: [
-    [-6, -6.7, 2.4],
-    [5, -6.3, 1.1],
-    [15, -7.2, -0.4],
-    [17, -16.7, -2.53],
-    [8.5, -24.5, -3.72],
-    [-8, -24, -4.25],
-    [-18, -14.9, -2.14],
-    [-14, -8, 1.4],
-  ],
+// Distances in metres. Positive approach offsets place a hunter below
+// the tuna before it strikes. Follow through in the same vertical direction.
+export const sharkMotion = {
+  shark: {
+    lead: 3.86,
+    curvature: 0.19,
+    minimum: 1.52,
+    radius: 2.58,
+    mouth: 0.18,
+    approach: 1.22,
+    through: 0.56,
+  },
+  hammerhead: {
+    lead: 3.42,
+    curvature: 0.205,
+    minimum: 1.39,
+    radius: 2.45,
+    mouth: 0.18,
+    approach: -0.59,
+    through: -0.41,
+  },
+  bullShark: {
+    lead: 3.17,
+    curvature: 0.23,
+    minimum: 1.42,
+    radius: 2.3,
+    mouth: 0.175,
+    approach: 0.46,
+    through: 0.26,
+  },
+  tigerShark: {
+    lead: 4.15,
+    curvature: 0.18,
+    minimum: 1.29,
+    radius: 2.63,
+    mouth: 0.205,
+    approach: 1.13,
+    through: 0.49,
+  },
 }
 const { sin, cos, abs, min, max, hypot, atan2 } = Math
 const limit = (x, b) => min(b, max(-b, x))
 
-// First integrate the length of a cubic spline, then resample from that
-// distance table. A fixed look-ahead in metres works even at the seam,
-// where the first control point is also the last one.
-function sampleCircuit(knots) {
-  const points = []
-  const lengths = [0]
-  for (let i = 0; i <= knots.length * 72; i++) {
-    const k = Math.floor(i / 72),
-      u = i / 72 - k
-    const w = [(1 - u) ** 3, 4 - 6 * u * u + 3 * u ** 3, 1 + 3 * u + 3 * u * u - 3 * u ** 3, u ** 3]
-    const p = [0, 0, 0]
-    for (let j = 0; j < 4; j++) {
-      const q = knots[(k + j) % knots.length]
-      for (let c = 0; c < 3; c++) p[c] += (q[c] * w[j]) / 6
-    }
-    if (i) {
-      const prev = points[i - 1]
-      lengths.push(lengths[i - 1] + hypot(p[0] - prev[0], p[1] - prev[1]))
-    }
-    points.push(p)
+// Keep only a short stretch ahead of each animal. A crossing can follow
+// the glass, sweep the far water or cut diagonally into a different lane.
+// Changing lanes reverses the next bank without turning the shark on the spot.
+function extend(path, id) {
+  const { knots, track } = path
+  const draw = () => {
+    path.seed = (Math.imul(1664525, path.seed) + 1013904223) >>> 0
+    return path.seed / 4294967296
   }
-  const total = lengths.at(-1)
-  const count = Math.ceil(total / 0.25)
-  let j = 0
-  const track = Array.from({ length: count }, (_, i) => {
-    const distance = (total * i) / count
-    while (lengths[j + 1] < distance) j++
-    const u = (distance - lengths[j]) / (lengths[j + 1] - lengths[j])
-    return points[j].map((x, k) => x + (points[j + 1][k] - x) * u)
-  })
-  return { track, spacing: total / count }
+  const bull = id === 'bullShark',
+    tiger = id === 'tigerShark'
+  const side = path.side
+  const diagonal = path.straight > 2 || (path.straight > 0 && draw() < 0.43)
+  path.straight = diagonal ? 0 : path.straight + 1
+  const back = path.back !== diagonal
+  const layer = (deep) => {
+    if (!deep) return 1.1 + 1.85 * draw()
+    if (bull) return -1.23 + draw() * 1.96
+    if (tiger) return -4.89 + draw() * 0.85
+    if (id === 'hammerhead') return -4.55 + draw() * 1.88
+    return -3.73 + draw() * 6.5
+  }
+  const lane = (deep) =>
+    deep ? -(bull ? 15.8 : 16.8) - draw() * (bull ? 4.25 : 5.75) : -6.05 - draw() * 1.86
+  const edge = () => (bull ? 14.8 : 15.65) + draw() * (tiger ? 2.85 : 3.85)
+  if (!knots.length) {
+    knots.push(
+      [-side * edge(), lane(!path.back), layer(!path.back)],
+      [-side * edge(), lane(path.back), layer(path.back)]
+    )
+  }
+  const far = lane(back)
+  const depth = layer(back)
+  const opposite = lane(!back)
+  const arc = diagonal && path.back && draw() < 0.65
+  const first = layer(path.back)
+  const second = !diagonal && draw() < 0.37 ? first : layer(back)
+  // Leave paired controls on each flank for a body-length turning radius.
+  // A nearly level stretch alternates with searches above and below it.
+  knots.push(
+    [-side * (3 + draw() * 5), arc ? -9 - draw() * 4 : lane(path.back), first],
+    [side * (3 + draw() * 5), lane(back), second],
+    [side * edge(), far, tiger ? 0.85 + draw() : depth],
+    [side * edge(), opposite, tiger ? 0.48 : layer(!back)]
+  )
+  path.side = -side
+  path.back = !back
+  // Uniform cubic B-spline. Retain the last three knots so that both
+  // tangent and curvature are continuous when the next crossing is added.
+  for (let k = 0; k < knots.length - 3; k++) {
+    const [p, q, r, s] = knots.slice(k, k + 4)
+    for (let i = 0; i < 32; i++) {
+      const u = i / 32
+      const w = (1 - u) ** 3,
+        v = 4 - 6 * u * u + 3 * u ** 3,
+        m = 1 + 3 * u + 3 * u * u - 3 * u ** 3,
+        n = u ** 3
+      const point = []
+      for (let j = 0; j < 3; j++) point.push((p[j] * w + q[j] * v + r[j] * m + s[j] * n) / 6)
+      track.push(point)
+    }
+  }
+  knots.splice(0, knots.length - 3)
 }
-for (const [key, points] of Object.entries(loops)) loops[key] = sampleCircuit(points)
 
 // Link propulsion and speed. A group of loaded beats precedes a softer
 // glide. Two periods keep consecutive surges from being identical.
@@ -69,47 +114,70 @@ export function cruiseEffort(time) {
 
 export function cruise(a, dt) {
   const { h, x, z, yaw, time: t } = a
-  const { track, spacing } = loops[h.id]
-  const n = track.length
   const c = cos(yaw),
     s = sin(yaw)
   const joining = a.cursor === undefined
-  const start = joining ? 0 : a.cursor - 4
+  if (joining) {
+    // A feed or manual swim can finish anywhere. Pick up the closest
+    // forward line in the animal's current half of the enclosure.
+    a.swimPath = {
+      seed: Math.round((t - dt + x * 0.8 + z * 1.7) * 100003),
+      side: c < 0 ? -1 : 1,
+      back: z < -14,
+      straight: 0,
+      knots: [],
+      track: [],
+    }
+    extend(a.swimPath, h.id)
+    a.cursor = 0
+  }
+  const { track } = a.swimPath
+  if (track.length - a.cursor < 75) {
+    track.splice(0, a.cursor)
+    a.cursor = 0
+    extend(a.swimPath, h.id)
+  }
   let best = Infinity,
-    idx = 0,
+    idx = a.cursor,
     along = 0
-  // Project the centre of the animal onto each candidate segment. This
-  // gives a fractional cursor even when swimming the loop in reverse.
-  for (let i = start; i < start + (joining ? n : 9); i++) {
-    const j = (i + n) % n
-    const [px, pz] = track[j]
-    const [nx, nz] = track[(j + 1) % n]
+  // Project locally so crossing an older trail never switches the animal
+  // to the wrong branch. Only the first projection searches the full span.
+  for (let j = a.cursor; j < (joining ? track.length - 1 : a.cursor + 9); j++) {
+    const [px, pz] = track[j],
+      [nx, nz] = track[j + 1]
     const vx = nx - px,
       vz = nz - pz
     const u = max(0, min(1, ((x - px) * vx + (z - pz) * vz) / (vx * vx + vz * vz)))
     const d = (px + vx * u - x) ** 2 + (pz + vz * u - z) ** 2
     if (d < best) {
-      idx = j
       best = d
+      idx = j
       along = u
     }
   }
-  const previous = a.cursor
+  if (!joining && Math.floor(idx / 16) !== Math.floor(a.cursor / 16)) a.waypoint++
   a.cursor = idx
-  const [gx, gz] = track[idx]
-  const [nx, nz] = track[(idx + 1) % n]
-  // Rejoin a forward tangent after a feeding pass, with more lead while
-  // returning from a detour. This avoids overshooting the route on entry.
-  if (joining) a.course = (nx - gx) * c + (nz - gz) * s < 0 ? -1 : 1
-  const lead = (h.reef ? 3.42 : 3.86) + 0.37 * a.speed + min(4, 0.53 * Math.sqrt(best))
-  const goal = (idx + along + (a.course * lead) / spacing + n) % n
-  const j = Math.floor(goal),
-    f = goal - j
+  if (joining && track.length - idx < 60) extend(a.swimPath, h.id)
+  const motion = sharkMotion[h.id]
+  let lead = motion.lead + 0.37 * a.speed + min(4, 0.53 * Math.sqrt(best))
+  let j = idx
+  while (j < track.length - 2) {
+    const [px, pz] = track[j],
+      [qx, qz] = track[j + 1]
+    const length = hypot(qx - px, qz - pz)
+    if (lead < length * (1 - along)) {
+      along += lead / length
+      break
+    }
+    lead -= length * (1 - along)
+    along = 0
+    j++
+  }
   const here = track[j],
-    next = track[(j + 1) % n]
-  const dx = here[0] + f * (next[0] - here[0]) - x
-  const dz = here[1] + f * (next[1] - here[1]) - z
-  const depth = here[2] + f * (next[2] - here[2])
+    next = track[j + 1]
+  const dx = here[0] + along * (next[0] - here[0]) - x
+  const dz = here[1] + along * (next[1] - here[1]) - z
+  const depth = here[2] + along * (next[2] - here[2])
   const signed = dz * c - dx * s
   const forward = dx * c + dz * s
   const bearing = atan2(signed, forward)
@@ -119,8 +187,7 @@ export function cruise(a, dt) {
   const speed = h.pace * (1 + wave + 0.115 * limit(a.y - depth, 1) - 0.047 * min(1, 5 * abs(curvature)))
   const target = depth + 0.26 * sin(t * 0.48)
   a.depth += limit((target - a.depth) * 0.5, 0.52) * dt
-  if (!joining && idx !== previous && idx % 25 === 0) a.waypoint++
-  const maxCurve = (h.reef ? 0.205 : 0.19) + 0.036 * min(1, best * 0.32)
+  const maxCurve = motion.curvature + 0.036 * min(1, best * 0.32)
   return { speed, turn: speed * limit(curvature, maxCurve), gaze: limit(bearing, 0.8) }
 }
 
@@ -142,10 +209,10 @@ export function swimArc(a, b, speed, turn, manual) {
   }
   a.swimTime = a.time
   a.swimDepth = a.depth
-  const minimum = h.reef ? 1.39 : 1.52
+  const { minimum, radius: huntRadius } = sharkMotion[h.id]
   speed = max(speed, minimum)
   const rate = hunting ? 1.24 : 0.81
-  const r = hunting ? (h.reef ? 2.45 : 2.58) : 3.32
+  const r = hunting ? huntRadius : 3.32
   const current = max(a.speed, speed)
   const radius = max(r, current / rate)
   const c = cos(yaw),

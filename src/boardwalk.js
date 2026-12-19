@@ -74,9 +74,9 @@ const routes = [
   ['Big cats', 'Bears', 'Aquarium', 'Gharial'],
   ['Big cats', 'Black bear', 'Aquarium', 'Brown bear'],
   ['Elephant', '', 'Aquarium', 'Hippos'],
-  ['Bears', 'Hammerhead', '', 'Park gate'],
-  ['Bears', 'Hippos', '', 'Great white'],
-  ['Crocodiles', 'Aquarium', '', ''],
+  ['Bears', 'Great white', '', 'Park gate'],
+  ['Bears', 'Hippos', '', 'Tiger shark'],
+  ['', '', 'Aquarium', 'Crocodiles'],
 ]
 function fingerpost(parent, add, layout, x, z, i) {
   // Choose a free verge, leaving the whole bend passable.
@@ -200,9 +200,11 @@ export function boardwalk(parent, data, batch, layout, random) {
     }
   }
   if (layout.standard) {
-    gateway(parent, add, 86, 249.15, -PI / 2, 'Aquarium', '09    •    10')
-    gateway(parent, add, 234, 249.15, PI / 2, 'Aquarium', '09    •    10')
-    gateway(parent, add, 4, 228.6, 0.5 * PI, 'Virtual Zoo', 'GARDEN GATE')
+    const tanks = layout.stops.filter((s) => s.h.ocean).sort((a, b) => a.x - b.x)
+    const numbers = tanks.map((s) => String(s.i + 1).padStart(2, '0')).join('  •  ')
+    gateway(parent, add, tanks[0].x - 38, 249.15, -PI / 2, 'Aquarium', numbers)
+    gateway(parent, add, tanks.at(-1).x + 38, 249.15, PI / 2, 'Aquarium', numbers)
+    gateway(parent, add, -22, 224.8, 0.35 * PI, 'Virtual Zoo', 'GARDEN GATE')
   }
   // Use short, separately culled stretches of groundcover at path edges.
   const borders = new Map()

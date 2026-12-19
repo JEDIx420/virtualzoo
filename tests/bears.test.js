@@ -131,3 +131,67 @@ test('bear growls start and end at silence and stay within the mix headroom', ()
   for (const h of habitats) bearCall(context, {}, h)
   assert.equal(starts, 3)
 })
+
+test('bear silhouettes have distinct shoulder profiles and legs do not pull the belly along', () => {
+  const rise = {}
+  for (const h of habitats) {
+    const rig = rigBear(h, clone(model))
+    let pelt
+    rig.root.traverse((mesh) => {
+      if (mesh.isSkinnedMesh && mesh.material.map) pelt = mesh
+    })
+    const { position, skinIndex, skinWeight } = pelt.geometry.attributes
+    let crest = 0,
+      rump = 0,
+      samples = 0,
+      limb = 0
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i),
+        y = position.getY(i)
+      if (x > 0 && x < 0.43) crest = Math.max(crest, y)
+      if (x < -0.29 && x > -0.73) rump = Math.max(rump, y)
+      if (h.id === 'grizzly' || x <= -0.25 || x >= 0 || y >= 0.51 || Math.abs(position.getZ(i)) >= 0.11)
+        continue
+      samples++
+      let total = 0
+      for (let j = 0; j < 4; j++) {
+        const w = skinWeight.getComponent(i, j)
+        const bone = pelt.skeleton.bones[skinIndex.getComponent(i, j)]
+        total += w
+        if (/Fore|Hind/.test(bone.name)) limb += w
+      }
+      assert.ok(Math.abs(total - 1) < 1e-5, 'skin weights must stay normalized')
+    }
+    rise[h.id] = crest - rump
+    if (h.id !== 'grizzly') assert.ok(samples > 100 && limb / samples < 0.025)
+  }
+  assert.ok(rise.blackBear < -0.03)
+  assert.ok(rise.brownBear > 0.025 && rise.brownBear < rise.grizzly * 0.65)
+})
+
+test('foraging sweeps the muzzle close to the ground and blends back into a normal stance', () => {
+  for (const h of habitats) {
+    const rig = rigBear(h, clone(model)),
+      a = newAnimal(h)
+    let minHeight = Infinity,
+      left = Infinity,
+      right = -Infinity,
+      last
+    for (let i = 0; i < 360; i++) {
+      a.forage = i >= 25 && i < 290 ? 1 : 0
+      a.time += 1 / 60
+      rig.update(1 / 60, a)
+      const p = rig.feedPoint.getWorldPosition(new Vector3())
+      if (last) assert.ok(last.distanceTo(p) < 0.065, 'head jumped entering or leaving the search')
+      if (i >= 90 && i < 290) {
+        minHeight = Math.min(minHeight, p.y)
+        left = Math.min(left, p.z)
+        right = Math.max(right, p.z)
+      }
+      last = p
+    }
+    assert.ok(minHeight > 0 && minHeight < 0.2, h.name)
+    assert.ok(right - left > 0.13)
+    assert.ok(last.y > 0.6)
+  }
+})

@@ -18,7 +18,7 @@ test('all entrances, section buttons and boardwalk stops have the same order', (
   ])
   assert.deepEqual(
     plan.stops.map((s) => s.zone),
-    plan.zones.flatMap((z, i) => Array([4, 2, 2, 2, 3, 2, 4][i]).fill(z))
+    plan.zones.flatMap((z, i) => Array([4, 2, 2, 4, 3, 2, 4][i]).fill(z))
   )
   for (const [w, h] of [
     [302, 326],
@@ -116,9 +116,22 @@ test('railings stay outside walking width at each aviary turn', () => {
 })
 test('the corridor between sharks stays indoors in every season', () => {
   const { layout } = parkLayout(fullZoo.habitats)
-  for (let x = 97; x <= 223; x++) assert.equal(layout.galleryLight(x, 249), 1)
-  assert.equal(layout.galleryLight(85, 249), 0)
-  assert.equal(layout.galleryLight(240, 249), 0)
+  const tanks = layout.stops.filter((s) => s.h.ocean)
+  assert.deepEqual(
+    tanks.map((s) => s.h.id),
+    ['shark', 'hammerhead', 'bullShark', 'tigerShark']
+  )
+  for (const [i, s] of tanks.entries()) {
+    if (i) assert.equal(s.x - tanks[i - 1].x, extent(s.h).width)
+    assert.equal(s.z, 246)
+    for (let dx = -35; dx <= 35; dx++) {
+      assert.equal(layout.nearest(s.x + dx, 249.15), s.i)
+      assert.ok(layout.project(s.x + dx, 249.15).distance < 1e-6)
+    }
+  }
+  for (let x = 24; x <= 296; x++) assert.equal(layout.galleryLight(x, 249), 1)
+  assert.equal(layout.galleryLight(13, 249), 0)
+  assert.equal(layout.galleryLight(308, 249), 0)
 })
 test('one day spans several fronts, with independent manual overrides', () => {
   const c = { ...climate },

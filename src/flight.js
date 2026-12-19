@@ -606,17 +606,17 @@ function sculpt(id, flight) {
             ? black
             : 0x514639
     const sclera = id === 'king' ? ivory : id === 'condor' ? 0x5b372b : !vulture ? ivory : 0xb68540
-    model.oval(eyes, rim, eyeX, eyeY, side * (eyeZ + 0.003), 0.013, 0.012, 0.005, 0.05, 14)
-    model.oval(eyes, sclera, eyeX, eyeY, side * (eyeZ + 0.006), 0.0095, 0.0095, 0.006, 0, 12)
-    model.oval(eyes, 0x080a0d, eyeX + 0.001, eyeY, side * (eyeZ + 0.009), 0.0063, 0.0063, 0.0045, 0, 12)
+    model.oval(eyes, rim, eyeX, eyeY, side * (eyeZ + 0.003), 0.0104, 0.009, 0.0042, 0.05, 14)
+    model.oval(eyes, sclera, eyeX, eyeY, side * (eyeZ + 0.006), 0.0073, 0.007, 0.005, 0, 12)
+    model.oval(eyes, 0x080a0d, eyeX + 0.001, eyeY, side * (eyeZ + 0.009), 0.0049, 0.0049, 0.0035, 0, 12)
     model.oval(
       eyes,
       0xfff8e3,
       eyeX + 0.0032,
       eyeY + 0.0027,
-      side * (eyeZ + 0.013),
-      0.00162,
-      0.00162,
+      side * (eyeZ + 0.012),
+      0.00118,
+      0.00118,
       0.001,
       0,
       7
@@ -771,39 +771,54 @@ export function birdRig(id, flight = false) {
   const root = clone(templates.get(key))
   const [, body, neck, head, jaw, tail, left, tipL, right, tipR, crest, eyes] = root.skeleton.bones
   const big = !!flocks[id][9]
-  const hz = big ? 1.53 : id === 'rainbow' ? 5.08 : 3.13
-  function pose(t, bank = 0, voice = 0) {
+  const hz = big ? 1.31 + (2.21 - flocks[id][8]) * 0.61 : 3.39 / flocks[id][8] ** 0.72
+  function pose(t, bank = 0, voice = 0, climb = 0, night = 0, flare = 0, fold = 0) {
     const nod = sin(t * 1.63 + 0.16 * sin(t * 3.8))
     if (flight) {
       const stroke = tau * hz * t + 0.47 * sin(t * 1.86)
-      const glide = smoothstep(cos(t * 1.48 + sin(t * 0.85)), big ? -0.05 : -0.78, big ? 0.88 : -0.16)
-      const amplitude = (big ? 0.035 : 0.15) + (big ? 0.49 : 0.67) * glide
-      const beat = amplitude * sin(stroke)
-      body.rotation.z = 0.038 * sin(stroke - 1.1) * glide - 0.008
-      neck.rotation.z = -body.rotation.z - 0.062 + 0.037 * nod
+      // Climbing calls for longer powered bouts. Let descending birds
+      // glide, then flare with raised primaries and spread the tail.
+      const drive = cos(t * (big ? 0.83 : 1.48) + sin(t * 0.85) + 0.73 * sin(0.357 * t))
+      const effort = smoothstep(drive + 2.99 * climb + 0.45 * flare, big ? 0.27 : -0.78, big ? 0.94 : -0.16)
+      const amplitude = (big ? 0.035 : 0.15) + (big ? 0.49 : 0.67) * effort
+      const beat = amplitude * sin(stroke) * (1 - fold)
+      body.rotation.z = 0.038 * sin(stroke - 1.1) * effort - 0.008 + 0.49 * fold
+      neck.rotation.z = -body.rotation.z - 0.062 + 0.037 * nod - climb * 0.63
       head.rotation.y = bank * 0.32
       head.rotation.z = -0.11 + 0.028 * sin(0.7 * t)
       tail.rotation.y = 0.36 * bank
-      tail.rotation.z = 0.094 + 0.039 * nod - 0.16 * beat
+      tail.rotation.z = 0.094 + 0.039 * nod - 0.12 * beat + 0.18 * flare
+      tail.scale.z = 1 + 0.31 * flare - 0.35 * fold
       for (const [s, arm, tip] of [
         [-1, left, tipL],
         [1, right, tipR],
       ]) {
-        arm.rotation.x = -s * (0.118 + beat + 0.083 * s * bank)
-        arm.rotation.y = s * (0.043 * nod - 0.12 * beat)
+        arm.rotation.x = -s * (0.118 + beat + 0.083 * s * bank + 0.55 * flare * (1 - fold))
+        arm.rotation.y = s * (0.043 * nod - 0.12 * beat - 1.235 * fold)
         arm.rotation.z = -0.13 * amplitude * cos(stroke)
         tip.rotation.x = -s * (0.36 * amplitude * sin(stroke - 1.13) - 0.053)
-        tip.rotation.y = -s * (0.024 + 0.33 * amplitude * smoothstep(cos(stroke - 0.34), -0.22, 0.84))
+        tip.rotation.y =
+          -s * (0.024 + 0.33 * amplitude * smoothstep(cos(stroke - 0.34), -0.22, 0.84) + 0.35 * fold)
         tip.rotation.z = 0.184 * amplitude * cos(stroke - 0.7)
       }
       return
     }
+    // Resting birds tuck the head in the mantle and blink for longer.
+    // Offset their waking glances. A call still lifts the speaker's head.
+    const doze =
+      night *
+      (1 - smoothstep(voice, 0, 0.13)) *
+      smoothstep(sin(t * 0.317 + 0.5 * sin(t * 0.179)), -0.997, -0.62)
+    const awake = 1 - doze
     const blink = Math.cos(1.7 * t + 0.25 * sin(4.34 * t))
-    eyes.scale.y = 1 - 0.96 * smoothstep(blink, 0.996, 0.99991)
-    const preen = smoothstep(sin(t * 0.344), 0.875, 0.997)
-    const glance = Math.tanh(4.1 * (0.67 * sin(t * 0.74) + 0.45 * cos(t * 1.1) + 0.16 * nod))
-    const stretch = smoothstep(cos(0.42 * t), 0.875, 0.997)
-    const chirp = Math.max(voice, 0.45 * smoothstep(sin(t * 1.36), 0.86, 0.99) * (0.55 + 0.45 * sin(t * 22)))
+    eyes.scale.y = 1 - 0.96 * max(doze, smoothstep(blink, 0.996, 0.99991))
+    const preen = doze + 0.947 * awake * smoothstep(sin(t * 0.344 + 0.69 * sin(0.145 * t)), 0.875, 0.997)
+    const glance = awake * Math.tanh(4.1 * (0.67 * sin(t * 0.74) + 0.45 * cos(t * 1.1) + 0.16 * nod))
+    const stretch = awake * smoothstep(cos(0.42 * t + 0.73 * sin(0.218 * t)), 0.875, 0.997)
+    const chirp = Math.max(
+      voice,
+      awake * 0.45 * smoothstep(sin(t * 1.36), 0.86, 0.99) * (0.55 + 0.45 * sin(t * 22))
+    )
     crest.rotation.z = -(0.29 * stretch + 0.18 * chirp + 0.06 * nod)
     body.rotation.x = 0.039 * sin(0.83 * t) + 0.027 * nod
     body.rotation.z = 0.009 * cos(t * 3.37) + 0.021 * nod - 0.07 * preen
@@ -812,7 +827,7 @@ export function birdRig(id, flight = false) {
     head.rotation.y = glance * 0.53 * (1 - preen) + 1.64 * preen
     head.rotation.z = 0.08 * sin(2.71 * t) + 0.08 * chirp - 0.28 * abs(glance) - 0.36 * preen
     head.rotation.x = 0.17 * glance * cos(t * 0.84) + preen * 0.23
-    jaw.rotation.z = -(big ? 0.089 : 0.18) * max(chirp, 0.49 * preen * (sin(14 * t) + 1))
+    jaw.rotation.z = -(big ? 0.089 : 0.18) * max(chirp, 0.49 * awake * preen * (sin(14 * t) + 1))
     tail.rotation.z = 0.04 * sin(t * 1.42) + 0.077 * stretch
     tail.rotation.y = 0.06 * cos(t * 0.84) + 0.08 * glance
     left.rotation.y = -0.235 * stretch - 0.083 * preen

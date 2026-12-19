@@ -1,3 +1,4 @@
+import { destination, arrive } from './activity.js'
 import * as T from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { rigAquatic } from './aquatics.js'
@@ -204,7 +205,7 @@ function makeRig(h, leader, member) {
 
 // Each adult has its own territories and resting places. They come back to
 // the observation windows by different paths, leaving room for the player.
-const paths = {
+const sites = {
   crocodile: [
     [-1, -11, 1],
     [-3.7, -8, 4],
@@ -285,7 +286,11 @@ function memberState(h, spec, i) {
     acceleration: 0,
     swim: 0,
     drift: 0,
-    route: 0,
+    plan: null,
+    pause: null,
+    seed: null,
+    recent: [],
+    waypoint: 0,
     eat: 0,
     bite: 0,
     roll: 0,
@@ -455,6 +460,10 @@ function steer(h, m, members, a, dt) {
   const calf = i > 0 && (hippo || elephant)
   const predator = lion || h.id === 'tiger' || h.id === 'crocodile'
   const live = a.meal?.live && predator
+  if (live) {
+    m.plan = null
+    m.pause = null
+  }
   const patrol = !live && h.id !== 'crocodile'
   const heavy = elephant || hippo
   const chasing = live && a.meal.stage !== 'eat'
@@ -501,21 +510,17 @@ function steer(h, m, members, a, dt) {
     speed = (lion ? 1.26 : 0.68) * (1 - smooth((alert.age - 2.25) / 1.7))
     m.wait = 1.09 + 0.52 * i
   } else {
-    const path = paths[h.id]
-    const index =
-      lion && i === 1 ? (path.length + 1 - (m.route % path.length)) % path.length : m.route % path.length
-    const goal = path[index]
-    tx = goal[0]
-    tz = goal[1]
-    if (lion && i === 1) {
-      tx += 0.86
-      tz -= 2.72
-    }
-    if (hypot(tx - m.x, tz - m.z) < 0.63) {
-      m.wait = goal[2]
-      m.route++
-    }
+    const goal = destination(m, h, sites[h.id], ground, a)
+    tx = goal.via ? goal.viaX : goal.x
+    tz = goal.via ? goal.viaZ : goal.z
+    speed *= goal.speed
+    if (!goal.via && m.wait <= 0 && hypot(tx - m.x, tz - m.z) < 0.68) arrive(m, goal)
     if (m.wait > 0) speed = 0
+  }
+  if (lion || h.id === 'tiger') {
+    const rest = m.pause?.rest && !live && m.wait > 1.16 && abs(m.speed) < 0.12
+    m.pose.rest = clamp((m.pose.rest || 0) + dt * (rest ? 0.7 : live ? -2.6 : -0.98))
+    speed *= 1 - smooth(m.pose.rest * 4)
   }
   const dx = tx - m.x,
     dz = tz - m.z,

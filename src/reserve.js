@@ -103,6 +103,50 @@ function atmosphere(random) {
   sky.renderOrder = 90
   return sky
 }
+// Shallow backwater beyond the mud shelf. Deform the edge of a horizontal
+// disc to make coves, then let tiny wave slopes break up the reflected sky.
+function backwater(parent) {
+  const shape = new T.CircleGeometry(1, 116)
+  const v = shape.attributes.position
+  for (let i = 1; i < v.count; i++) {
+    const a = Math.atan2(v.getY(i), v.getX(i))
+    const r = 1 + 0.093 * cos(5 * a) + 0.067 * sin(8 * a + 0.2) + 0.039 * cos(14 * a)
+    v.setXY(i, 8 * r * cos(a), 4.08 * r * sin(a))
+  }
+  shape.rotateX(-PI / 2)
+  const surface = new T.MeshStandardMaterial({
+    color: 0x244943,
+    roughness: 0.16,
+    metalness: 0.21,
+    transparent: true,
+    opacity: 0.87,
+    depthWrite: false,
+  })
+  const t = (parent.userData.ripple = { value: 0 })
+  surface.onBeforeCompile = (shader) => {
+    shader.uniforms.elapsed = t
+    shader.vertexShader =
+      'varying vec2 lake;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n lake=position.xz;')
+    shader.fragmentShader =
+      'varying vec2 lake; uniform float elapsed;\n' +
+      shader.fragmentShader.replace(
+        '#include <normal_fragment_begin>',
+        `
+      #include <normal_fragment_begin>
+      float u=lake.x*7. + lake.y*12.+elapsed*1.68;
+      float w=lake.y*19.-lake.x*3.-elapsed*2.2;
+      vec3 n=vec3(.011*cos(u)+.014*sin(w+cos(u)),1.,.022*sin(w)+.012*cos(lake.x*45.+w));
+      normal=normalize(mat3(viewMatrix)*n);
+      diffuseColor.a*=.77+.22*pow(1.-max(0.,dot(normal,normalize(vViewPosition))),3.);
+    `
+      )
+  }
+  const mesh = new T.Mesh(shape, surface)
+  mesh.position.set(-0.9, 0.021, -13.13)
+  mesh.receiveShadow = true
+  parent.add(mesh)
+}
 export function specialGarden(parent, h, i, data, batch, random) {
   const { add, finish } = batch(parent, data)
   if (h.aviary) {
@@ -114,10 +158,73 @@ export function specialGarden(parent, h, i, data, batch, random) {
   }
   const rnd = random(382 + i * 27)
   const dry = h.id === 'rockpython'
+  const river = h.id === 'anaconda',
+    bamboo = h.id === 'cobra'
+  if (river) backwater(parent)
+  // Low cover along the glass, full-height understory at the sides. Keep
+  // the central movement and strike area clear, including at either turn.
+  const stone = dry ? 0xf1c493 : river ? 0x7d9382 : 0x938977
+  const leaf = dry ? 0xd4ac56 : bamboo ? 0x9dbe53 : 0x84b763
+  for (let side of [-1, 1]) {
+    const z = side > 0 ? -8.1 : -5.45
+    for (let i = 0; i < 5; i++) {
+      const x = side * rnd(5.94, 7.65)
+      const scale = rnd(0.86, 1.55)
+      if (dry) add('cliff', x, -0.17, z - i * 1.54, scale, rnd(0.62, 2.7), scale, i, stone)
+      else
+        plant(
+          add,
+          river ? 'mangrove' : bamboo ? 'bamboo' : i % 2 ? 'palm' : 'tree',
+          x,
+          -0.09,
+          z - i * 1.4,
+          1.25,
+          scale * (bamboo ? 1.57 : 2),
+          1.29,
+          i,
+          leaf
+        )
+    }
+    add('log', side * 5.25, 0.045, z, 1.28, 1.35, 1.26, 1.41 * side, 0xb29d83, 0.13)
+    for (let n = 0; n < 22; n++) {
+      const x = side * rnd(4.94, 6.47),
+        bz = rnd(-10, -2.12)
+      const r = rnd(0.64, 1.33)
+      if (n % 4 === 0) add('stone', x, -0.06, bz, 0.62 * r, 0.8 * r, r, n, stone)
+      else if (dry) add('tuft', x, 0, bz, r, r, r, n, leaf)
+      else plant(add, n % 3 ? 'ginger' : 'bush', x, 0, bz, r, 0.96 * r, r, n, leaf)
+    }
+    for (let n = 0; n < 39; n++) {
+      const x = side * rnd(1.04, 6.14),
+        bz = rnd(-1.91, -0.62)
+      const r = (0.23 + abs(x) * 0.075) * rnd(0.42, 1.1)
+      if (n % 4 === 0) add('stone', x, -0.026, bz, r * 0.5, r * 0.34, r * 0.36, n, stone)
+      else add(n % 3 ? 'blades' : 'fern', x, 0, bz, r * 1.9, r * 0.67, r * 1.65, n, leaf)
+    }
+  }
+  if (!river) {
+    add('log', dry ? 1.64 : -1.83, 0.016, -10.62, 1.79, 2.8, 1.53, dry ? -0.17 : 0.21, 0xe4d5bb, 0.015)
+    for (let j = 0; j < 18; j++) {
+      const x = rnd(-6.62, 6.62),
+        z = rnd(-12.76, -10.85)
+      const scale = rnd(0.6, 1.42)
+      if (dry || j % 4 === 0)
+        add('boulder', x, -0.25, z, scale, scale * (dry ? 1.72 : 0.92), 0.74 * scale, j, stone)
+      else plant(add, bamboo ? 'bamboo' : 'ginger', x, 0, z, scale, scale * rnd(0.83, 1.5), scale, j, leaf)
+    }
+  }
+  // Small pebbles and leaf litter break up the smooth floor between plants.
+  for (let n = 0; n < 127; n++) {
+    const x = rnd(-5.8, 5.8),
+      z = rnd(-10.12, -1.38),
+      r = rnd(0.022, 0.139)
+    if (abs(x) < 4.29 && z < -2.03 && z > -9.3 && r > 0.068) continue
+    add('stone', x, 0.004, z, r, r * (dry ? 0.28 : 0.114), r * rnd(0.33, 0.81), n, n % 3 ? stone : leaf)
+  }
   for (let n = 0; n < 350; n++) {
     const x = rnd(-21, 21),
       z = rnd(-40, -2)
-    if (abs(x) < 9 && z > -13) continue
+    if (abs(x) < 9 && z > (river ? -17 : -13)) continue
     const size = rnd(0.67, 1.75)
     if (n % 9 === 0)
       plant(add, dry ? 'acacia' : 'tree', x, 0, z, size, size * 1.4, size, rnd(0, tau), 0xafd69c)
@@ -129,7 +236,7 @@ export function specialGarden(parent, h, i, data, batch, random) {
     const x = rnd(-11, 11),
       z = rnd(-16, -1.3),
       r = rnd(0.45, 1.8)
-    if (abs(x) < 4.6 && z > -9.47) continue
+    if ((abs(x) < 4.6 && z > -9.47) || (river && z < -9.1 && abs(x) < 7.4)) continue
     add(n % 7 ? 'blades' : 'fern', x, -0.022, z, r, r * 0.93, r, n, dry ? 0xcda347 : 0x92ba68)
   }
   for (const side of [-1, 1]) {

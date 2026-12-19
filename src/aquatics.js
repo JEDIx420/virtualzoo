@@ -2,6 +2,7 @@ import * as T from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { requiemModel, requiemScale } from './requiem.js'
 import { hammerheadModel } from './hammerhead.js'
 import { crocodilians, sculptCrocodilian, maleFeatures } from './crocodilians.js'
 import { templates } from './exhibits.js'
@@ -24,6 +25,7 @@ export async function createAquatic(id, variant) {
     const { scene } = await crocodileSource
     return rigAquatic(id, clone(scene), true, variant)
   }
+  if (requiemScale[id]) return rigAquatic(id, requiemModel(id))
   if (id === 'hammerhead') return rigAquatic(id, hammerheadModel())
   const { scene } = await loader.loadAsync(`${import.meta.env.BASE_URL}animals/${id}.glb`)
   return rigAquatic(id, scene)
@@ -63,9 +65,10 @@ export function rigAquatic(id, scene, keepTemplate = true, variant) {
   })
   const croc = id === 'crocodile'
   const hammer = id === 'hammerhead'
-  const scale = croc ? 5.6 / 4.5 : hammer ? 1 : 5.4 / 5
+  const procedural = hammer || requiemScale[id]
+  const scale = croc ? 5.6 / 4.5 : procedural ? 1 : 5.4 / 5
   scene.scale.setScalar(scale)
-  scene.position.set(croc ? -0.46 : 0, croc ? -0.012 : hammer ? 0 : -0.82 * scale, 0)
+  scene.position.set(croc ? -0.46 : 0, croc ? -0.012 : procedural ? 0 : -0.82 * scale, 0)
   model.add(scene)
   // The neck lies on the jaw hinge's parent chain. Its marker follows the
   // midpoint of the bite through a roll without pitching with either jaw.
@@ -73,7 +76,9 @@ export function rigAquatic(id, scene, keepTemplate = true, variant) {
   feedPoint.position.set(croc ? 0.93 : hammer ? 0.7 : 0.98, croc ? -0.028 : hammer ? -0.129 : -0.21, 0)
   if (variant) feedPoint.position.x = crocodilians[variant].mouth
   bones.Neck.add(feedPoint)
-  const drive = croc ? crocodile(bones, model, variant, feedPoint) : sharkSwim(bones, hammer, feedPoint)
+  const drive = croc
+    ? crocodile(bones, model, variant, feedPoint)
+    : sharkSwim(bones, id, feedPoint, scene.userData.membrane)
   const update = variant ? scalePose(drive, bones, size) : drive
   update(0, { time: 0, speed: 0, turn: 0, swim: 0, bite: 0, eat: 0, roll: 0 })
   return { root, template, update, feedPoint }
@@ -379,7 +384,19 @@ function crocodile(bones, root, variant, feedPoint) {
   }
 }
 
-function sharkSwim(bones, hammer, feedPoint) {
+function sharkSwim(bones, id, feedPoint, membrane) {
+  const hammer = id === 'hammerhead'
+  const tiger = id === 'tigerShark'
+  const size = requiemScale[id]
+  // Peak curvature, onset along the spine, wave delay, beat/speed factor.
+  // The bull drives from its deep trunk. The tiger's longer upper lobe
+  // sweeps a broader arc and stays under power during descents.
+  const [bendMax, onset, delay, cadence] = {
+    shark: [0.68, 1.74, 2.64, 0.92],
+    hammerhead: [0.59, 1.22, 3.27, 1.08],
+    bullShark: [0.642, 1.39, 3.11, 1.18],
+    tigerShark: [0.613, 1.24, 3.32, 0.944],
+  }[id]
   const { Body, Chest, Neck, Skull, Jaw, FinL, FinR, GillL, GillR } = bones
   const tail = Array.from({ length: 10 }, (_, i) => bones['Tail' + i])
   let phase = 0,
@@ -395,7 +412,7 @@ function sharkSwim(bones, hammer, feedPoint) {
   // Sample the turn and the ascent as they travel along the animal.
   // A joint receives the previous joint's orientation after moving one
   // joint spacing, at any swimming speed. Store curvature in rad/m.
-  const span = abs(tail[1].position.x) * (hammer ? 1 : 1.08)
+  const span = abs(tail[1].position.x) * (hammer || size ? 1 : 1.08)
   const arc = new Float32Array(10)
   const climb = new Float32Array(10)
   const gillBase = GillR.position.z
@@ -427,8 +444,13 @@ function sharkSwim(bones, hammer, feedPoint) {
     // contact avoids pitching the head through the fish as the shark rises.
     if (meal?.stage === 'hunt' || (feeding && meal.age === 0)) {
       const range = Math.hypot(meal.x - a.x, meal.z - a.z)
-      const dy = meal.y - a.y + (hammer ? 0.17 : 0.27)
-      trim = damp(trim, clamp(Math.atan2(dy, max(0.45, range - (hammer ? 0.34 : 0.43))), -0.29, 0.29), 28, dt)
+      const dy = meal.y - a.y + (size ? 0.175 * size : hammer ? 0.17 : 0.27)
+      trim = damp(
+        trim,
+        clamp(Math.atan2(dy, max(0.45, range - (size ? 0.27 * size : hammer ? 0.34 : 0.43))), -0.29, 0.29),
+        28,
+        dt
+      )
       const bearing = Math.atan2(meal.z - a.z, meal.x - a.x) - a.yaw
       // Track the actual bearing through a jink. Fade the steering wave
       // along the front vertebrae while leaving thrust in the tail.
@@ -453,12 +475,13 @@ function sharkSwim(bones, hammer, feedPoint) {
     const activity = min(1, abs(speed) / (hammer ? 4.75 : 5.6))
     // Let momentum carry a descending or decelerating animal between beats.
     const coast =
-      clamp(0.59 * (1 - surge) - 0.6 * acceleration - 0.95 * pitch - 0.46 * power, 0, 1) * (1 - activity)
+      clamp(0.59 * (1 - surge) - 0.6 * acceleration - 0.95 * pitch - 0.46 * power, 0, tiger ? 0.27 : 1) *
+      (1 - activity)
     const drive = (0.82 + activity * 0.51 + 0.125 * surge) * (1 - 0.7 * coast) + 0.28 * power
     amplitude = damp(amplitude, drive * moving, 3.7, dt)
     // Do not freeze a bent tail at the end of a group of beats. Thrust
     // eases out first, then the beat frequency falls as the animal glides.
-    const beat = (1.54 + (hammer ? 1.08 : 0.92) * velocity + 0.68 * power) * (1 - 0.32 * coast)
+    const beat = (1.54 + cadence * velocity + 0.68 * power) * (1 - 0.32 * coast)
     phase += elapsed * beat * moving
     // Bank into the turn. Lateral acceleration is forward speed times
     // angular velocity, so a slow turn produces a shallow lean.
@@ -503,15 +526,25 @@ function sharkSwim(bones, hammer, feedPoint) {
     const gulp = grip * (0.5 + 0.5 * cos(PI * eat * 8))
     const gape = clamp(bite * (1 - 0.62 * grip) + 0.102 * grip + 0.094 * gulp, 0, 1)
     // Protract the bite, then draw the lower jaw back with the swallow.
-    // Lead with the mandible. The cephalofoil remains nearly horizontal.
-    Jaw.position.x = (hammer ? 0.39 : 0.735) + (hammer ? 0.017 : 0.031) * gape - 0.012 * gulp
-    Jaw.position.y = (hammer ? -0.074 : -0.22) - (hammer ? 0.009 : 0.016) * gape
-    Skull.rotation.z = (hammer ? 0.045 : 0.114) * gape + 0.017 * strike
-    Jaw.rotation.z =
-      (hammer ? 0.012 : 0.316) - (hammer ? 0.598 : 0.762) * gape + (hammer ? 0.011 : 0.028) * cos(t * 2.25)
-    feedPoint.position.y = (hammer ? -0.094 : -0.191) - (hammer ? 0.08 : 0.068) * gape
-    feedPoint.position.x = (hammer ? 0.703 : 0.98) - (hammer ? 0.08 : 0.108) * gulp
-    const flare = (0.006 * (1 + sin(t * 2.25)) + 0.012 * gape + 0.018 * gulp) * (hammer ? 0.38 : 1)
+    if (size) {
+      if (membrane) membrane.value = smooth((gape - 0.59) / 0.31)
+      Jaw.position.x = size * (0.47 + 0.024 * gape - 0.01 * gulp)
+      Jaw.position.y = size * (-0.144 - 0.017 * gape)
+      Jaw.rotation.z = 0.014 - (tiger ? 0.754 : 0.698) * gape + 0.014 * cos(t * 2.25)
+      Skull.rotation.z = 0.082 * gape + 0.017 * strike
+      feedPoint.position.set(size * (0.73 - 0.09 * gulp), -size * (0.161 + 0.084 * gape), 0)
+    } else {
+      // Lead with the mandible. The cephalofoil remains nearly horizontal.
+      Jaw.position.x = (hammer ? 0.39 : 0.735) + (hammer ? 0.017 : 0.031) * gape - 0.012 * gulp
+      Jaw.position.y = (hammer ? -0.074 : -0.22) - (hammer ? 0.009 : 0.016) * gape
+      Skull.rotation.z = (hammer ? 0.045 : 0.114) * gape + 0.017 * strike
+      Jaw.rotation.z =
+        (hammer ? 0.012 : 0.316) - (hammer ? 0.598 : 0.762) * gape + (hammer ? 0.011 : 0.028) * cos(t * 2.25)
+      feedPoint.position.y = (hammer ? -0.094 : -0.191) - (hammer ? 0.08 : 0.068) * gape
+      feedPoint.position.x = (hammer ? 0.703 : 0.98) - (hammer ? 0.08 : 0.108) * gulp
+    }
+    const flare =
+      (0.006 * (1 + sin(t * 2.25)) + 0.012 * gape + 0.018 * gulp) * (hammer ? 0.38 : size ? 0.54 * size : 1)
     GillL.position.z = -gillBase - flare
     GillR.position.z = gillBase + flare
     const fin = 0.042 * sin(phase * 0.5) - 0.042 * swallow + 0.41 * pitch - 0.06 * power + 0.04 * shake
@@ -531,8 +564,8 @@ function sharkSwim(bones, hammer, feedPoint) {
       const f = (i + 1) / tail.length
       // The white keeps a stiffer trunk. The hammer starts its stroke
       // further forward. Both unload the fin just after the tail reverses.
-      const envelope = hammer ? 0.59 * f ** 1.22 : 0.68 * f ** 1.74
-      const lag = f * (hammer ? 3.27 : 2.64)
+      const envelope = bendMax * f ** onset
+      const lag = f * delay
       const heading =
         stroke * (envelope * sin(phase - lag) - 0.265 * smooth((f - 0.77) / 0.23) * sin(phase - lag - 0.19))
       // Aft bones point along -X. Their positive local yaw therefore

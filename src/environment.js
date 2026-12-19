@@ -306,13 +306,17 @@ function landscape(parent, h, i, assets) {
   const g = (terrain[key] ??= terrainGeometry(h, i))
   const bank = banks[h.variant]
   const id =
-    h.id === 'rockpython'
-      ? 'dry_ground_01'
-      : h.id === 'grizzly'
-        ? 'brown_mud_rocks_01'
-        : h.id === 'blackBear'
-          ? 'grass_ground'
-          : (bank?.floor ?? floors[h.ocean ? 0 : i])
+    h.id === 'anaconda'
+      ? 'brown_mud_rocks_01'
+      : h.id === 'cobra'
+        ? 'grass_ground'
+        : h.id === 'rockpython'
+          ? 'dry_ground_01'
+          : h.id === 'grizzly'
+            ? 'brown_mud_rocks_01'
+            : h.id === 'blackBear'
+              ? 'grass_ground'
+              : (bank?.floor ?? floors[h.ocean ? 0 : i])
   const mat = new T.MeshStandardMaterial({
     color: bank?.tint ?? 0xffffff,
     map: textures[id + '_Diffuse'],
@@ -365,7 +369,7 @@ export async function buildWorld(scene, layout) {
       parent.add(tank)
       parent.userData.tank = tank
       const { add, finish } = batch(tank, data)
-      parent.userData.oceanTick = ocean(tank, add, finish, h.reef)
+      parent.userData.oceanTick = ocean(tank, add, finish, h.reef, h.id)
     }
     const deck = new T.Group()
     deck.position.copy(parent.position)
@@ -424,14 +428,21 @@ export async function buildWorld(scene, layout) {
       .set(0xabcaff)
       .lerp(tint.set(banks[h.variant]?.sun ?? 0xffe6bd), day)
       .lerp(tint.set(0xff9748), warm)
-      .lerp(tint.set(h.reef ? 0xbfffee : 0x9bedff), immersion)
-    sun.intensity = T.MathUtils.lerp(3.46 * bright * (1 - 0.71 * cloud), h.reef ? 2.84 : 2.42, immersion)
+      .lerp(tint.set(h.id === 'bullShark' ? 0xfff2c2 : h.reef ? 0xbfffee : 0x9bedff), immersion)
+    sun.intensity = T.MathUtils.lerp(
+      3.46 * bright * (1 - 0.71 * cloud),
+      h.id === 'bullShark' ? 2.88 : h.reef ? 2.84 : 2.42,
+      immersion
+    )
     sky.color.set(0xe2f6ff).lerp(tint.set(0x90faff), immersion)
-    sky.groundColor.set(0xddcaa2).lerp(tint.set(h.reef ? 0x50a395 : 0x23759f), immersion)
-    sky.intensity = T.MathUtils.lerp(1.48 * bright + 0.48 * cloud, 1.48, immersion)
+    sky.groundColor
+      .set(0xddcaa2)
+      .lerp(tint.set(h.id === 'bullShark' ? 0x6b976b : h.reef ? 0x50a395 : 0x23759f), immersion)
+    sky.intensity = T.MathUtils.lerp((h.aviary ? 1.92 : 1.48) * bright + 0.48 * cloud, 1.48, immersion)
     if (water) water.visible = !!h.wet && (inside || (Math.abs(x - h.x) < 30 && Math.abs(visitorZ) < 16))
     park(px, pz, time, immersion, camera)
     wind(time)
+    if (exhibits[i].userData.ripple) exhibits[i].userData.ripple.value = time
     const cx = inside ? h.x + a.x : x,
       cz = inside ? Math.min(-9, a.z) : visitorZ - 10
     sun.target.position.set(cx, 0, cz)

@@ -71,6 +71,26 @@ const records = {
     view: 4,
     source: 'https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/sphyrna-mokarran/',
   },
+  bullShark: {
+    title: 'From the surf to the river',
+    notes: [
+      'Watch the outline as the shark turns. A short, rounded snout and a deep body give the bull shark its stocky profile.',
+      'Bull sharks can cross from salt water into fresh water. Some travel thousands of kilometres up the Amazon.',
+      'The two jaws have different tools. Narrow lower teeth hold prey while broad, serrated upper teeth cut.',
+    ],
+    view: 2,
+    source: 'https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/bull-shark/',
+  },
+  tigerShark: {
+    title: 'Stripes that fade with age',
+    notes: [
+      'Look along the flanks behind the dorsal fin. Young tiger sharks have dark blotches that form bars as they grow. The markings fade in older sharks.',
+      'Follow the outline from head to tail. The broad head and shoulders taper into a slender tail with a long upper lobe.',
+      'A tiger shark often hunts alone at night, moving closer to shore and toward the surface in search of a meal.',
+    ],
+    view: 1,
+    source: 'https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/tiger-shark/',
+  },
   gharial: {
     title: 'A snout made for fishing',
     notes: [

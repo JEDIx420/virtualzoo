@@ -1,4 +1,5 @@
 import { angle, clamp, damp, ground, smooth } from './simulation.js'
+import { sharkMotion } from './swim.js'
 
 const { sin, cos, hypot, atan2, abs, max, min, PI } = Math
 // The jaw stops on the surface of the prey. A deer presents much less
@@ -98,8 +99,9 @@ function level(a, m) {
   if (m.zone === 'pool') m.y = -0.04 + 0.041 * sin(m.age * 4.7)
   else if (m.zone === 'ocean') {
     const deep = a.h.id === 'hammerhead'
-    const depth = deep ? -1.65 : 1.52
-    const dodge = smooth(m.escape / 0.9) * (deep ? -1.64 : 0.67)
+    const lagoon = a.h.id === 'tigerShark'
+    const depth = deep ? -1.65 : lagoon ? 0.47 : 1.52
+    const dodge = smooth(m.escape / 0.9) * (deep ? -1.64 : lagoon ? -0.83 : 0.67)
     m.y = depth + dodge + 0.55 * sin(m.age * 1.37) + 0.16 * cos(m.age * 2.33)
   } else m.y = ground(a.h, m.x, m.z)
 }
@@ -198,7 +200,7 @@ function intercept(a, m, canBite) {
     const err = abs(angle(atan2(dz, dx) - hunter.yaw))
     if (err > (h.ocean ? 0.19 : h.wet ? 0.23 : 0.245)) return
     if (gap > (h.ocean ? 0.19 : h.wet ? 0.14 : 0.05)) return
-    if (h.ocean && (gap < -0.42 || abs(a.y - m.y - 0.18) > 0.48)) return
+    if (h.ocean && (gap < -0.18 || abs(a.y - m.y - sharkMotion[h.id].mouth) > 0.36)) return
     const miss = abs(gap) + err * reach * 0.8
     if (miss < score) {
       score = miss
@@ -330,7 +332,7 @@ export function pursue(a, m, dt, steerTo, manualSpeed, manualTurn, canBite) {
       // Make a broad approach, then accelerate up through the target.
       // Bleed speed when the tuna evades instead of orbiting at full power.
       const aligned = smooth((1.04 - err) / 0.84)
-      const depthGap = abs(m.y + 0.18 - a.y)
+      const depthGap = abs(m.y + sharkMotion[h.id].mouth - a.y)
       const diveBrake = smooth((gap - depthGap * 2.35 + 1.25) / 1.52)
       speed = 1.91 + max(0, speed - 1.91) * aligned * diveBrake
       const flank = abs(bearing) > 1.36 && gap < 3
@@ -343,8 +345,8 @@ export function pursue(a, m, dt, steerTo, manualSpeed, manualTurn, canBite) {
     }
   }
   if (sea) {
-    const dive = (h.id === 'hammerhead' ? -0.59 : 1.22) * smooth((gap - 0.7) / 4.6)
-    const target = m.y + 0.18 - dive
+    const { approach, mouth } = sharkMotion[h.id]
+    const target = m.y + mouth - approach * smooth((gap - 0.7) / 4.6)
     a.depth += clamp((target - a.y) * 4.3, -1.85, 1.85) * dt
   }
   if (passing) {

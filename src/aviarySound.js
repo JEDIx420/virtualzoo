@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { climate } from './climate.js'
 
 // Recordings stay local, prefetch with the park, then decode on first use
 // of a live context. Credits and licenses are in calls/aviary-credits.txt.
@@ -22,6 +23,7 @@ export function aviarySound(big, roost, flyers) {
     playing = false,
     call,
     callTime = 0,
+    light = -1,
     flightTime = 0
   const listener = new T.Vector3(),
     soundPoint = new T.Vector3(),
@@ -85,16 +87,21 @@ export function aviarySound(big, roost, flyers) {
     const now = ctx.currentTime
     if (playing !== active) {
       playing = active
-      output.gain.setTargetAtTime(active ? 1 : 0, now, active ? 0.19 : 0.045)
+      if (!active) output.gain.setTargetAtTime(0, now, 0.045)
+      light = -1
       if (active) {
         callTime = now + 0.44
         flightTime = now + 0.13
       }
     }
     if (!active || !camera) return
+    if (Math.abs(light - climate.day) > 0.025) {
+      light = climate.day
+      output.gain.setTargetAtTime(0.17 + 0.83 * light, now, 0.23)
+    }
     camera.getWorldPosition(listener)
     right.set(1, 0, 0).applyQuaternion(camera.quaternion)
-    if (now > callTime) {
+    if (now > callTime && climate.day > 0.36) {
       let nearest = speakers[0],
         d = Infinity
       for (const bird of speakers) {
@@ -127,6 +134,7 @@ export function aviarySound(big, roost, flyers) {
       let distance = 1e3,
         nearest
       for (const bird of flyers) {
+        if (bird.perched) continue
         const d = bird.root.getWorldPosition(soundPoint).distanceTo(listener)
         if (d < distance) {
           distance = d

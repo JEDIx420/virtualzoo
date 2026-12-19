@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { createSnakePrey } from './snakePrey.js'
 import { spine } from './snakeSkin.js'
+import { moveHead, trace, strikeSite, startTrail } from './snakeTrails.js'
 import { jaws } from './snakeHead.js'
 
 const { abs, cos, sin, PI, min, max, hypot } = Math
@@ -8,13 +9,54 @@ const smooth = (x, a, b) => T.MathUtils.smoothstep(x, a, b)
 const mix = T.MathUtils.lerp
 const V = () => new T.Vector3()
 const shape = {
-  anaconda: { length: 9.4, radius: 0.215, size: 1, width: 1.03, alert: 0.32, offset: 1.71 },
-  reticulated: { length: 10.3, radius: 0.167, size: 0.995, width: 0.99, alert: 0.48, offset: 3.48 },
-  rockpython: { length: 8.6, radius: 0.186, size: 0.9, width: 0.94, alert: 0.42, offset: 5.16 },
-  cobra: { length: 6.4, radius: 0.091, size: 0.72, width: 0.67, alert: 1.61, offset: 0.22 },
+  anaconda: {
+    length: 9.4,
+    radius: 0.222,
+    size: 0.86,
+    width: 0.77,
+    speed: 0.46,
+    rate: 0.187,
+    phase: 0.91,
+    alert: 0.32,
+    offset: 1.71,
+  },
+  reticulated: {
+    length: 10.3,
+    radius: 0.168,
+    size: 0.85,
+    width: 0.731,
+    speed: 0.66,
+    rate: 0.243,
+    phase: -0.3,
+    alert: 0.48,
+    offset: 3.48,
+  },
+  rockpython: {
+    length: 8.6,
+    radius: 0.186,
+    size: 0.825,
+    width: 0.755,
+    speed: 0.43,
+    rate: 0.155,
+    phase: 1.67,
+    alert: 0.42,
+    offset: 5.16,
+  },
+  cobra: {
+    length: 6.4,
+    radius: 0.087,
+    size: 0.665,
+    width: 0.51,
+    speed: 0.72,
+    rate: 0.203,
+    phase: 2.74,
+    alert: 1.61,
+    offset: 0.22,
+  },
 }
-export function initSnake(a) {
+export function initSnake(a, random) {
   a.feeding = { pulse: 0, coil: 0, sweep: 0, gulp: 0, swallowed: 0, hood: 0 }
+  if (random) startTrail(a, random)
   a.meals ??= 0
   a.time ??= 0
   stepSnake(a, 0)
@@ -23,12 +65,23 @@ export function initSnake(a) {
 export function feedSnake(a, food) {
   if (a.meal || ![...(a.h.live || []), ...a.h.food].includes(food)) return false
   const live = !!a.h.live?.includes(food)
-  a.meal = { stage: 'hunt', age: 0, food, live, phase: 'Watching', x: 0, y: 0, z: 0, clock: 0 }
+  a.meal = {
+    site: strikeSite(a),
+    stage: 'hunt',
+    age: 0,
+    food,
+    live,
+    phase: 'Watching',
+    x: 0,
+    y: 0,
+    z: 0,
+    clock: 0,
+  }
   stepSnake(a, 0)
   return true
 }
 export function snakeLabel(a) {
-  return a.meal?.phase || (a.h.id === 'cobra' ? 'Surveying' : 'Resting')
+  return a.meal?.phase || a.feeding.activity
 }
 export function stepSnake(a, dt) {
   const id = a.h.id,
@@ -37,17 +90,9 @@ export function stepSnake(a, dt) {
   const f = a.feeding
   a.time += dt
   const u = a.time + spec.offset
-  const sway = sin(0.71 * u + 0.38 * sin(0.55 * u)),
-    breath = sin(1.83 * u)
-  const display = 0.5 + 0.5 * cos(0.45 * u)
-  a.x = -0.14 + 0.26 * sin(0.49 * u) + 0.11 * sway
-  a.y = spec.alert * (0.83 + 0.27 * display) + 0.036 * breath
-  a.z = -5.6 + 0.17 * cos(0.54 * u)
-  a.yaw = (cobra ? 1.21 : 0.537) + 0.354 * sway
-  a.pitch = 0.052 * cos(0.69 * u) - (cobra ? 0.162 : 0.048)
-  a.roll = 0.062 * sin(0.62 * u)
+  const breath = sin(1.83 * u)
+  moveHead(a, spec, dt)
   a.bite = a.eat = 0
-  f.hood = cobra ? 0.34 + 0.64 * display : 0
   f.coil = f.sweep = f.pulse = f.gulp = f.swallowed = 0
   const m = a.meal
   if (!m) return
@@ -58,6 +103,10 @@ export function stepSnake(a, dt) {
   const release = cobra ? 2.36 : m.live ? 4.24 : 1.29
   const digest = cobra ? 4.8 : 3.72
   const done = release + digest
+  if (t >= done && !m.digesting) {
+    m.digesting = true
+    f.fullUntil = a.time + 13 + spec.offset
+  }
   if (t >= done + 1.91) {
     a.meal = null
     a.meals++
@@ -66,22 +115,22 @@ export function stepSnake(a, dt) {
   const respond = smooth(m.clock, 0, 1.08) * (1 - smooth(t, done + 0.1, done + 1.91))
   const lunge = smooth(t, -0.256, 0),
     retract = smooth(t, 0.06, 1.48)
-  const releaseCoil = smooth(t, release - 0.94, release + 0.12)
+  const releaseCoil = smooth(t, release - 1.29, release + 0.22)
   const watch = smooth(t, -1.18, -0.27)
   const rat = m.food.toLowerCase().includes('rat')
   const height = cobra ? 0.054 : rat ? 0.129 : 0.183
   const intake = smooth(t, release, done)
   const walking = smooth(t, release - 0.39, release + 0.21) * (1 - smooth(t, done - 0.38, done + 0.26))
   const align = sin(3.16 * m.clock) * (1 - watch) * 0.27
-  f.coil = !cobra && m.live ? smooth(t, 0.32, 1.21) * (1 - releaseCoil) : 0
-  f.sweep = !cobra && m.live ? smooth(t, 0.04, 0.66) * (1 - smooth(t, release - 0.25, release + 0.61)) : 0
+  f.coil = !cobra && m.live ? smooth(t, 0.51, 1.52) * (1 - releaseCoil) : 0
+  f.sweep = !cobra && m.live ? smooth(t, 0.04, 1.23) * (1 - smooth(t, release - 1.05, release + 0.61)) : 0
   f.hood = cobra ? mix(f.hood, (0.7 + 0.3 * watch) * (1 - 0.91 * lunge), respond) : 0
   f.swallowed = intake
   f.pulse = sin((t - release) * 9.6) * walking
   f.gulp = smooth(t, release + 0.09, release + 1.34) * (1 - smooth(t, done + 0.09, done + 1.88))
   const brace = (1 - lunge) * watch
   const lift = smooth(t, 0.04, 1.25)
-  const restLift = cobra ? 0.64 : 0.39
+  const restLift = cobra ? 0.52 : rat ? 0.139 : 0.191
   const closed = cobra ? 0.167 : 0.203
   const jaw = smooth(t, -0.321, -0.036) * (1 - smooth(t, 0.026, 0.148))
   a.bite =
@@ -89,11 +138,13 @@ export function stepSnake(a, dt) {
     (1 - smooth(t, done, done + 0.33))
   a.eat = intake
   const poised = spec.alert * (cobra ? 0.88 : 1.28) + brace * (cobra ? 0.23 : 0.06)
-  a.x = mix(
-    a.x,
-    -0.12 - 0.34 * brace + 1.19 * lunge - 1.22 * retract + 0.065 * f.pulse + 0.103 * walking,
-    respond
-  )
+  const site = m.site
+  f.brace = brace
+  const advance = -0.28 * brace + 1.02 * lunge - 1.1 * retract + 0.057 * f.pulse + 0.075 * walking
+  const turn = site.yaw + align + 0.12 * retract + 0.087 * f.pulse
+  const dx = site.originX + advance * cos(site.yaw)
+  const dz = site.originZ + advance * sin(site.yaw)
+  a.x = mix(a.x, dx, respond)
   a.y = mix(
     a.y,
     mix(poised + 0.03 * breath, height + 0.086, lunge) +
@@ -102,18 +153,21 @@ export function stepSnake(a, dt) {
       0.028 * abs(f.pulse),
     respond
   )
-  a.z = mix(a.z, -5.44 - 0.16 * brace + 0.254 * lunge - 0.133 * retract + 0.062 * f.pulse, respond)
-  a.yaw = mix(a.yaw, 0.31 + align + 0.11 * retract + 0.095 * f.pulse, respond)
+  a.z = mix(a.z, dz, respond)
+  a.yaw += Math.atan2(sin(turn - a.yaw), cos(turn - a.yaw)) * respond
   a.pitch = mix(a.pitch, -0.103 - 0.12 * brace + 0.193 * lift + 0.142 * walking - 0.083 * f.pulse, respond)
   a.roll = mix(a.roll, -0.19 * f.coil + 0.16 * f.pulse, respond)
   // The lower jaw rotates down nearly to ground level at full gape.
   // Keep the skull high until the jaw has started closing around prey.
   a.y = max(a.y, spec.size * (0.088 + 0.244 * a.bite))
-  const anchor = 0.331 * spec.size
+  const anchor = (cobra ? 0.35 : 0.331) * spec.size
   const run = m.live ? 1 - smooth(m.clock, 0, strike - 0.046) : 0
-  m.x = 1.07 + anchor * cos(0.31) + run * 2.62
+  const bend = 0.42 * sin(m.clock * 2.14) - 0.26
+  m.x = site.x + anchor * cos(site.yaw) + run * site.entrance
   m.y = height - (m.live || cobra ? 0 : rat ? 0.046 : 0.061)
-  m.z = -5.186 + anchor * sin(0.31) + run * (sin(m.clock * 2.6) * 0.31 - 0.35)
+  m.z = site.z + anchor * sin(site.yaw) + run * bend
+  const approach = site.entrance < 0 ? PI : 0
+  m.yaw = site.yaw + Math.atan2(sin(approach - site.yaw), cos(approach - site.yaw)) * smooth(run, 0, 0.38)
   if (t >= 0) {
     m.stage = 'eat'
     m.age = t
@@ -133,67 +187,38 @@ export function stepSnake(a, dt) {
   } else m.phase = t > -0.286 ? 'Striking' : watch > 0.36 ? 'Stalking' : 'Tracking'
 }
 
-// The neck sweeps over the catch before a smaller inner turn braces it
-// from below. Coordinates are in the local strike frame. Each row maps
-// a point of the resting S-bend to its destination around the prey.
-const loops = [
-  [-0.44, 0, -0.36, -0.34, 0.28, -0.22],
-  [-0.73, 0, -0.73, -0.29, 0.21, -0.51],
-  [-0.68, 0, -1.09, -0.04, 0.2, -0.59],
-  [-0.44, 0, -1.32, 0.23, 0.2, -0.57],
-  [-0.12, 0, -1.46, 0.45, 0.16, -0.44],
-  [0.15, 0, -1.49, 0.53, 0.14, -0.22],
-  [0.36, 0, -1.46, 0.57, 0.14, 0.0],
-  [0.54, 0, -1.43, 0.59, 0.2, 0.19],
-  [0.76, 0, -1.38, 0.64, 0.41, 0.24],
-  [0.93, 0, -1.33, 0.66, 0.57, 0.17],
-  [1.11, 0, -1.32, 0.69, 0.62, -0.02],
-  [1.32, 0, -1.33, 0.72, 0.52, -0.23],
-  [1.57, 0, -1.42, 0.77, 0.31, -0.34],
-  [1.81, 0, -1.71, 0.93, 0.17, -0.56],
-  [1.8, 0, -2.02, 1.33, 0.17, -0.72],
-  [1.61, 0, -2.29, 1.58, 0.17, -1.06],
-  [1.23, 0, -2.39, 1.47, 0.17, -1.55],
-  [0.55, 0, -2.42, 1.12, 0.16, -1.89],
-  [-0.12, 0, -2.39, 0.56, 0.17, -2.2],
-  [-0.78, 0, -2.25, -0.21, 0.18, -2.22],
-  [-1.61, 0, -1.92, -1.09, 0.18, -2.05],
-  [-2.09, 0, -1.21, -1.81, 0.18, -1.76],
-  [-2.01, 0, -0.38, -2.44, 0.17, -1.09],
-  [-1.37, 0, 0.35, -2.37, 0.17, 0.21],
-  [0.09, 0, 0.87, -1.75, 0.17, 0.71],
-  [1.29, 0, 0.84, -0.51, 0.08, 0.97],
-  [2.16, 0, 0.44, 0.43, 0.02, 1.11],
+// The two inner turns brace the catch. Only the forebody winds around
+// the meal, leaving the heavy posterior section to follow its own trail.
+const coil = [
+  [-0.325, 0.28, -0.19],
+  [-0.27, 0.198, -0.464],
+  [-0.01, 0.166, -0.553],
+  [0.283, 0.156, -0.528],
+  [0.562, 0.154, -0.416],
+  [0.696, 0.142, -0.232],
+  [0.754, 0.134, -0.02],
+  [0.776, 0.135, 0.176],
+  [0.817, 0.281, 0.25],
+  [0.843, 0.451, 0.203],
+  [0.854, 0.498, 0.018],
+  [0.836, 0.442, -0.19],
+  [0.786, 0.35, -0.377],
+  [0.77, 0.338, -0.62],
+  [0.683, 0.282, -0.914],
+  [0.504, 0.196, -1.118],
+  [0.23, 0.175, -1.27],
+  [-0.117, 0.168, -1.312],
+  [-0.462, 0.16, -1.307],
+  [-0.872, 0.163, -1.248],
+  [-1.245, 0.181, -1.233],
+  [-1.62, 0.184, -1.198],
+  [-1.96, 0.197, -1.115],
 ]
-const cobraPosture = [
-  [-0.2, 0.89, 0.0],
-  [-0.27, 0.68, -0.07],
-  [-0.35, 0.42, -0.06],
-  [-0.51, 0.18, 0.04],
-  [-0.69, 0.04, 0.35],
-  [-0.91, 0, 0.52],
-  [-1.28, 0, 0.47],
-  [-1.59, 0, 0.24],
-  [-1.68, 0, -0.18],
-  [-1.43, 0, -0.66],
-  [-0.88, 0, -0.92],
-  [-0.36, 0, -0.94],
-  [0.19, 0, -0.89],
-  [0.72, 0, -1.15],
-  [1.11, 0, -1.53],
-  [1.01, 0, -2.01],
-  [0.55, 0, -2.49],
-  [-0.18, 0, -2.67],
-  [-1.43, 0, -2.42],
-  [-2.51, 0, -2.03],
-  [-3.35, 0, -2.22],
-]
-
 function body(root, h, spec) {
   const cobra = h.id === 'cobra'
   const { length, radius, size } = spec
   const { deform, path, mesh } = spine(root, h.id, length)
-  const guides = Array.from({ length: 2 + (cobra ? cobraPosture.length : loops.length) }, V)
+  const guides = Array.from({ length: 62 }, V)
   const arc = new T.CatmullRomCurve3(guides)
   arc.arcLengthDivisions = 310
   const profile = { w: 0.1, h: 0.1 }
@@ -202,14 +227,14 @@ function body(root, h, spec) {
     const u = s / length,
       f = state.feeding
     const front = smooth(u, 0.013, cobra ? 0.27 : 0.39)
-    const neck = 0.09 * size
+    const neck = (cobra ? 0.083 : 0.089) * size
     const taper = (1 - 0.29 * smooth(u, 0.51, 0.866)) * (1 - 0.996 * smooth(u, 0.77, 1.03))
     const breathing = 1 + 0.019 * sin(state.time * 1.92 - s * 0.67) * sin(u * PI)
     const pulse = Math.exp(-((s - (0.03 + 2.44 * f.swallowed)) ** 2) / 0.119)
     const width = taper * mix(neck, radius, front) * breathing + 0.052 * f.gulp * pulse
     const flare = cobra ? smooth(s, 0.055, 0.38) * (1 - smooth(s, 0.41, 1.03)) * f.hood : 0
-    profile.w = width + 0.175 * flare
-    profile.h = width * (0.925 - 0.31 * flare)
+    profile.w = width + 0.121 * flare
+    profile.h = width * (0.886 - 0.23 * flare)
     return profile
   }
   // Project a soft contact strip under the whole body instead of pinning
@@ -223,46 +248,31 @@ function body(root, h, spec) {
     const f = a.feeding
     const head = guides[0].set(a.x + 0.045 * c, a.y + 0.007, a.z + 0.045 * s)
     guides[1].set(a.x - 0.108 * c, a.y - 0.108 * sin(a.pitch), a.z - 0.108 * s)
-    if (cobra) {
-      for (let i = 0; i < cobraPosture.length; i++) {
-        const [x, y, z] = cobraPosture[i]
-        const damp = 1 - smooth(i, 2, 8)
-        const flex = 0.079 * sin(0.64 * t - 0.48 * i) * smooth(i, 0.91, 5)
-        const rise = smooth(a.y, 0.27, 1.14)
-        const px = x * (1 + 0.27 * (1 - rise))
-        const baseX = a.x * damp - 0.11 * (1 - damp)
-        const baseZ = mix(-5.56, a.z, damp)
-        // Bend away from the head, then settle into a ground coil.
-        const turn = a.yaw * (1 - smooth(i, 1.8, 6))
-        guides[i + 2].set(
-          baseX + px * cos(turn) - z * sin(turn) + flex,
-          a.y * y + 0.032 * (1 - y),
-          baseZ + px * sin(turn) + z * cos(turn) + flex * 0.37
-        )
-      }
-    } else {
-      const tension = 0.0076 + 0.0047 * f.coil
-      for (let i = 0; i < loops.length; i++) {
-        const [x, , z, bx, by, bz] = loops[i]
-        const weight = 1 - smooth(i, -0.71, 6.1)
-        const slide = 0.124 * sin(0.72 * t - 0.65 * i) + 0.063 * sin(1.06 * t - 0.42 * i)
-        const sway = 0.119 * cos(0.63 * t - 0.39 * i)
-        const X = x + slide + 0.94 * a.x * weight - 0.09 * (1 - weight)
-        const Y = max(0, (a.y + 0.025) * (1 - smooth(i, -1.5, 1.9)))
-        const Z = -5.61 + z + sway + (a.z + 5.61) * weight
-        // A moving loop clears the prey before tightening across it.
-        const draw = f.sweep * (1 - f.coil)
-        const lift = smooth(i, 6, 8) * (1 - smooth(i, 12, 14))
-        const ripple = 0.014 * sin(9 * t - 0.31 * i) * f.coil
-        const wx = bx * size + (bx > 0 ? 0.09 * draw : 0)
-        const wz = bz * (0.929 + 0.25 * draw) + ripple
-        const Y2 = by * size + tension + lift * 0.35 * draw
-        const curl = f.coil + 0.9 * draw
-        guides[i + 2].set(
-          mix(X, head.x + wx * c - wz * s, curl),
-          mix(Y, Y2, curl),
-          mix(Z, head.z + wx * s + wz * c, curl)
-        )
+    const draw = f.sweep * (1 - f.coil)
+    const curl = f.coil + 0.9 * draw
+    const erect = cobra ? smooth(a.y, 0.23, 1.25) : 0
+    for (let i = 0; i < guides.length - 2; i++) {
+      const g = guides[i + 2]
+      const d = 0.32 + 0.31 * i
+      const neck = 1 - smooth(d, 0.08, 1.47)
+      trace(g, a, a.distance - d)
+      const bend =
+        0.043 * sin(t * 0.84 - 0.77 * d) * smooth(d, 0.1, 1.1) * (1 - smooth(d, 1.1, 3.5)) +
+        f.brace * 0.31 * sin(d * 4) * smooth(d, 0.04, 0.65) * (1 - smooth(d, 1.1, 2.1))
+      const reach = (1 - 0.47 * erect) * d
+      g.x = mix(g.x, a.x - reach * c, neck) - bend * s
+      g.z = mix(g.z, a.z - reach * s, neck) + bend * c
+      g.y = a.y * (1 - smooth(d, 0.12, 1.38 + 0.46 * erect))
+      if (curl > 0 && i < coil.length) {
+        const [x, y, z] = coil[i]
+        const cross = smooth(i, 6, 8) * (1 - smooth(i, 12, 14))
+        const wx = x * size + max(0, 0.09 * draw * Math.sign(x))
+        const wz = z * (0.929 + 0.25 * draw) + 0.014 * sin(9 * t - 0.31 * i) * f.coil
+        const lift = y * size + 0.012 + cross * 0.35 * draw
+        const weight = curl * (1 - smooth(i, 12, 23))
+        g.x = mix(g.x, head.x + wx * c - wz * s, weight)
+        g.y = mix(g.y, lift, weight)
+        g.z = mix(g.z, head.z + wx * s + wz * c, weight)
       }
     }
     // Reparameterise by distance on every pose. The horizontal waves can
@@ -335,9 +345,9 @@ export function createSnake(h) {
   const animate = body(root, h, spec)
   const prey = createSnakePrey(root, h.id, spec.size)
   function update(dt, a) {
-    const t = (a.time + spec.offset) % 2.94
+    const t = (a.time + spec.offset + 0.39 * sin(0.86 * a.time)) % (h.id === 'cobra' ? 2.51 : 3.84)
     const flick = smooth(t, 0.15, 0.24) * (1 - smooth(t, 0.53, 0.74)) * (0.73 + 0.27 * sin(t * 31))
-    head.pose(a, a.bite > 0.01 ? 0 : flick)
+    head.pose(a, a.bite > 0.01 || (!a.meal && !a.speed && a.y < 0.16) ? 0 : flick)
     animate(a)
     prey(a)
   }

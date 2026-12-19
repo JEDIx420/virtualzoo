@@ -102,7 +102,7 @@ for (const h of habitats) {
     advance(a, 3, true, -1, 1)
     const before = a.waypoint
     advance(a, 100, false)
-    assert.ok(a.waypoint >= before + 6, 'patrol did not complete a circuit')
+    assert.ok(a.waypoint >= before + 6, 'did not reach six destinations')
     if (h.ocean) {
       assert.equal(a.swim, 1)
       assert.ok(a.speed > 0)

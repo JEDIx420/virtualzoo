@@ -3,6 +3,8 @@ export const fullZoo = buildZoo({
   title: 'Virtual Zoo',
   exhibits: [
     ...standardZoo.habitats.map((h) => h.key),
+    'bullShark',
+    'tigerShark',
     'grizzly',
     'brownBear',
     'blackBear',

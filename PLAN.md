@@ -56,3 +56,11 @@ The first release tested game states, but its tests did not measure foot contact
 2. Keep all animals active off screen. Draw nearby exhibits, warm each model before entry and start the sound mix on Continue. Vary light, weather and water across a simulated day. Keep the adjoining aquarium galleries sheltered.
 3. Add the three bears, two walk-through aviaries and four giant snakes. Provide observation points for birds, species-specific snake feeding and field guide notes for each new stop.
 4. Check turn clearance, gradual starts, paw loading, shark curvature, wake direction and rooted kelp. Exercise all 19 stops on desktop and phone layouts, then verify the published build and the example fork.
+
+## Four aquariums and daily activity
+
+1. Join four gallery windows along one continuous indoor walkway. Give the [bull shark](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/bull-shark/) a broad body and tidal channel. Give the [tiger shark](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/tiger-shark/) a tapered tail and striped flanks above a reef drop-off. Validate contact, swimming depth, camera clearance and repeated hunts.
+2. Move both aviaries’ perches into shared tree crowns away from the path. Check for wing clearance during turns and in the approaches to the night roosts.
+3. Rework the [bear profiles](https://www.nps.gov/glba/learn/nature/bear-identification.htm), paw placement and foraging posture. Give each snake a distinct environment, movement choices and a feeding camera that follows the strike.
+4. Use daylight to influence choices such as [hippos leaving the water to graze](https://animals.sandiegozoo.org/animals/hippo) and [lions resting during the day](https://animals.sandiegozoo.org/animals/lion). Use recent destinations and individual movement history to discourage repetitive routes.
+5. Test ten-minute observations and feeding interruptions. Walk the four-window gallery and verify all 21 stops in a browser before publishing.

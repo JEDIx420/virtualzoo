@@ -2,7 +2,7 @@
 
 [Walk through the zoo](https://jedix420.github.io/virtualzoo/) · [Build your own zoo](CUSTOMIZE.md) · [MIT license](LICENSE)
 
-Choose **Continue** once the 19 habitats finish loading. This starts the wildlife sounds and an original tropical score. Use the speaker to mute everything. The on-screen clock or **?** opens the time, weather and music controls. A full day takes about seven minutes, with sun, clouds, showers and mist. Choose a fixed time of day and weather independently or use **Cycle**.
+Choose **Continue** once the 21 habitats finish loading. This starts the wildlife sounds and an original tropical score. Use the speaker to mute everything. The on-screen clock or **?** opens the time, weather and music controls. A full day takes about seven minutes, with sun, clouds, showers and mist. Choose a fixed time of day and weather independently or use **Cycle**.
 
 Start at the saltwater crocodiles. The route links **Crocodilians**, **Big cats**, **Giants**, **Aquarium**, **Bears**, **Aviaries** and **Snakes**. Follow the direction signs at the junctions. At each viewing shelter look for the numbered information board.
 
@@ -47,7 +47,7 @@ The first camera is **Visitor** while walking and **Orbit** while playing. Selec
 
 ## Feeding
 
-Release a fish in the pool or a chicken on the crocodile bank. Offer deer or chicken to the big cats, or tuna to either shark. The elephant and hippo menus offer plants. Gharials have a fish-only menu. Bears accept fish and apples. The anaconda and both pythons take rabbits and rats. Offer the king cobra a snake. Snake feeding switches to a close observation camera. Use **E** to return to the path. The snakes are oversized and the strike, grip, constriction or envenomation and swallowing sequences compress feeding into about 7–14 seconds.
+Release a fish in the pool or a chicken on the crocodile bank. Offer deer or chicken to the big cats, or tuna to any of the four sharks. The elephant and hippo menus offer plants. Gharials have a fish-only menu. Bears accept fish and apples. The anaconda and both pythons take rabbits and rats. Offer the king cobra a snake. Snake feeding switches to a close observation camera. Use **E** to return to the path. The snakes are oversized and the strike, grip, constriction or envenomation and swallowing sequences compress feeding into about 7–14 seconds.
 
 Every predator in the enclosure responds to live prey. A deer can veer away from one lioness and run toward another. The two crocodiles race for fish, while the tigress and male tiger pursue independently. The first hunter to reach the prey with its jaws aligned gets the catch. A message identifies the successful hunter. The other animals can approach or yield space during the meal.
 
@@ -57,7 +57,7 @@ The lead animal pursues the food automatically. Steer in animal mode to take ove
 
 ## Habitats and movement
 
-The seventeen outdoor enclosures each measure 48 × 44 metres. The two adjacent aquariums each measure 72 × 70 metres. These are the outer dimensions in the simulation. Rocks, planting, service areas and room to turn reduce the walkable area. A handrail and glazed wall separate the visitor route from the habitats. Prepared food launches from a dispenser inside the glass. The landscape beyond the boardwalk uses layered 3D trees, understory and terrain. Pool depth, shore foam, reflections and wakes change with the view and activity in the water.
+The seventeen outdoor enclosures each measure 48 × 44 metres. The four adjoining aquariums each measure 72 × 70 metres. These are the outer dimensions in the simulation. Rocks, planting, service areas and room to turn reduce the walkable area. A handrail and glazed wall separate the visitor route from the habitats. Prepared food launches from a dispenser inside the glass. The landscape beyond the boardwalk uses layered 3D trees, understory and terrain. Pool depth, shore foam, reflections and wakes change with the view and activity in the water.
 
 | Residents | Motion to look for |
 | --- | --- |
@@ -71,6 +71,8 @@ The seventeen outdoor enclosures each measure 48 × 44 metres. The two adjacent 
 | Adult hippo, mother and three calves | A four-beat walk, faster paired footfalls, buoyancy in the pool and a feeding gape |
 | One great white shark | A rising strike, banking after a miss and a glide through the bite |
 | One great hammerhead | Alternating rolled glides, a sweeping head and lower passes over plate corals and sea fans |
+| One large bull shark | Short turns over the tidal channel, with a close pass along the mangrove roots |
+| One tiger shark | Longer descents along the reef drop-off, with a striped flank and a long upper tail lobe |
 | Grizzly, Eurasian brown bear and American black bear | Weight shifts on each step, nose-led turns, a jaw that lifts and chews a serving |
 | Tropical aviary | 40 birds across seven species, with flapping flight, perching, head movements and calls |
 | Vulture heights | 15 birds across four species, including condors, with long glides and slower wingbeats |
@@ -79,11 +81,13 @@ The seventeen outdoor enclosures each measure 48 × 44 metres. The two adjacent 
 
 **Aviaries** are walk-through habitats. Walk from the archway along the timber rails or use the five viewpoints to move between the entrance, canopy, crossing, lookout and skywatch. Bird and snake models use original procedural geometry. The three bear variations share one adapted base mesh, including the grizzly and Eurasian brown bear, which are both brown bears.
 
+**Try the same habitat at different hours.** Choose the clock, select **Day** or **Night** and close the controls to resume time. Give the animals a little time to change course. Watch for hippos leaving the pool to graze, big cats rising from the rocks and the last birds of the day settling on the high branches. **Cycle** runs a full day in just over seven minutes. A few birds keep flying after dark so you can still watch them at Skywatch.
+
 Each visit starts with different locations and activities. Animals continue moving and feeding while you visit other habitats. The lion and tiger can settle on rock shelves and rise again. Sharks follow curved paths at changing depths, banking into turns. The shoals scatter around a passing hunter and regroup.
 
 To see a bound, play as a saltwater crocodile or mugger, turn along the dry bank and hold **W + Shift**. Watch the hind legs drive off the sand, the feet tuck and the forefeet catch the landing. The game exaggerates the largest adults’ bounds for visibility. [Crocodilian gait research](https://www.nature.com/articles/s41598-019-55768-6) informed the different stride patterns. The hammerhead’s banked glides draw on [observations of wild hammerheads](https://www.nature.com/articles/ncomms12289).
 
-The models use real-time skeletal animation. The elephant combines the source animation clips with inverse kinematics (IK). The other land animals use procedural gaits with IK. The sharks use separate skinned models and share a swimming controller. The great hammerhead mesh and skeleton are generated in the browser. The tiger retains its original base mesh with changes to proportions and coat shading. The four crocodilians share a base mesh with separate shapes, colours and jaw alignment. The companions have independent motion and share adapted base rigs with the playable adults. The lionesses have reshaped necks and ears. Close encounters can cause occasional overlap. Tight turns and steep banks can still cause some foot sliding, and an orbiting camera can pass through foliage.
+The models use real-time skeletal animation. The elephant combines the source animation clips with inverse kinematics (IK). The other land animals use procedural gaits with IK. The sharks use separate skinned models and share a swimming controller. The browser builds the hammerhead, bull shark and tiger shark meshes and skeletons. The bull shark is deliberately oversized at about 4.1 metres. The tiger shark measures about 4.9 metres. The tiger retains its original base mesh with changes to proportions and coat shading. The four crocodilians share a base mesh with separate shapes, colours and jaw alignment. The companions have independent motion and share adapted base rigs with the playable adults. The lionesses have reshaped necks and ears. Close encounters can cause occasional overlap. Tight turns and steep banks can still cause some foot sliding, and an orbiting camera can pass through foliage.
 
 ## Run locally
 
@@ -96,9 +100,9 @@ npm run dev
 
 ## Verification
 
-- `npm test` runs the simulation, aquatic and heavy animal rig tests, and aquarium tests. These include plant and swing phases, jaw closure, trunk delivery, the death roll, swimming, enclosure boundaries, pursuit, food choices and shoal avoidance. Group and prey tests cover the family sizes, companion movement, prey escape, catch alignment and repeated hunts across thirteen predator and prey combinations. Contact tests sample five cat rigs from six angles. A repeat-release test exercises 240 shark hunts at 40, 60 and 90 simulation updates per second.
+- `npm test` runs the simulation, aquatic and heavy animal rig tests, and aquarium tests. These include plant and swing phases, jaw closure, trunk delivery, the death roll, swimming, enclosure boundaries, pursuit, food choices and shoal avoidance. Group and prey tests cover the family sizes, companion movement, prey escape, catch alignment and repeated hunts across thirteen predator and prey combinations. Contact tests sample five cat rigs from six angles. The suite also runs ten-minute observations at several hours, checks for repeated destinations, samples dawn and dusk flights, and tests repeated shark feeds and corner recoveries.
 - `node tests/feline-rigs.mjs` starts a temporary Vite server and samples each cat's loaded skin in Chrome at simulated update rates of 30, 60 and 90 Hz. It measures one vertex per paw, muzzle distance at pickup and joint stability. The rates describe the test inputs.
-- Run `npm run build`, start `npm run preview`, then run `npm run test:tour` in another terminal with Chrome installed. The browser test checks section zoom, drag, wheel, pinch, keyboard navigation, map previews, interactive guides, controls, sound and all nine GLB loads before entry, rapid switching without new asset requests, walking between habitats including both aquariums, camera changes and the crocodile hunt and roll. It uses touch input at a phone viewport to complete feeding cycles and aviary walks. Set `ZOO_URL` to run against another deployment.
+- Run `npm run build`, start `npm run preview`, then run `npm run test:tour` in another terminal with Chrome installed. The browser test checks section zoom, drag, wheel, pinch, keyboard navigation, map previews, interactive guides, controls, sound and all nine GLB loads before entry, rapid switching without new asset requests, walking between habitats including all four aquarium windows, camera changes and the crocodile hunt and roll. It uses touch input at a phone viewport to complete feeding cycles and aviary walks. Set `ZOO_URL` to run against another deployment.
 
 ## Implementation
 
@@ -107,7 +111,7 @@ npm run dev
 - [Climate](src/climate.js) controls daylight and weather. [Music](src/score.js) schedules an original instrumental loop in the browser.
 - [Bears](src/bears.js), [birds](src/aviary.js) and [snakes](src/snakes.js) support the nine additional habitats.
 - [Exhibits](src/exhibits.js) resolves the route, species templates and local assets. [Field guide](src/fieldGuide.js) contains the natural history and source links.
-- [Simulation](src/simulation.js) handles movement and feeding. [Encounters](src/life.js) vary the starting poses and [swimming](src/swim.js) steers the sharks.
+- [Simulation](src/simulation.js) handles movement and feeding. [Encounters](src/life.js) vary the starting poses. [Activity](src/activity.js) chooses the next destination and rest based on daylight, terrain and recent visits. [Swimming](src/swim.js) steers the sharks, [flight](src/aviaryFlight.js) coordinates landings and [snake trails](src/snakeTrails.js) vary each route.
 - [Crocodilian anatomy](src/crocodilians.js) adapts the shared base skeleton and mesh. [Calls](src/calls.js) synchronizes recorded clips and synthesized sound with the animals.
 - [Groups](src/groups.js) creates the companions and controls their paths and poses.
 - [Hunt logic](src/hunt.js) coordinates prey and predator movement. [Deer contact](src/takedown.js) supplies the same grip and fall trajectory to the cat and deer rigs. [Prey](src/prey.js) animates the prey and feeding effects.
@@ -131,6 +135,13 @@ Top band y=12% across whole image: four SEPARATE small tropical snake gardens wi
 Upper middle band y=32%: far left two separate marshy sandy river pools x=12%,27%; across center a bamboo grove with clearing x=46%, a golden savanna exhibit with rocks and acacias x=61%, then a wide sunny elephant enclosure at x=83%.
 Lower middle band y=54%: far left 2 separate little teal lagoons with green riverbanks for crocodiles x=12%,27%; across center are 3 separate little alpine mountain rock and evergreen clearings with boulders for bears x=42%,57%,72%, then a hippo pool at x=88%.
 Bottom band y=80%: A pair of eye-catching deep marine blue oval ocean shark aquariums with crescent-shaped glass roofed viewing galleries, adjoining, centers at x=42% and 59%. Surrounded by dense trees. And at lower left x=12%, y=78%, a little welcome plaza with thatched roofs. Fill empty areas with intricate fine details, tiny flower beds, rock gardens, tropical palms, waterfalls. Entire thing is one continuous painted map without roads. No typography, characters or panels.
+
+</details>
+
+<details>
+<summary>Four-aquarium update prompt</summary>
+
+Edit the existing illustrated Virtual Zoo park atlas. Retain the same full bleed aspect ratio and natural history painterly illustration style. Preserve the entire upper 70 percent of the painting precisely as it is, all exhibit locations, details, building positions, colors and scale. Change ONLY the bottom row. Paint exactly FOUR separate, equally sized circular aquarium pools in one straight horizontal row, with distinct water and individual curved glass roofed galleries on the near side, in place of the two large existing pools. Their centers must be at 24%, 41%, 59% and 76% of image width, all at 84% of image height. Their front entrances are 94% down the picture. From left to right the water colors are deep ocean blue, turquoise coral shelf, jade green tidal estuary, clear blue with a bright coral drop-off. Narrow flowering shrubs between the four tanks. A small thatched entrance hut among palms on the far left of the bottom row, waterfall far right. No lettering, no symbols, no paths, no people, no animals. This artwork will sit under separately rendered game navigation.
 
 </details>
 
