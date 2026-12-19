@@ -5,7 +5,9 @@ import { Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { rigMegafauna } from '../src/megafauna.js'
-import { habitats, step, toss, newAnimal, ground } from '../src/simulation.js'
+import { step, toss, newAnimal, ground } from '../src/simulation.js'
+import { standardZoo } from '../src/exhibits.js'
+const { habitats } = standardZoo
 
 // Use the real compressed geometry, joint weights, and animation tracks in CI.
 // The bitmap decoder is the only browser dependency needed by the GLB loader.

@@ -8,7 +8,9 @@ import { rigCat } from '../src/cats.js'
 import { createGroup } from '../src/groups.js'
 import { contactDistance } from '../src/hunt.js'
 import { preyDisplay } from '../src/prey.js'
-import { ground, habitats, newAnimal, toss } from '../src/simulation.js'
+import { ground, newAnimal, toss } from '../src/simulation.js'
+import { standardZoo } from '../src/exhibits.js'
+const { habitats } = standardZoo
 import { takedown } from '../src/takedown.js'
 
 async function load(id) {

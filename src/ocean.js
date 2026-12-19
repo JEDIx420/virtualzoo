@@ -45,9 +45,10 @@ function waveMap() {
   map.needsUpdate = true
   return map
 }
-const uniforms = { seaHunter: { value: new T.Vector3() }, seaTime: { value: 0 }, seaTex: { value: null } }
+const uniforms = { reefLight: { value: 0 }, seaTime: { value: 0 }, seaTex: { value: null } }
 const waterLight = `
   uniform float seaTime;
+  uniform float reefLight;
   uniform sampler2D seaTex;
   vec3 waterRadiance(vec3 ray) {
     vec3 sun=normalize(vec3(.49,1.,-.56));
@@ -62,7 +63,7 @@ const waterLight = `
     float rays=texture2D(seaTex,p).g*.62+texture2D(seaTex,p*3.0).g*.28
                   +texture2D(seaTex,p*8.0).g*.1;
     vec3 light=a*(.78+.62*rays*rays)+vec3(.043,.18,.22)*glint*glint;
-    return light*mix(vec3(1.),vec3(1.45,1.66,1.06),smoothstep(284.,292.,cameraPosition.x));
+    return light*mix(vec3(1.),vec3(1.45,1.66,1.06),reefLight);
   }
   float movingLight(vec3 p) {
     vec2 q=(p.xz+p.y*vec2(-.49,.56))*.064;
@@ -87,14 +88,14 @@ const waterLight = `
 
 // Run after skinning/instancing and before tone mapping. World projection
 // keeps caustics moving across the fish independently of their motion.
-function immerse(mat, declarations = '', deformation = '', surface = '') {
+function immerse(mat, declarations = '', deformation = '', surface = '', localUniforms = {}) {
   const before = mat.onBeforeCompile
   const key = mat.customProgramCacheKey() + '-ocean-' + deformation + surface
   mat.customProgramCacheKey = () => key
   mat.fog = false
   mat.onBeforeCompile = (shader, renderer) => {
     before.call(mat, shader, renderer)
-    Object.assign(shader.uniforms, uniforms)
+    Object.assign(shader.uniforms, uniforms, localUniforms)
     shader.vertexShader =
       'uniform float seaTime;\n' +
       declarations +
@@ -178,7 +179,10 @@ export function ocean(parent, add, finish, reef = false) {
     floor.material.color.multiplyScalar(2.65)
     immerse(floor.material)
   }
-  landscape(parent, add, finish, reef)
+  // A repeated tank needs its own kelp displacement, even when both tanks
+  // are simultaneously visible from the boardwalk.
+  const seaHunter = { value: new T.Vector3() }
+  landscape(parent, add, finish, reef, seaHunter)
   particles(parent)
   const rand = seeded(reef ? 722 : 963)
   const schools = [
@@ -199,7 +203,7 @@ export function ocean(parent, add, finish, reef = false) {
       count: 107,
       scale: 0.345,
       radius: 15,
-      center: -19,
+      center: -17.5,
       height: 5.32,
       start: -0.24,
       travel: 1.12,
@@ -211,9 +215,9 @@ export function ocean(parent, add, finish, reef = false) {
       count: 26,
       scale: 0.73,
       radius: 16,
-      center: -21,
+      center: -19.5,
       height: 0.71,
-      start: -0.61,
+      start: -0.98,
       travel: 1.79,
       dir: 1,
       spread: 5.2,
@@ -223,7 +227,7 @@ export function ocean(parent, add, finish, reef = false) {
       count: 79,
       scale: 0.42,
       radius: 21,
-      center: -31,
+      center: -28,
       height: 2.3,
       start: 0.32,
       travel: 1.43,
@@ -234,32 +238,33 @@ export function ocean(parent, add, finish, reef = false) {
       type: 'yellowtail',
       count: 29,
       scale: 0.91,
-      radius: 24,
-      center: -44,
-      height: 0.29,
-      start: 1.3,
+      radius: 23,
+      center: -24,
+      height: 1.41,
+      start: 0.92,
       travel: 1.59,
       dir: -1,
       spread: 8.3,
     },
   ].map((spec, i) => {
     if (reef) {
-      spec.height = [-2.5, 3.3, -0.55, 4.5, -2.2][i]
-      spec.start += 1.25
+      spec.height = [0.18, 3.3, -0.55, 4.5, -1.48][i]
+      spec.start = [-0.27, 0.34, 1.21, 0.43, -1.43][i]
       spec.dir *= -1
       spec.radius *= 0.91
-      spec.center -= 1
+      spec.center += i === 0 ? 1.4 : -1
     }
     return shoal(parent, rand, spec)
   })
   let last
-  return (t, a) => {
+  return (t, a, light = Number(reef)) => {
+    uniforms.reefLight.value = light
     if (t === last) return
-    const dt = last == null ? 0.016 : T.MathUtils.clamp(t - last, 0, 0.2)
+    const dt = last == null || t < last || t - last > 0.25 ? 0 : t - last
     last = t
     for (const move of schools) move(t, dt, a?.h?.ocean ? a : null)
     uniforms.seaTime.value = t
-    if (!reef && a?.h?.ocean) uniforms.seaHunter.value.set(a.x, a.y, a.z)
+    if (!reef && a?.h?.ocean) seaHunter.value.set(a.x, a.y, a.z)
   }
 }
 
@@ -446,23 +451,91 @@ export function pelagic(type) {
   return g.build()
 }
 
+// A long, crossing route with distinct dives on the outbound and return
+// passes. Sample equal distances once, so tight bends never stall a school.
+function passage(radius, center, height, start) {
+  const gates = [
+    [0, 0.42],
+    [0.61, 0.46],
+    [0.97, 0.11],
+    [0.71, -0.31],
+    [0.19, -0.48],
+    [-0.45, -0.26],
+    [-0.91, 0.08],
+    [-0.78, 0.45],
+    [-0.28, 0.31],
+    [0.37, -0.13],
+    [0.84, -0.16],
+    [0.94, 0.22],
+    [0.55, 0.43],
+    [-0.11, 0.04],
+    [-0.66, -0.41],
+    [-1, -0.19],
+    [-0.74, 0.22],
+  ]
+  const curve = new T.CatmullRomCurve3(
+    gates.map(
+      ([x, z], i) => new T.Vector3(x * radius, height + 1.26 * sin(i * 1.43 + start * 3), center + z * radius)
+    ),
+    true
+  )
+  curve.arcLengthDivisions = 720
+  const n = 384
+  const samples = curve.getSpacedPoints(n)
+  const rate = n / curve.getLength()
+  // The chord shortens as the school turns. This naturally compresses the
+  // inside lanes so fish need not stop or reverse to round a tight bend.
+  const span = Math.ceil(4.5 * rate)
+  const tangents = samples.map((_, i) =>
+    new T.Vector3()
+      .subVectors(samples[(i + span) % n], samples[(i + n - span) % n])
+      .multiplyScalar(rate / (2 * span))
+  )
+  return (distance, point, heading) => {
+    const u = T.MathUtils.euclideanModulo(distance * rate, n)
+    const i = Math.floor(u)
+    point.lerpVectors(samples[i], samples[i + 1], u - i)
+    heading.lerpVectors(tangents[i], tangents[i + 1], u - i)
+  }
+}
+
 function shoal(tank, rng, { type, count, scale, radius, center, height, start, travel, dir, spread }) {
   const geo = pelagic(type)
-  const mat = immerse(
-    new T.MeshStandardMaterial({
-      vertexColors: true,
-      metalness: 0.13,
-      roughness: 0.32,
-      side: T.DoubleSide,
-    }),
-    'attribute vec3 swimPhase;varying vec3 surfacePoint;',
+  const skin = new T.MeshStandardMaterial({
+    vertexColors: true,
+    metalness: 0.13,
+    roughness: 0.32,
+    side: T.DoubleSide,
+  })
+  // A travelling joint wave reaches the tail fork after the backbone.
+  // Rotate each section and its normal together so the caudal fin keeps
+  // its length and catches the light as it pushes against the water.
+  skin.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <beginnormal_vertex>',
+      `
+      #include <beginnormal_vertex>
+      vec3 fish = position;
+      float wave = swimPhase.x, drive = swimPhase.y, turn = swimPhase.z;
+      flex(fish.xz,objectNormal.xz,-.342,.058,.43*drive*sin(wave-2.1)+.22*turn);
+      flex(fish.xz,objectNormal.xz,-.146,.112,.26*drive*sin(wave-1.)+.24*turn);
+      flex(fish.xz,objectNormal.xz,.097,.146,.102*drive*sin(wave)+.16*turn);
     `
-    surfacePoint=position;
-    float bend=pow(clamp(.38-position.x,0.,1.),2.);
-    transformed.z+=bend*.133*sin(swimPhase.x+position.x*5.)*swimPhase.y;
-    transformed.z+=bend*.18*swimPhase.z;
-    transformed.x+=.013*bend*cos(2.*(swimPhase.x+position.x*5.));
-  `,
+    )
+  }
+  const mat = immerse(
+    skin,
+    `attribute vec3 swimPhase;
+     varying vec3 surfacePoint;
+     void flex(inout vec2 p,inout vec2 n,float pivot,float width,float angle){
+       if(position.x > pivot+width) return;
+       float a=angle*(1.-smoothstep(pivot-width,pivot+width,position.x));
+       mat2 joint=mat2(cos(a),sin(a),-sin(a),cos(a));
+       vec2 anchor=vec2(pivot,0.);
+       p=anchor+joint*(p-anchor);
+       n=joint*n;
+     }`,
+    'surfacePoint=position; transformed=fish;',
     `
     // Offset rows of iridescent scales fade to a continuous flank in the distance.
     vec2 flank=surfacePoint.xy*vec2(99.,96.);
@@ -512,66 +585,123 @@ function shoal(tank, rng, { type, count, scale, radius, center, height, start, t
       z,
       osc,
       beat: osc,
-      prevYaw: null,
+      yaw: 0,
       pitch: 0,
-      dodge: new T.Vector3(),
-      rate: rng(6.7, 10.3),
+      bank: 0,
+      power: 0.8,
+      speed: travel,
+      previous: new T.Vector3(),
+      dodge: new T.Vector2(),
+      drift: new T.Vector2(),
+      rate: rng(0.86, 1.18),
     })
   }
-  const avoid = new T.Vector3(),
-    velocity = new T.Vector3()
+  const route = passage(radius, center, height, start)
+  const forward = new T.Vector3()
+  const escape = new T.Vector2()
+  const clamp = T.MathUtils.clamp
+  const phase = start * 3.7 + height
+  const cruise = type === 'sardine' ? 17 : type === 'bonito' ? 11 : 9
   return (t, dt, shark) => {
+    const sharkYaw = shark?.yaw ?? 0
+    const tilt = shark?.pitch ?? 0
+    const hx = cos(sharkYaw) * cos(tilt),
+      hy = sin(tilt),
+      hz = sin(sharkYaw) * cos(tilt)
+    const nose = 2.54 + Math.min(2.3, (shark?.speed ?? 0) * 0.46)
+    // A surge travels from the leaders towards the back of the shoal.
+    // Individuals slip a little ahead on a stroke and coast between bursts.
+    const run = t + 0.74 * sin(t * 0.31 + phase) + 0.47 * sin(t * 0.22 - phase)
+    const response = 1 - exp(-dt * 17)
+    const settle = 1 - exp(-dt * 7)
     for (let i = 0; i < count; i++) {
       const f = slots[i]
-      const angle = start + (dir * (travel * t + f.x + 0.19 * sin(t * 0.68 + f.osc))) / radius
-      const rx = radius + f.z * 0.6,
-        rz = radius * 0.44 + f.z
-      const vertical = height + f.y + 0.57 * sin(1.93 * angle + height) + 0.14 * sin(t * 0.83 + f.osc)
-      o.position.set(rx * sin(angle), vertical, center + rz * cos(angle))
-      // Evaluate the nearest point on the shark's midline. Turn away from
-      // the nose early and relax back into formation after its tail passes.
-      avoid.set(0, 0, 0)
-      if (shark) {
-        const u = cos(shark.yaw),
-          v = sin(shark.yaw)
-        avoid.set(o.position.x - shark.x, o.position.y - shark.y, o.position.z - shark.z)
-        const along = T.MathUtils.clamp(avoid.x * u + avoid.z * v, -2.3, 3)
-        avoid.x -= along * u
-        avoid.z -= along * v
-        const distance = avoid.length()
-        if (distance < 4.1) {
-          // Bias toward the escape side already chosen, even if the shark
-          // has crossed the assigned slot while this fish was displaced.
-          avoid.addScaledVector(f.dodge, 0.8)
-          avoid.y += Math.sign(avoid.y || 1) * 0.18
-          avoid.normalize().multiplyScalar((4.1 - distance) * 0.78)
-        } else avoid.set(0, 0, 0)
+      const ripple = t * 0.94 + 0.36 * f.x + phase
+      const stroke = 2.26 * t * f.rate + f.osc
+      const slip = 0.142 * sin(ripple) + 0.077 * sin(stroke)
+      const distance = start * radius + dir * (travel * (run + slip) + f.x)
+      route(distance, o.position, forward)
+      forward.multiplyScalar(dir)
+      const nx = -forward.z,
+        nz = forward.x
+      const lane = f.z * (0.61 + 0.093 * sin(ripple * 0.44)) + 0.09 * sin(stroke * 0.6)
+      o.position.x += lane * nx
+      o.position.z += lane * nz
+      o.position.y += f.y + 0.44 * cos(ripple * 0.4) + 0.092 * cos(stroke * 0.72)
+
+      // Predict the path swept by the shark, including a climbing or diving
+      // snout. Split across and above/below the approach instead of reversing.
+      // A displaced fish favours its escape side until the tail clears it.
+      escape.set(0, 0)
+      let alarm = 0
+      if (!dt) {
+        f.dodge.set(0, 0)
+        f.drift.set(0, 0)
       }
-      const near = avoid.length()
-      // Limit the burst speed. Face the resulting velocity rather than the
-      // nominal school track, then ease the bank when rejoining the school.
-      const blend = (1 - exp(-dt * (near > 0.1 ? 6.2 : 1.53))) / Math.max(dt, 0.001)
-      velocity.copy(avoid).sub(f.dodge).multiplyScalar(blend).clampLength(0, 4.6)
-      f.dodge.addScaledVector(velocity, dt)
-      o.position.add(f.dodge)
-      const omega = (dir * (travel + 0.129 * cos(t * 0.68 + f.osc))) / radius
-      velocity.x += rx * cos(angle) * omega
-      velocity.z -= rz * sin(angle) * omega
-      velocity.y += 1.1 * cos(angle * 1.93 + height) * omega + 0.116 * cos(t * 0.83 + f.osc)
-      const desired = Math.atan2(-velocity.z, velocity.x)
-      if (f.prevYaw === null) f.prevYaw = desired
-      const yawDelta = desired - f.prevYaw
-      const turn = T.MathUtils.clamp(8 * Math.atan2(sin(yawDelta), cos(yawDelta)), -4.4, 4.4)
-      const yaw = f.prevYaw + turn * Math.min(dt, 0.125)
-      f.prevYaw = yaw
-      const pitch = T.MathUtils.clamp(Math.atan2(velocity.y, Math.hypot(velocity.x, velocity.z)), -0.72, 0.72)
-      f.pitch += (pitch - f.pitch) * (1 - exp(-9 * dt))
-      o.rotation.set(0.11 * sin(t * 1.24 + f.osc) + 0.104 * turn, yaw, f.pitch, 'YZX')
+      if (shark) {
+        let x = o.position.x - shark.x,
+          y = o.position.y - shark.y,
+          z = o.position.z - shark.z
+        const along = clamp(x * hx + y * hy + z * hz, -2.58, nose)
+        x -= along * hx
+        y -= along * hy
+        z -= along * hz
+        const d = sqrt(x * x + y * y + z * z)
+        const clearance = 4.6 + (shark.h.reef ? 0.55 : 0.21) * T.MathUtils.smoothstep(along, 0.6, 1.88)
+        if (d < clearance) {
+          alarm = 1 - T.MathUtils.smoothstep(d, 0.73, clearance)
+          const side = x * nx + z * nz
+          escape.set(side + 0.19 * f.z, y + 0.19 * f.y)
+          escape.addScaledVector(f.dodge, 1.13)
+          escape.normalize().multiplyScalar(2.93 * alarm)
+          // On entry, the shark may already be inside the school.
+          if (!dt) f.dodge.copy(escape)
+        }
+      }
+      // Damped transverse velocity gives the burst a finite acceleration
+      // and a longer, softer return. No allocation or pairwise scan per tick.
+      escape
+        .sub(f.dodge)
+        .multiplyScalar(alarm > 0 ? 5.4 : 1.87)
+        .clampLength(0, 5.28)
+      f.drift.lerp(escape, response)
+      f.dodge.addScaledVector(f.drift, dt)
+      o.position.x += nx * f.dodge.x
+      o.position.z = clamp(o.position.z + nz * f.dodge.x, -57, -1.12)
+      o.position.y = clamp(o.position.y + f.dodge.y, -5.5, 10.3)
+
+      // Face the actual path, including the dive and the avoidance burst.
+      if (dt) forward.subVectors(o.position, f.previous).multiplyScalar(1 / dt)
+      f.previous.copy(o.position)
+      const speed = dt ? forward.length() : travel
+      const yaw = Math.atan2(-forward.z, forward.x)
+      const pitch = clamp(Math.atan2(forward.y, Math.hypot(forward.x, forward.z)), -1.11, 1.11)
+      if (!dt) {
+        f.yaw = yaw
+        f.pitch = pitch
+        f.speed = speed
+        f.bank = 0
+      }
+      const error = yaw - f.yaw
+      const turn = clamp(Math.atan2(sin(error), cos(error)) * 11, -4.7, 4.7)
+      f.yaw += turn * Math.min(dt, 1 / 11)
+      f.pitch += (pitch - f.pitch) * response
+      f.bank += (clamp(turn * 0.45, -1, 1) - f.bank) * settle
+      o.rotation.set(f.bank * 0.55, f.yaw, f.pitch, 'YZX')
       o.scale.setScalar(f.size)
       o.updateMatrix()
       school.setMatrixAt(i, o.matrix)
-      f.beat += dt * f.rate * (1 + near * 0.38)
-      phases.setXYZ(i, f.beat, 1 + near * 0.23, T.MathUtils.clamp(turn, -1, 1))
+
+      // The peduncle drives harder while gaining speed. During a glide the
+      // amplitude fades first, without restarting the phase of the next kick.
+      const push = clamp((speed - f.speed) * 1.63, -0.47, 0.57)
+      f.speed += (speed - f.speed) * settle
+      const kick = 0.5 + 0.5 * cos(stroke + 0.78)
+      const power = clamp(0.08 + 0.78 * kick + push + alarm + Math.abs(f.bank) * 0.26, 0.09, 1.43)
+      f.power += (power - f.power) * settle
+      const cadence = 0.35 + 0.61 * f.power + 0.24 * clamp(f.speed / travel, 0, 2.2)
+      f.beat = (f.beat + dt * cruise * cadence * f.rate) % tau
+      phases.setXYZ(i, f.beat, f.power, f.bank)
     }
     school.instanceMatrix.needsUpdate = true
     phases.needsUpdate = true
@@ -774,7 +904,7 @@ function coralGarden(tank, stone, rng) {
     colonies(fan(rng), branches, [0xffedcb, 0xffaa54, 0xee4b62, 0xd8bbff])
   }
 }
-function landscape(tank, stone, finish, reef) {
+function landscape(tank, stone, finish, reef, seaHunter) {
   const rng = seeded(reef ? 6262 : 237)
   const fronds = [],
     fans = []
@@ -884,7 +1014,9 @@ function landscape(tank, stone, finish, reef) {
     const material = immerse(
       new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.74 }),
       'uniform vec3 seaHunter;',
-      flow.replace('plantHeight', geo.boundingBox.max.y.toFixed(3))
+      flow.replace('plantHeight', geo.boundingBox.max.y.toFixed(3)),
+      '',
+      { seaHunter }
     )
     // Subdivide the forest into patches, allowing ordinary frustum culling.
     const patches = new Map()

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { createCustomAnimal } from './customAnimal.js'
 import { createGroup } from './groups.js'
 import { createPreyDisplay } from './prey.js'
 import { immerseShark } from './ocean.js'
@@ -8,8 +9,10 @@ import { createCat } from './cats.js'
 import { createMegafauna } from './megafauna.js'
 import {
   habitats,
+  extent,
   trail,
   newAnimal,
+  startLife,
   clamp,
   damp,
   angle,
@@ -56,7 +59,7 @@ async function load(i) {
       : h.id === 'lion' || h.id === 'tiger'
         ? createCat
         : createMegafauna
-  const rig = await create(h.id)
+  const rig = h.model ? await createCustomAnimal(h) : await create(h.id, h.variant)
   if (h.ocean) immerseShark(rig.root)
   if (!rig.contacts) {
     rig.contacts = []
@@ -64,7 +67,7 @@ async function load(i) {
       if (node.userData.stance) rig.contacts.push(node.userData.stance)
     })
   }
-  rig.group = await createGroup(h, rig)
+  if (!rig.group) rig.group = await createGroup(h, rig)
   const a = animals[i]
   a.hunters = rig.group.members
   rig.update(0, a)
@@ -92,7 +95,7 @@ function resize() {
 }
 function select(i) {
   index = i
-  ui.location(habitats[i], i, playing)
+  ui.location(animals[i], i, playing)
   resetFocus()
 }
 function jump(i) {
@@ -101,16 +104,19 @@ function jump(i) {
     h = a.h
   playing = false
   mode = 0
-  Object.assign(a, newAnimal(h), { meals: a.meals })
   tracking = true
   followed = null
   chaseRange = 0
-  const z = camera.aspect < 0.94 ? (h.ocean || i === 0 || i === 3 ? 3.06 : 2.28) : 2.08
+  const z =
+    camera.aspect < 0.94 ? (h.ocean || h.id === 'crocodile' || h.id === 'elephant' ? 3.06 : 2.28) : 2.08
+  // Arrive in the nearest clear pane, never behind a window support.
+  const bay = h.ocean ? 6.5 : 3.72
+  const shift = clamp(Math.round(a.x / bay), -1, 1) * bay
   visitor = {
-    x: h.x,
+    x: h.x + shift,
     z,
-    yaw: 0,
-    pitch: atan2(a.y + h.height - 1.91, z - a.z),
+    yaw: atan2(a.x - shift - (h.id === 'crocodile' ? 0.57 : 0) * cos(a.yaw), z - a.z),
+    pitch: atan2(a.y + h.height - 1.91, hypot(a.x - shift, z - a.z)) - (camera.aspect < 0.82 ? 0.096 : 0.056),
     walk: 0,
   }
   zoom = 1
@@ -127,7 +133,7 @@ function switchMode() {
     visitor.pitch = atan2(a.y + a.h.height - 1.91, hypot(a.h.x + a.x - visitor.x, visitor.z - a.z))
     a.wait = 2
   }
-  ui.location(a.h, index, playing)
+  ui.location(a, index, playing)
   mode = 0
   resetFocus()
 }
@@ -136,7 +142,7 @@ function resetFocus() {
   focus.set(a.h.x + a.x, a.y + a.h.height, a.z)
   azimuth = playing ? 1.46 : 1.14
   elevation = a.h.ocean ? 0.06 : 0.29
-  distance = [6.4, 4.45, 4.55, 8.7, 6.3, 7.65, 6.6][index]
+  distance = [6.4, 4.45, 4.55, 8.7, 6.3, 7.65, 6.6][a.h.slot] * (a.h.rigSize || 1)
   ui.view(mode)
 }
 function changeCamera(choice) {
@@ -176,15 +182,13 @@ function feed(food) {
   }
 }
 function walk(dt, drive, side, run) {
-  const v = visitor,
-    k = motion.keys
-  if (mode && (drive || side || k.ArrowRight || k.ArrowLeft)) changeCamera(0)
-  v.yaw = angle(v.yaw + ((k.ArrowRight ? 1 : 0) - (k.ArrowLeft ? 1 : 0)) * 1.69 * dt)
+  const v = visitor
+  if (mode && (drive || side)) changeCamera(0)
   const len = hypot(drive, side),
     d = (dt * (run ? 7.3 : 4.3)) / max(1, len)
   v.x = clamp(v.x + (drive * sin(v.yaw) + side * cos(v.yaw)) * d, trail.left, trail.right)
   v.z = clamp(v.z + (-drive * cos(v.yaw) + side * sin(v.yaw)) * d, trail.near, trail.far)
-  if (len > 0.1 || k.ArrowLeft || k.ArrowRight) {
+  if (len > 0.1) {
     v.walk += dt * len * (run ? 13 : 9)
     tracking = false
   }
@@ -276,7 +280,7 @@ function view(dt) {
   camera.updateProjectionMatrix()
   if (!playing && !mode) {
     if (tracking) {
-      const x = h.x + a.x - v.x + (index === 0 ? -0.57 : 0) * cos(a.yaw),
+      const x = h.x + a.x - v.x + (h.id === 'crocodile' ? -0.57 : 0) * cos(a.yaw),
         z = v.z - a.z
       const dx = hunting
         ? x * 0.62 + (h.x + a.meal.x - v.x) * 0.38
@@ -288,7 +292,7 @@ function view(dt) {
         : a.meal?.stage === 'flight'
           ? (v.z - a.meal.z) * 0.44 + z * 0.56
           : z
-      const y = a.y + h.height - 1.91 + (a.meal?.stage === 'flight' ? 0.89 : 0)
+      const y = a.y + h.height - (a.rest || 0) * 0.34 - 1.91 + (a.meal?.stage === 'flight' ? 0.89 : 0)
       v.yaw += angle(atan2(dx, dz) - v.yaw) * (1 - Math.exp(-5 * dt))
       v.pitch = damp(v.pitch, atan2(y, hypot(dx, dz)) - (camera.aspect < 0.82 ? 0.096 : 0.056), 5, dt)
     }
@@ -297,14 +301,16 @@ function view(dt) {
     return
   }
   if (mode === 1 && tracking) {
-    const heading = hunting ? atan2(a.meal.z - a.z, a.meal.x - a.x) - 0.14 : a.yaw - 0.32
+    // Let passing tuna cross the frame. Their bearing can reverse in a
+    // fraction of a second while the shark is still gliding past.
+    const heading = hunting && !h.ocean ? atan2(a.meal.z - a.z, a.meal.x - a.x) - 0.14 : a.yaw - 0.32
     azimuth += clamp(angle(heading + PI - azimuth) * (1 - Math.exp(-3.6 * dt)), -dt * 2.2, dt * 2.2)
   }
   if (mode === 2 && tracking) azimuth += angle(a.yaw + 0.98 - azimuth) * (1 - Math.exp(-3.6 * dt))
   const feeding = a.meal?.auto && tracking && mode === 0
   if (feeding) {
     const m = a.meal
-    const heading = m.stage === 'eat' ? a.yaw : atan2(m.z - a.z, m.x - a.x)
+    const heading = m.stage === 'eat' || h.ocean ? a.yaw : atan2(m.z - a.z, m.x - a.x)
     // Resist rapid camera reversals as prey jink. Keep the strike in profile.
     const side = (m.cameraSide ??= sin(azimuth - heading) > 0 ? 1 : -1)
     const close = m.live && !h.ocean && !h.wet && (m.stage === 'eat' || hypot(m.x - a.x, m.z - a.z) < 2.8)
@@ -328,14 +334,14 @@ function view(dt) {
       : 0
   const target = cameraTarget.set(
     h.x + a.x + offset * cos(a.yaw),
-    a.y + h.height * (a.scale || 1) - (holding && !h.ocean ? 0.15 : 0),
+    a.y + h.height * (a.scale || 1) - (a.rest || 0) * 0.34 - (holding && !h.ocean ? 0.15 : 0),
     a.z + offset * sin(a.yaw)
   )
   if (mode === 2) {
-    const ahead = [1.03, 0.67, 0.71, 1.27, 0.87, 1.13, 1.01][index]
+    const ahead = h.id === 'crocodile' ? h.reach * 0.54 : [1.03, 0.67, 0.71, 1.27, 0.87, 1.13, 1.01][h.slot]
     target.x = h.x + a.x + ahead * cos(a.yaw)
     target.z = a.z + ahead * sin(a.yaw)
-    target.y += [-0.09, 0.028, 0.01, 0.24, 0.06, -0.12, -0.084][index]
+    target.y += [-0.09, 0.028, 0.01, 0.24, 0.06, -0.12, -0.084][h.slot]
   }
   if (playing && !mode && !feeding) target.y -= 0.14
   if (mode === 3) {
@@ -386,7 +392,7 @@ function view(dt) {
         ? 11
         : 27
       : mode === 2
-        ? distance * [0.62, 0.68, 0.68, 0.73, 0.67, 0.62, 0.62][index]
+        ? distance * [0.62, 0.68, 0.68, 0.73, 0.67, 0.62, 0.62][h.slot]
         : mode === 1
           ? distance * 1.18
           : distance + (hunting ? 0.61 : 0.42) * pursuit
@@ -424,8 +430,8 @@ function frame(ms) {
     if (!rig) continue
     rig.group.root.visible = rig.root.visible =
       active || (Math.abs(a.h.x - visitor.x) < 37 && !playing && !mode)
-    if (!rig.root.visible) continue
-    if (active || a.meal || !a.h.ocean) {
+    // Keep AI and meals running throughout the park. Only solve poses for visible rigs.
+    if (dt) {
       rig.root.position.set(a.h.x + a.x, a.y, a.z)
       const n = Math.ceil(dt / 0.025),
         count = a.meals
@@ -441,8 +447,8 @@ function frame(ms) {
         )
         const winner = a.meal?.winner
         const actor = winner ? { ...a, meal: null, roll: 0, eat: 0, bite: 0 } : a
-        rig.update(dt / n, actor)
-        rig.group.update(dt / n, a)
+        if (rig.root.visible) rig.update(dt / n, active ? ui.pose(actor) : actor)
+        rig.group.update(dt / n, a, rig.root.visible)
       }
       if (active && count !== a.meals) ui.toast('Meal finished')
     }
@@ -458,10 +464,10 @@ function frame(ms) {
     if (a.hunters.length) {
       const name = winner
         ? winner.name === 'Female'
-          ? 'Female crocodile'
+          ? 'Female ' + a.h.play
           : winner.name
         : a.h.id === 'crocodile'
-          ? 'Bull crocodile'
+          ? 'Bull ' + a.h.play
           : a.h.id === 'tiger'
             ? 'Male tiger'
             : 'Male lion'
@@ -504,11 +510,15 @@ async function init() {
   const loaded = () =>
     progress(4 + Math.floor((++done * 56) / (habitats.length + 2)), 'Loading habitats and wildlife')
   await Promise.all([
+    ui.ready,
     buildWorld(scene).then((w) => {
       world = w
       loaded()
     }),
-    createPreyDisplay(scene).then((show) => {
+    createPreyDisplay(
+      scene,
+      habitats.flatMap((h) => h.live || [])
+    ).then((show) => {
       displayPrey = show
       loaded()
     }),
@@ -518,26 +528,51 @@ async function init() {
   await repaint()
   world.prewarm(renderer)
   renderer.setPixelRatio(1)
-  renderer.setSize(288, 180, false)
+  renderer.setSize(560, 350, false)
+  camera.aspect = 560 / 350
+  camera.updateProjectionMatrix()
   // Submit a real draw of each view to allocate skin textures, buffers,
   // shadow maps and reflection targets before the first visit.
   for (const [i, h] of habitats.entries()) {
-    displayPrey.warm(i === 0)
     progress(66 + Math.floor((28 * i) / habitats.length), 'Preparing ' + h.place.toLowerCase())
     await repaint()
     for (const [j, rig] of rigs.entries()) rig.root.visible = rig.group.root.visible = i === j
     const a = animals[i]
     world.update(i, h.x, a, 0, false, animals, rigs)
-    camera.position.set(h.x, 1.96, 2.08)
-    camera.lookAt(h.x + a.x, a.y + h.height, a.z)
+    if (i === 0) {
+      displayPrey.warm(true, h.x)
+      camera.position.set(h.x, 1.96, 2.08)
+      camera.lookAt(h.x, 0, -5)
+      renderer.render(scene, camera)
+      displayPrey.warm(false)
+    }
+    // Capture a habitat portrait at the same aspect ratio on every device.
+    // The preview stays local to this map, including for newly added animals.
+    const size = h.rigSize || 1
+    const range = [4.5, 2.87, 3.18, 5.68, 4.03, 4.86, 4.76][h.slot] * size
+    const lead = h.variant === 'gharial' ? 0.78 : [0.27, 0.12, 0.15, 0.68, 0.24, 0.48, 0.38][h.slot] * size
+    const side = h.variant === 'gharial' ? 1.15 : h.ocean ? 2.18 : h.wet ? 1.73 : 1.28
+    camera.position.set(
+      h.x + a.x + side * size,
+      a.y + h.height + (h.ocean ? 0.21 : h.wet ? 0.86 : 0.52),
+      a.z + range
+    )
+    camera.lookAt(h.x + a.x + lead, a.y + h.height - (h.ocean ? 0.32 : h.wet ? 0.34 : 0.12), a.z)
     renderer.render(scene, camera)
+    ui.thumbnail(i, renderer.domElement)
+    // The portrait is a posed field-guide shot. Start each resident once
+    // and preserve that state on every subsequent visit.
+    Object.assign(a, startLife(h), { hunters: rigs[i].group.members })
   }
   progress(95, 'Opening the viewing galleries')
-  for (const [i, x] of [
-    [0, 22],
-    [4, 211],
-    [5, 285],
-  ]) {
+  // Prime each distinct transition, including custom water/land orders.
+  const transitions = new Set()
+  for (let i = 0; i < habitats.length - 1; i++) {
+    const h = habitats[i]
+    const transition = Number(!!h.ocean) * 2 + Number(!!habitats[i + 1].ocean)
+    if (transitions.has(transition)) continue
+    transitions.add(transition)
+    const x = h.x + extent(h).width / 2 - 2
     await repaint()
     world.update(i, x, animals[i], 0, false, animals, rigs)
     camera.position.set(x, 1.96, 2.2)
@@ -550,8 +585,11 @@ async function init() {
   progress(100, 'Ready to explore')
   await repaint()
   frame(0)
+  const loading = $('loading')
+  loading.classList.add('complete')
+  await Promise.allSettled(loading.getAnimations().map((animation) => animation.finished))
+  loading.hidden = true
   $('hud').inert = false
-  $('loading').hidden = true
 }
 function progress(n, stage) {
   $('progress').value = n

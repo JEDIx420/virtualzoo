@@ -94,16 +94,19 @@ function elephant(scene, clips) {
     previous = -1,
     previousDistance = 0,
     gaze = 0,
+    browsing = 0,
+    lastBrowse = 0,
     lean = 0
   function update(dt, a) {
     const { speed, turn, bite, eat, meal, time: t, distance } = a
-    const reset = t < previous || previous <= 0
+    const reset = t < previous || previous <= 0 || t - previous > 0.24
     if (reset) {
-      phase = 0
+      phase = ((distance || 0) / 2.25) % 2
       reach = 0
       lean = 0
       gaze = 0
-      idle.time = 0
+      idle.time = (t || 0) % idle.getClip().duration
+      browsing = lastBrowse = 0
     }
     const pace = max(abs(speed), 1.06 * abs(turn))
     const running = smooth((pace - 1.42) / 2.06)
@@ -119,8 +122,15 @@ function elephant(scene, clips) {
     walk.time = walk.getClip().duration * phase * 0.5
     run.time = run.getClip().duration * phase * 0.5
     reach = damp(reach, meal || eat ? 0 : bite, 6, dt)
-    graze.time = graze.getClip().duration * (eat || reach * 0.25)
-    const feeding = eat ? smooth(eat * 12) * smooth((1 - eat) * 12) : smooth(reach) * (1 - moving)
+    if (a.browse) lastBrowse = a.browse
+    browsing = damp(browsing, a.browse ? 1 : 0, 10, dt)
+    const forage = !eat && browsing > 0.01
+    const gesture = eat || (forage ? lastBrowse : reach * 0.25)
+    graze.time = graze.getClip().duration * gesture
+    const feeding =
+      eat || forage
+        ? smooth(gesture * 12) * smooth((1 - gesture) * 12) * (eat ? 1 : browsing)
+        : smooth(reach) * (1 - moving)
     // In a pivot the pelvis steps in a smaller arc than in a full stride.
     const weight = moving * (1 - feeding) * (0.32 + 0.68 * smooth(abs(speed) / 0.98))
     graze.weight = feeding
@@ -224,10 +234,10 @@ function hippo(scene) {
     loading = 0
   function update(dt, a) {
     const { time: t, speed, turn, swim, bite, eat } = a
-    const reset = t < prior || prior <= 0
+    const reset = t < prior || prior <= 0 || t - prior > 0.24
     prior = t
     if (reset) {
-      phase = 0
+      phase = ((a.distance || 0) / 1.07) % 1
       gaze = 0
       gape = 0
       resting = 0

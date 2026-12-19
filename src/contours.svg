@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="650" height="400" viewBox="0 0 650 400" fill="none" stroke="#bfc8aa" stroke-width=".75" stroke-opacity=".35">
+ <defs>
+  <path id="line" d="M80 -8C130 60 50 65 160 84S190 175 256 190 325 130 420 203 533 190 585 215 631 302 700 326"/>
+  <g id="set"><use href="#line"/><use href="#line" transform="translate(13 -11)"/><use href="#line" transform="translate(26 -22)"/><use href="#line" transform="translate(39 -33)"/><use href="#line" transform="translate(52 -44)"/></g>
+ </defs>
+ <use href="#set"/><use href="#set" transform="translate(65 -55)"/><use href="#set" transform="translate(130 -110)"/><use href="#set" transform="translate(195 -165)"/><use href="#set" transform="translate(260 -220)"/>
+</svg>

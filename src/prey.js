@@ -477,20 +477,27 @@ function contactEffects(parent) {
   return { clear, step, group }
 }
 
-export async function createPreyDisplay(scene) {
+export async function createPreyDisplay(scene, foods) {
+  if (!foods.length) return Object.assign(() => {}, { warm() {} })
   const [chicken, deer] = await Promise.all(
-    ['chicken', 'deer'].map((id) => loading.loadAsync('./animals/' + id + '.glb').then((g) => g.scene))
+    ['chicken', 'deer'].map(
+      (id) =>
+        foods.includes(id === 'chicken' ? 'Live chicken' : 'Deer') &&
+        loading.loadAsync('./animals/' + id + '.glb').then((g) => g.scene)
+    )
   )
   return preyDisplay(scene, chicken, deer)
 }
 
 export function preyDisplay(scene, chicken, deer) {
-  const assets = new Map([
-    ['Deer', land(deer, true)],
-    ['Live chicken', land(chicken, false)],
-    ['Live fish', swimmer(false)],
-    ['Live tuna', swimmer(true)],
-  ])
+  const assets = new Map(
+    [
+      ['Deer', deer && land(deer, true)],
+      ['Live chicken', chicken && land(chicken, false)],
+      ['Live fish', swimmer(false)],
+      ['Live tuna', swimmer(true)],
+    ].filter(([, asset]) => asset)
+  )
   const parent = new T.Group()
   parent.name = 'Live prey'
   scene.add(parent)
@@ -589,13 +596,13 @@ export function preyDisplay(scene, chicken, deer) {
   }
   // A hidden startup pass primes all four skin/material variants,
   // the imported textures and the particles ahead of the first hunt.
-  display.warm = (enabled) => {
+  display.warm = (enabled, x = 0) => {
     for (const { pose } of assets.values()) {
       pose.visible = enabled
-      pose.position.set(0, 0, enabled ? -5 : 0)
+      pose.position.set(x, 0, enabled ? -5 : 0)
     }
     effects.group.visible = enabled
-    effects.group.position.set(0, 0, enabled ? -5 : 0)
+    effects.group.position.set(x, 0, enabled ? -5 : 0)
   }
   return display
 }

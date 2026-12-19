@@ -8,7 +8,10 @@ function basinMap() {
   const W = 384,
     H = 352,
     bytes = new Uint8Array(W * H * 4)
-  const wet = habitats.filter((h) => h.wet)
+  // Channels have a fixed meaning even in parks with a single wet stop
+  // or several copies of the same wet habitat.
+  const estuary = habitats.find((h) => h.wet && h.id !== 'hippo')
+  const marsh = habitats.find((h) => h.wet && h.id === 'hippo')
   let seed = 381
   const noise = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) >>> 24
   for (let j = 0; j < H; j++)
@@ -16,8 +19,8 @@ function basinMap() {
       const x = (i + 0.5) / 8 - 24,
         z = (j + 0.5) / 8 - 44,
         k = 4 * (i + j * W)
-      bytes[k] = clamp(-ground(wet[0], x, z) / 1.6) * 255
-      bytes[k + 1] = clamp(-ground(wet[1], x, z) / 1.6) * 255
+      if (estuary) bytes[k] = clamp(-ground(estuary, x, z) / 1.6) * 255
+      if (marsh) bytes[k + 1] = clamp(-ground(marsh, x, z) / 1.6) * 255
       bytes[k + 2] = noise()
       bytes[k + 3] = noise()
     }
@@ -30,6 +33,15 @@ function basinMap() {
   return map
 }
 const capacity = 6
+// Linear-light scattering at the shallows and in deep water. A still bayou
+// has less wind chop than the river, but the animals' wakes are unchanged.
+const pools = {
+  crocodile: { rim: [0.11, 0.27, 0.186], deep: [0.008, 0.097, 0.092], flow: 1, falls: 5.8 },
+  hippo: { rim: [0.09, 0.2, 0.112], deep: [0.017, 0.109, 0.092], flow: 1, falls: -3.6 },
+  gharial: { rim: [0.21, 0.43, 0.35], deep: [0.014, 0.17, 0.19], flow: 1.27 },
+  mugger: { rim: [0.14, 0.29, 0.085], deep: [0.027, 0.138, 0.064], flow: 0.81, falls: 5.76 },
+  alligator: { rim: [0.18, 0.128, 0.058], deep: [0.036, 0.048, 0.028], flow: 0.52 },
+}
 export function estuary() {
   const shader = {
     uniforms: {
@@ -42,6 +54,9 @@ export function estuary() {
       count: { value: 0 },
       impact: { value: new T.Vector3() },
       falls: { value: new T.Vector2() },
+      rim: { value: new T.Vector3() },
+      deep: { value: new T.Vector3() },
+      flow: { value: 1 },
     },
     vertexShader: `
       uniform mat4 textureMatrix;
@@ -60,6 +75,8 @@ export function estuary() {
       }`,
     fragmentShader: `
       uniform float clock,pool;
+      uniform float flow;
+      uniform vec3 rim,deep;
       uniform sampler2D bed,tDiffuse;
       uniform int count;
       uniform vec4 wake[6],motion[6];
@@ -77,13 +94,14 @@ export function estuary() {
         vec3 view=normalize(cameraPosition-world);
         float range=distance(world,cameraPosition);
         float fine=1.-smoothstep(13.,48.,range);
-        vec2 wind=vec2(t*.0035,-t*.0065);
+        vec2 wind=vec2(t*.0035,-t*.0065)*flow;
         vec2 broad=field(p*.0035+wind*.13);
         vec2 a=field(p*vec2(.008,.019)+wind*.6+broad*.001);
         vec2 b=field(mat2(.73,-.68,.68,.73)*p*vec2(.029,.054)-wind*1.42+a*.002);
         vec2 tiny=field(p*vec2(.091,.116)+wind*2.6-b*.003);
         vec2 slope=(.044*broad+.092*a+.064*b+.044*tiny*fine)*(.46+.54*smoothstep(0.,.48,depth));
         slope.y+=.018*sin(dot(p,vec2(3.8,5.2))-t*2.5+b.x*1.7);
+        slope*=flow;
         float foam=0.;
         // The wake is expressed in each swimmer's longitudinal frame. An
         // outward bow wave becomes two trailing crests and a turbulent core.
@@ -125,9 +143,7 @@ export function estuary() {
         // show through. Absorption builds up with the underwater path.
         float path=depth/max(.32,incidence);
         float absorption=1.-exp(-1.17*path);
-        vec3 shallow=mix(vec3(.11,.27,.186),vec3(.09,.20,.112),pool);
-        vec3 deep=mix(vec3(.008,.097,.092),vec3(.017,.109,.092),pool);
-        vec3 body=mix(shallow,deep,smoothstep(.0,1.27,path))*(1.+.24*broad.y+.11*a.x);
+        vec3 body=mix(rim,deep,smoothstep(.0,1.27,path))*(1.+.24*broad.y+.11*a.x);
         float glimmer=pow(max(0.,1.-abs(a.x+b.x*.68-.07)),13.);
         body+=vec3(.052,.086,.056)*glimmer*exp(-path*.8);
         float opacity=clamp(.08+.77*absorption+fresnel*(.92-.77*absorption),.08,.985);
@@ -176,7 +192,11 @@ export function estuary() {
     u.clock.value = time
     const hippo = a.h.id === 'hippo'
     u.pool.value = hippo ? 1 : 0
-    u.falls.value.set(hippo ? -3.6 : 5.8, -30.2)
+    const habitat = pools[a.h.variant] ?? pools[a.h.id]
+    u.rim.value.fromArray(habitat.rim)
+    u.deep.value.fromArray(habitat.deep)
+    u.flow.value = habitat.flow
+    u.falls.value.set(habitat.falls ?? 100, -30.2)
     let n = 0
     function add(b, wet, scale, thrash = 0) {
       if (wet < 0.015 || n >= capacity) return

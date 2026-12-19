@@ -1,19 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  act,
-  bounds,
-  extent,
-  ground,
-  grove,
-  habitats,
-  trail,
-  label,
-  nearest,
-  newAnimal,
-  step,
-  toss,
-} from '../src/simulation.js'
+import { act, bounds, extent, ground, grove, label, newAnimal, step, toss } from '../src/simulation.js'
+import { standardZoo } from '../src/exhibits.js'
+const { habitats, nearest, trail } = standardZoo
 
 // Exercise both the usual 60 Hz update and the largest physics substep used by main.js.
 const dt = 1 / 60
@@ -21,7 +10,7 @@ const croc = habitats.find((h) => h.id === 'crocodile')
 
 function checkPose(a) {
   const { width, front, back } = bounds(a.h)
-  assert.ok(Math.abs(a.x) <= width && a.z >= back && a.z <= front, a.h.id + ' escaped')
+  assert.ok(Math.abs(a.x) <= width && a.z >= back && a.z <= front, a.h.key + ' escaped')
   assert.ok(Number.isFinite(a.y) && Math.abs(a.yaw) <= Math.PI)
   assert.ok(Number.isFinite(a.speed) && Number.isFinite(a.turn))
   assert.ok(a.y + 1e-6 >= ground(a.h, a.x, a.z))
@@ -37,8 +26,19 @@ function advance(a, seconds, ...controls) {
 
 test('each exhibit is reachable from the walking route', () => {
   assert.deepEqual(
-    habitats.map((h) => h.id),
-    ['crocodile', 'tiger', 'lion', 'elephant', 'hippo', 'shark', 'hammerhead']
+    habitats.map((h) => h.key),
+    [
+      'crocodile',
+      'tiger',
+      'lion',
+      'elephant',
+      'hippo',
+      'shark',
+      'hammerhead',
+      'gharial',
+      'mugger',
+      'alligator',
+    ]
   )
   for (const [i, h] of habitats.entries()) {
     assert.equal(nearest(h.x), i)
@@ -53,7 +53,7 @@ test('each exhibit is reachable from the walking route', () => {
 })
 
 for (const h of habitats) {
-  test(h.id + ' completes repeated throws of every food without overlapping meals', () => {
+  test(h.key + ' completes repeated throws of every food without overlapping meals', () => {
     const a = newAnimal(h)
     assert.ok(h.food.length > 0)
     assert.equal(toss(a, 'invalid'), false)
@@ -79,7 +79,7 @@ for (const h of habitats) {
           if (a.time - start < 1.3) assert.equal(a.meal.stage, 'flight')
           if (a.time - start > 1.4) assert.notEqual(a.meal?.stage, 'flight')
           if (a.eat > 0) assert.equal(a.meal.stage, 'eat')
-          if (h !== croc) assert.equal(a.roll, 0)
+          if (h.id !== 'crocodile' || h.variant === 'gharial') assert.equal(a.roll, 0)
           maxBite = Math.max(maxBite, a.bite)
           maxEat = Math.max(maxEat, a.eat)
         }
@@ -93,7 +93,7 @@ for (const h of habitats) {
     }
   })
 
-  test(h.id + ' stays in bounds and resumes its patrol after manual control', () => {
+  test(h.key + ' stays in bounds and resumes its patrol after manual control', () => {
     const a = newAnimal(h)
     for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
       a.yaw = yaw
@@ -109,7 +109,7 @@ for (const h of habitats) {
     }
   })
 
-  test(h.id + ' yields to steering and reacquires food when input stops', () => {
+  test(h.key + ' yields to steering and reacquires food when input stops', () => {
     const a = newAnimal(h)
     toss(a, h.food[0])
     advance(a, 1.5, true)
@@ -199,7 +199,7 @@ test('animals recover from manual feeding near enclosure corners', () => {
         toss(a, h.food[0])
         advance(a, 2, true, 1, 0.45)
         advance(a, 30, true)
-        assert.equal(a.meals, 1, h.id + ' failed to recover at ' + [x, z])
+        assert.equal(a.meals, 1, h.key + ' failed to recover at ' + [x, z])
         assert.equal(a.meal, null)
       }
     }
@@ -213,7 +213,7 @@ test('visitor trail stays between the standoff rail, seating and end walls', () 
   assert.ok(trail.right < end.x + extent(end).width / 2 - 0.5)
 })
 for (const h of habitats.filter((h) => h.wet))
-  test(h.id + ' detours around the planted island and still catches food', () => {
+  test(h.key + ' detours around the planted island and still catches food', () => {
     const a = Object.assign(newAnimal(h), { x: -15, z: -18.4, yaw: 0.4 })
     advance(a, 3, true, 1, 0, false, true)
     assert.ok(Math.hypot(a.x - grove.x, a.z - grove.z) >= grove.r - 1e-6)

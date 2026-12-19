@@ -1,3 +1,28 @@
+### New species and interface
+
+The gharial, mugger crocodile and American alligator are independent adaptations of the CC0 crocodile mesh credited below. Virtual Zoo reshapes their skulls, jaws, body proportions and skin, adds sex-specific features and fits feeding targets to their jaws. The great white uses the CC0 shark below with additional surface work and a revised mouth.
+
+The sunrise mark and contour artwork were created for Virtual Zoo. The Bengal tiger loading illustration (field-cover.webp) was generated using OpenAI's built-in imagegen tool. It is separate from the realtime animal renders on the map and in the field guide.
+
+### Animal calls
+
+The project trims, levels, fades and converts the following Wikimedia Commons files to mono MP3. Some calls use more than one excerpt.
+
+* Tiger and lion growls, hippo calls and crocodilian sound effects by Zagzav12, CC0 1.0
+  https://commons.wikimedia.org/wiki/File:Tiger_sound_effect.wav
+  https://commons.wikimedia.org/wiki/File:Lion_sound_effect.wav
+  https://commons.wikimedia.org/wiki/File:Hippopotamus_sound_effect.wav
+  https://commons.wikimedia.org/wiki/File:Crocodilian_sound_effect.wav
+* Elephant voice - trumpeting by தகவலுழவன், CC0 1.0
+  https://commons.wikimedia.org/wiki/File:Elephant_voice_-_trumpeting.ogg
+* American alligator bellow from the U.S. Fish and Wildlife Service, edited by Borisblue, public domain
+  https://commons.wikimedia.org/wiki/File:Alligatorbellowedit.ogg
+
+CC0 1.0 dedication
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The saltwater and mugger use different excerpts from a generic crocodilian effect. The adult male gharial's buzz is synthesized in src/calls.js. These are sound designs for the game. The original recordings do not establish the exact species or subspecies for every clip. The aquariums use water ambience.
+
 ### Saltwater crocodile
 
 [Crocodile](https://grab3d.com/models/animals/crocodile/) by [Grab3D](https://grab3d.com), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).

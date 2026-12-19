@@ -1,4 +1,14 @@
 import {
+  Gamepad2,
+  BookOpen,
+  Footprints,
+  AudioLines,
+  Binoculars,
+  Crosshair,
+  Orbit,
+  MoveUp,
+  ScanEye,
+  Telescope,
   createIcons,
   createElement,
   Map as MapIcon,
@@ -10,11 +20,11 @@ import {
   ArrowLeft,
   ArrowRight,
   Camera,
-  MapPin,
+  ArrowUpRight,
   Zap,
   Fish,
   ChevronUp,
-  PawPrint,
+  EyeOff,
   Mouse,
   ScanSearch,
   X,
@@ -26,12 +36,14 @@ import {
   ChevronRight,
 } from 'lucide'
 import { habitats } from './simulation.js'
+import { hasVoice } from './calls.js'
+import { fieldRecord } from './fieldGuide.js'
 import { makeAudio } from './audio.js'
 
 const $ = (id) => document.getElementById(id)
 const icons = {
   'Live chicken': Drumstick,
-  Deer: PawPrint,
+  Deer: Beef,
   Mutton: Beef,
   Chicken: Drumstick,
   Apples: Apple,
@@ -42,14 +54,14 @@ const icons = {
 const set = (el, str) => {
   if (el.textContent !== str) el.textContent = str
 }
-const names = ['crocodile', 'tiger', 'lion', 'elephant', 'hippo', 'shark', 'hammerhead']
+const number = (n) => String(n).padStart(2, '0')
 function iconButton(el, icon, title) {
   el.replaceChildren(createElement(icon))
   el.title = title
   el.setAttribute('aria-label', title)
 }
 export function interfaceFor(game) {
-  const audio = makeAudio(),
+  const audio = makeAudio(habitats),
     motion = game.motion
   const canvas = $('view'),
     panel = $('panel'),
@@ -62,6 +74,11 @@ export function interfaceFor(game) {
     pinch = 0
   createIcons({
     icons: {
+      Gamepad2,
+      BookOpen,
+      Footprints,
+      AudioLines,
+      Binoculars,
       Map: MapIcon,
       VolumeX,
       Maximize,
@@ -69,11 +86,11 @@ export function interfaceFor(game) {
       ArrowLeft,
       ArrowRight,
       Camera,
-      MapPin,
+      ArrowUpRight,
       Zap,
       Fish,
       ChevronUp,
-      PawPrint,
+      EyeOff,
       Mouse,
       ScanSearch,
       X,
@@ -105,7 +122,11 @@ export function interfaceFor(game) {
     } catch {}
   }
   effects.onchange = () => setEffects(effects.checked)
-  function location(h, i, play) {
+  function location(a, i, play) {
+    const { h } = a
+    // Switch the menu state with the exhibit, even between animation frames.
+    $('feed').disabled = !!a.meal
+    if (!a.meal) set($('feed').querySelector('span'), play ? 'Request feed' : 'Feed')
     current = i
     playing = play
     motion.held = false
@@ -115,11 +136,11 @@ export function interfaceFor(game) {
     set($('place'), h.place)
     set($('name'), h.name)
     set($('species'), h.latin)
-    set($('play').querySelector('span'), 'Play as ' + names[i])
+    set($('play').querySelector('span'), 'Play as ' + h.play)
     set($('move'), play ? 'Move' : 'Walk')
     set($('drag'), play ? 'Drag to orbit' : 'Drag to look')
-    set($('bite').querySelector('span'), i === 3 ? 'Reach' : 'Bite')
-    $('count').innerHTML = '<b>0' + (i + 1) + '</b> / ' + String(habitats.length).padStart(2, '0')
+    set($('bite').querySelector('span'), h.id === 'elephant' ? 'Reach' : 'Bite')
+    $('count').innerHTML = '<b>' + number(i + 1) + '</b> / ' + number(habitats.length)
     $('feed')
       .querySelector('svg')
       .replaceWith(createElement(icons[h.food[0]] || Fish))
@@ -150,6 +171,7 @@ export function interfaceFor(game) {
       foods.append(setting)
     }
     for (const [n, b] of [...$('stops').children].entries()) {
+      $('track').children[n].setAttribute('aria-current', String(i === n))
       b.setAttribute('aria-current', String(i === n))
       b.lastChild.replaceWith(createElement(i === n ? Navigation : ChevronRight))
     }
@@ -165,32 +187,127 @@ export function interfaceFor(game) {
   }
   for (const [i, h] of habitats.entries()) {
     const b = document.createElement('button')
-    b.innerHTML = '<b>0' + (i + 1) + '</b><span>' + h.name + '<small>' + h.place + '</small></span>'
+    const count = document.createElement('b'),
+      image = document.createElement('canvas')
+    count.textContent = number(i + 1)
+    image.width = 560
+    image.height = 350
+    image.setAttribute('aria-hidden', 'true')
+    const label = document.createElement('span'),
+      place = document.createElement('small')
+    place.textContent = h.place
+    label.append(h.name, place)
+    b.append(count, image, label)
     b.append(createElement(ChevronRight))
     b.onclick = () => {
       panel.close()
       game.jump(i)
     }
     $('stops').append(b)
+    const tick = document.createElement('button')
+    tick.setAttribute('aria-label', 'Visit ' + h.name)
+    tick.title = h.name
+    tick.onclick = () => game.jump(i)
+    $('track').append(tick)
   }
-  function openMap(map) {
+  $('track').hidden = habitats.length > 12
+  document.querySelector('.pager').hidden = habitats.length === 1
+  const hasHunts = habitats.some((h) => h.live)
+  $('contentNote').hidden = !hasHunts
+  $('huntGuide').hidden = !hasHunts
+  function openPanel(section) {
     reset()
     menu(false)
-    $('tips').hidden = map
-    $('guide').hidden = !map
+    showCameras(false)
+    for (const id of ['tips', 'guide', 'journal']) $(id).hidden = id !== section
+    panel.dataset.page = section
+    panel.setAttribute('aria-label', $(section).querySelector('h2').textContent)
     panel.showModal()
+    panel.scrollTop = 0
+    if (section === 'guide') {
+      const selected = $('stops').children[current]
+      selected.focus({ preventScroll: true })
+      selected.scrollIntoView({ block: 'nearest' })
+    }
   }
-  $('map').onclick = () => openMap(true)
-  $('help').onclick = () => openMap(false)
+  $('map').onclick = () => openPanel('guide')
+  $('help').onclick = () => openPanel('tips')
   $('close').onclick = () => panel.close()
   panel.onclick = (e) => {
     if (e.target === panel) panel.close()
   }
   $('prev').onclick = () => game.jump((current + habitats.length - 1) % habitats.length)
   $('next').onclick = () => game.jump((current + 1) % habitats.length)
-  $('sound').onclick = () => {
+  function toggleSound() {
     const on = audio.toggle()
     iconButton($('sound'), on ? Volume2 : VolumeX, on ? 'Mute sound' : 'Turn sound on')
+    $('sound').setAttribute('aria-pressed', String(on))
+  }
+  $('sound').onclick = toggleSound
+  async function hear() {
+    const h = habitats[current]
+    if (!hasVoice(h)) return
+    if (!audio.enabled) toggleSound()
+    if (!(await audio.calls.play(h, true)) && h === habitats[current] && !audio.calls.playing) {
+      if (panel.open) set($('listen').querySelector('span'), 'Unavailable')
+      else toast('Sound unavailable')
+    }
+  }
+  $('listen').onclick = hear
+  $('learn').onclick = () => {
+    const h = habitats[current],
+      record = fieldRecord(h)
+    set($('common'), h.name)
+    set($('latin'), h.latin)
+    set($('location'), number(current + 1) + '   /   ' + h.place)
+    set($('feature'), record.title)
+    const photo = $('stops').children[current].querySelector('canvas')
+    $('specimen').getContext('2d').drawImage(photo, 0, 0)
+    let page = 0
+    const size = record.notes.length
+    function turn(delta) {
+      page = (page + delta + size) % size
+      set($('folio'), number(page + 1) + ' / ' + number(size))
+      set($('note'), record.notes[page])
+      $('dots').replaceChildren(
+        ...record.notes.map((_, i) => {
+          const dot = document.createElement('i')
+          if (i === page) dot.className = 'lit'
+          return dot
+        })
+      )
+    }
+    $('backNote').onclick = () => turn(-1)
+    $('nextNote').onclick = () => turn(1)
+    turn(0)
+    document.querySelector('.pageTurn').hidden = size === 1
+    $('listen').hidden = !hasVoice(h)
+    set($('listen').querySelector('span'), 'Hear call')
+    $('reference').hidden = !record.source
+    $('reference').href = record.source || ''
+    set($('observe').querySelector('span'), { 1: 'Follow', 2: 'Close-up', 4: 'Overhead' }[record.view])
+    $('observe').onclick = () => {
+      panel.close()
+      game.changeCamera(record.view)
+    }
+    openPanel('journal')
+  }
+  panel.onkeydown = (e) => {
+    if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.code)) return
+    const forward = e.code === 'ArrowRight' || e.code === 'ArrowDown'
+    if (panel.dataset.page === 'guide') {
+      const stops = $('stops')
+      const track = getComputedStyle(stops).gridTemplateColumns.split(' ').length
+      const i = [...stops.children].indexOf(document.activeElement)
+      const amount = ['ArrowDown', 'ArrowUp'].includes(e.code) ? track : 1
+      stops.children[
+        ((i < 0 ? current : i) + (forward ? 1 : -1) * amount + habitats.length) % habitats.length
+      ].focus()
+      e.preventDefault()
+    } else if (panel.dataset.page === 'journal' && ['ArrowRight', 'ArrowLeft'].includes(e.code)) {
+      $(forward ? 'nextNote' : 'backNote').click()
+      e.preventDefault()
+    }
   }
   $('full').hidden = !document.fullscreenEnabled
   $('full').onclick = () =>
@@ -214,6 +331,7 @@ export function interfaceFor(game) {
     names.forEach((name, i) => {
       const option = document.createElement('button')
       option.innerHTML = '<kbd>' + (i + 1) + '</kbd>' + name
+      option.prepend(createElement([playing ? Orbit : Footprints, Crosshair, ScanEye, Telescope, MoveUp][i]))
       option.setAttribute('aria-pressed', String(i === mode))
       option.onclick = () => {
         game.changeCamera(i)
@@ -222,6 +340,19 @@ export function interfaceFor(game) {
       $('cameraList').append(option)
     })
     showCameras(false)
+  }
+  function clean(on) {
+    menu(false)
+    showCameras(false)
+    reset()
+    document.body.classList.toggle('clean', on)
+    $('hud').inert = on
+    if (on) canvas.focus({ preventScroll: true })
+  }
+  $('hide').onclick = () => clean(true)
+  let tap
+  canvas.onclick = () => {
+    if (tap && document.body.classList.contains('clean')) clean(false)
   }
   $('camera').onclick = () => showCameras($('cameraList').hidden)
   $('feed').onclick = () => menu(foods.hidden)
@@ -248,6 +379,7 @@ export function interfaceFor(game) {
     motion.held = false
     dragging = {}
     pinch = 0
+    tap = null
   }
   function joystick(e) {
     if (!stick.hasPointerCapture(e.pointerId)) return
@@ -267,6 +399,7 @@ export function interfaceFor(game) {
   stick.onpointermove = joystick
   stick.onlostpointercapture = resetStick
   canvas.onpointerdown = (e) => {
+    tap = Object.keys(dragging).length ? null : e
     canvas.setPointerCapture(e.pointerId)
     dragging[e.pointerId] = e
     pinch = 0
@@ -278,6 +411,7 @@ export function interfaceFor(game) {
   canvas.onpointermove = (e) => {
     const prev = dragging[e.pointerId]
     if (!prev) return
+    if (tap && Math.hypot(tap.clientX - e.clientX, tap.clientY - e.clientY) > 4) tap = null
     dragging[e.pointerId] = e
     const [a, b] = Object.values(dragging)
     if (b) {
@@ -292,12 +426,24 @@ export function interfaceFor(game) {
   }
   addEventListener('keydown', (e) => {
     if (!$('loading').hidden || !$('error').hidden) return
-    if (e.ctrlKey || e.metaKey || e.altKey || panel.open) return
+    if (e.ctrlKey || e.metaKey || e.altKey || panel.open || e.defaultPrevented) return
     const c = e.code
     motion.keys[c] = true
     if (e.repeat) return
-    if (c === 'KeyM') openMap(true)
-    if (c === 'Slash') openMap(false)
+    if (c === 'KeyI') return clean(!document.body.classList.contains('clean'))
+    if (document.body.classList.contains('clean')) {
+      if (c === 'Escape') clean(false)
+      return
+    }
+    if (c === 'KeyG') $('learn').click()
+    if (c === 'KeyV') hear()
+    if (!playing && habitats.length > 1 && (c === 'ArrowLeft' || c === 'ArrowRight')) {
+      e.preventDefault()
+      $(c === 'ArrowRight' ? 'next' : 'prev').click()
+      return
+    }
+    if (c === 'KeyM') openPanel('guide')
+    if (c === 'Slash') openPanel('tips')
     if (c === 'KeyC') game.changeCamera()
     if (/^Digit[1-5]$/.test(c)) game.changeCamera(Number(c.at(-1)) - 1)
     if (c === 'KeyE') game.switchMode()
@@ -320,7 +466,13 @@ export function interfaceFor(game) {
   })
   addEventListener('blur', reset)
   return {
+    ready: audio.calls.ready,
+    pose: audio.calls.pose,
     toast,
+    thumbnail(i, source) {
+      const tile = $('stops').children[i].querySelector('canvas')
+      tile.getContext('2d').drawImage(source, 0, 0, tile.width, tile.height)
+    },
     view,
     location,
     get paused() {
@@ -343,7 +495,10 @@ export function interfaceFor(game) {
             : 'Feed'
       )
       $('scale').style.transform = 'translateX(' + (-yaw * 312) / Math.PI + 'px)'
-      audio.update(a, walking && !panel.open, camera)
+      audio.update(a, walking && !panel.open, camera, panel.open)
+      if (panel.open && panel.dataset.page === 'journal') {
+        $('listen').setAttribute('aria-pressed', String(audio.calls.playing))
+      }
     },
   }
 }

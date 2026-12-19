@@ -1,11 +1,13 @@
 import { contactDistance } from '../src/hunt.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { habitats, ground, bounds, step, toss, newAnimal, angle, label } from '../src/simulation.js'
+import { ground, bounds, step, toss, newAnimal, angle, label } from '../src/simulation.js'
+import { standardZoo } from '../src/exhibits.js'
+const { habitats } = standardZoo
 
 for (const h of habitats) {
   if (!h.live) {
-    test(h.id + ' accepts plant foods only', () => {
+    test(h.key + ' accepts plant foods only', () => {
       const a = newAnimal(h)
       for (const food of ['Live chicken', 'Deer', 'Live fish', 'Live tuna'])
         assert.equal(toss(a, food), false)
@@ -13,7 +15,7 @@ for (const h of habitats) {
     continue
   }
   for (const food of h.live)
-    test(h.id + ' stalks, tracks, and catches ' + food + ' within reach', () => {
+    test(h.key + ' stalks, tracks, and catches ' + food + ' within reach', () => {
       for (const dt of [0.025, 1 / 60, 1 / 90]) {
         const a = newAnimal(h)
         for (let repeat = 0; repeat < 3; repeat++) {
@@ -58,7 +60,7 @@ for (const h of habitats) {
             assert.ok(phases.has('Chasing'))
             assert.ok(phases.has(h.wet ? 'Lunging' : h.ocean ? 'Striking' : 'Pouncing'))
             assert.ok(travel > 2 && change > 0.25)
-            assert.equal(roll, m.zone === 'pool')
+            assert.equal(roll, h.variant !== 'gharial' && m.zone === 'pool')
           }
         }
       }
@@ -89,7 +91,7 @@ test('sharks recover after a missed pass during successive live releases', () =>
         const m = a.meal
         for (let tick = 0; a.meal && tick < rate * 32; tick++) step(a, 1 / rate, true)
         if (m.passUntil) retries++
-        assert.equal(a.meal, null, h.id + ' stalled at release ' + i + ' at ' + rate + ' Hz')
+        assert.equal(a.meal, null, h.key + ' stalled at release ' + i + ' at ' + rate + ' Hz')
         assert.equal(a.meals, i + 1)
       }
     }

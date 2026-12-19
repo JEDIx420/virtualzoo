@@ -1,127 +1,16 @@
+import { cruise, swimArc } from './swim.js'
+import { placeAnimal, onLedge } from './life.js'
 import { release, pursue, keepClear } from './hunt.js'
-// Local coordinates in metres. Positive X runs along the path, -Z into each exhibit.
-export const habitats = [
-  {
-    id: 'crocodile',
-    live: ['Live fish', 'Live chicken'],
-    name: 'Saltwater crocodile',
-    latin: 'Crocodylus porosus',
-    place: 'Mangrove estuary',
-    x: 0,
-    z: -5.25,
-    height: 0.49,
-    reach: 2.15,
-    pace: 1.1,
-    sprint: 3.9,
-    wet: true,
-    food: ['Fish', 'Chicken', 'Mutton'],
-  },
-  {
-    id: 'tiger',
-    live: ['Deer', 'Live chicken'],
-    name: 'Bengal tiger',
-    latin: 'Panthera tigris tigris',
-    place: 'Bamboo forest',
-    x: 48,
-    z: -4,
-    height: 0.79,
-    reach: 1.0,
-    pace: 1.22,
-    sprint: 4.7,
-    food: ['Chicken', 'Mutton', 'Fish'],
-  },
-  {
-    id: 'lion',
-    live: ['Deer', 'Live chicken'],
-    name: 'African lion',
-    latin: 'Panthera leo',
-    place: 'Golden savanna',
-    x: 96,
-    z: -4.25,
-    height: 0.86,
-    reach: 1.0,
-    pace: 1.16,
-    sprint: 4.3,
-    food: ['Mutton', 'Chicken'],
-  },
-  {
-    id: 'elephant',
-    name: 'African elephant',
-    latin: 'Loxodonta africana',
-    place: 'Acacia plains',
-    x: 144,
-    z: -6.65,
-    height: 1.62,
-    reach: 2.37,
-    pace: 1.25,
-    sprint: 4,
-    food: ['Melon', 'Leaves', 'Apples'],
-  },
-  {
-    id: 'hippo',
-    name: 'Hippopotamus',
-    latin: 'Hippopotamus amphibius',
-    place: 'River shallows',
-    x: 192,
-    z: -5.3,
-    height: 1.03,
-    reach: 1.85,
-    pace: 1.2,
-    sprint: 3.1,
-    wet: true,
-    food: ['Grass', 'Melon', 'Apples'],
-  },
-  {
-    id: 'shark',
-    live: ['Live tuna'],
-    name: 'Great white shark',
-    latin: 'Carcharodon carcharias',
-    place: 'Open ocean',
-    x: 252,
-    z: -6.2,
-    height: 0,
-    reach: 2.3,
-    pace: 2.15,
-    sprint: 5.6,
-    ocean: true,
-    food: ['Tuna', 'Mackerel'],
-  },
-  {
-    id: 'hammerhead',
-    live: ['Live tuna'],
-    name: 'Great hammerhead',
-    latin: 'Sphyrna mokarran',
-    place: 'Coral shelf',
-    x: 324,
-    z: -6.55,
-    height: 0,
-    reach: 1.86,
-    pace: 1.85,
-    sprint: 4.75,
-    ocean: true,
-    reef: true,
-    food: ['Mackerel', 'Tuna'],
-  },
-]
+import config from '../zoo.config.js'
+import { buildZoo } from './exhibits.js'
+export { extent } from './exhibits.js'
+
+export const { title, cover, habitats, trail, nearest } = buildZoo(config)
 export const clamp = (a, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, a))
 export const smooth = (t) => clamp(t) ** 2 * (3 - 2 * clamp(t))
 export const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-dt * k))
 const { sin, cos, abs, hypot, atan2, PI } = Math
-export const trail = {
-  left: -23.35,
-  right: habitats.at(-1).x + extent(habitats.at(-1)).width / 2 - 0.65,
-  near: 0.93,
-  far: 5.3,
-}
-export function extent(h) {
-  return h.ocean ? { width: 72, depth: 70 } : { width: 48, depth: 44 }
-}
-export function nearest(x) {
-  let i = 0
-  while (i < habitats.length - 1 && x > habitats[i].x + extent(habitats[i]).width / 2) i++
-  return i
-}
 // Footprints of the planted islands include clearance for the animal's shoulders.
 export const grove = { x: -8.6, z: -15.4, r: 3.9 }
 export function ground(h, x, z) {
@@ -135,7 +24,14 @@ export function ground(h, x, z) {
   const mound = edge * (2.3 + 1.15 * sin(0.56 * x + 0.32 * z) + 0.66 * cos(z * 0.71))
   if (!h.wet) {
     const dunes = 0.36 * sin(0.38 * x + z * 0.17) + 0.52 * cos(0.22 * z - 0.13 * x)
-    return 0.12 + detail * 0.76 + mound + slope * (dunes + 0.51) + 0.049 * sin(0.64 * x + z * 0.71)
+    const base = 0.12 + detail * 0.76 + mound + slope * (dunes + 0.51) + 0.049 * sin(0.64 * x + z * 0.71)
+    // A broad stone shelf. The visible rock, planted paws, and prey use
+    // the same surface. Flatten the crown so a resting cat can fold its legs.
+    if (h.id === 'lion' || h.id === 'tiger') {
+      const r = hypot((x + 2.75) / 3.55, (z + 6.2) / 2.5)
+      return base + (0.48 + detail * 0.27 - base) * smooth((1 - r) * 1.89)
+    }
+    return base
   }
   const curve = x + 0.56 * sin(z * 0.96) + 0.3 * cos(x * 0.48 + z * 0.62) + (h.id === 'hippo' ? -0.27 : -1.02)
   const shoreline = smooth((curve + 0.25) / 3.46)
@@ -176,8 +72,38 @@ const routes = {
     [4.3, -16, 0],
     [-0.5, -13.4, 2],
     [-4.75, -7.5, 0],
-    [-3.4, -5, 2],
+    [-2.5, -5.35, 5],
     [0.2, -5.2, 6],
+  ],
+  alligator: [
+    [3.88, -6.03, 3.8],
+    [8.36, -9.4, 1.6],
+    [7.01, -13.16, 0],
+    [3.26, -15.3, 2.5],
+    [-0.75, -11.54, 0],
+    [-2.79, -8.65, 3.7],
+    [-2.5, -5.35, 4.4],
+    [0.55, -5.62, 0],
+  ],
+  mugger: [
+    [2.3, -5.57, 0],
+    [6.84, -8.84, 1],
+    [7.11, -13.61, 1],
+    [2.12, -15.2, 0],
+    [-2.4, -12.26, 0],
+    [-5.55, -6.07, 4],
+    [-2.5, -5.35, 6.2],
+    [0.21, -5.61, 3],
+  ],
+  gharial: [
+    [7.3, -6.1, 0],
+    [10.24, -8.43, 0],
+    [10.92, -14.71, 2],
+    [5.17, -17.04, 0],
+    [-0.19, -13.66, 1],
+    [-1.48, -9.11, 3],
+    [-2.5, -5.35, 7],
+    [1.65, -6.21, 0],
   ],
   tiger: [
     [3, -3.95, 0],
@@ -186,7 +112,7 @@ const routes = {
     [3.5, -13.2, 0],
     [-4, -11.2, 1],
     [-7, -7.2, 2],
-    [-5.4, -4.25, 0],
+    [-2.75, -6.2, 7],
     [-0.3, -4.1, 4],
   ],
   lion: [
@@ -195,18 +121,18 @@ const routes = {
     [5.4, -11, 0],
     [-1, -13.6, 3],
     [-6.5, -9.2, 0],
-    [-5.8, -5.5, 1],
+    [-2.75, -6.2, 9],
     [0, -4.3, 5],
   ],
   elephant: [
-    [4, -6.1, 3],
+    [4, -6.1, 6],
     [8.2, -9.1, 0],
     [8.3, -14, 0],
     [3, -17, 2],
     [-5.4, -15.3, 0],
     [-8.8, -10, 1],
     [-6.4, -6.8, 0],
-    [-0.75, -6.4, 4],
+    [-0.75, -6.4, 7],
   ],
   hippo: [
     [4.3, -5.4, 1],
@@ -216,27 +142,7 @@ const routes = {
     [-4, -13, 1],
     [-6, -7.7, 0],
     [-4.1, -5, 1],
-    [-1, -5.2, 3],
-  ],
-  hammerhead: [
-    [4.8, -4.8, 1.38],
-    [11.8, -7.6, 0.45],
-    [14.1, -13.6, -1.74],
-    [7.4, -23.2, -3.46],
-    [-7.1, -21.7, -3.82],
-    [-16.5, -14, -1.9],
-    [-12.3, -8.7, 0.5],
-    [-6.4, -7.6, 1.96],
-  ],
-  shark: [
-    [9, -6.2, 1.35],
-    [15.6, -9, 0.24],
-    [17, -14, -1.9],
-    [11.5, -18, -1.18],
-    [2, -14.5, 2.5],
-    [-9, -13, 3.5],
-    [-16, -10.5, 2.6],
-    [-11, -6.2, 1.74],
+    [-1, -5.2, 6],
   ],
 }
 export function newAnimal(h) {
@@ -248,10 +154,11 @@ export function newAnimal(h) {
     gaze: 0,
     pitch: 0,
     drift: 0,
+    rest: 0,
     x: h.reef ? -2.3 : h.ocean ? -1.5 : -0.5,
     z: h.z,
     y: 0,
-    yaw: h.reef ? 0.67 : h.ocean ? 0.05 : h.id === 'crocodile' ? 0.27 : h.id === 'tiger' ? 0.39 : 0.29,
+    yaw: h.reef ? 0.23 : h.ocean ? 0.05 : h.id === 'crocodile' ? 0.27 : h.id === 'tiger' ? 0.39 : 0.29,
     turn: 0,
     speed: 0,
     swim: 0,
@@ -269,6 +176,12 @@ export function newAnimal(h) {
   position(a, 0)
   return a
 }
+export function startLife(h, random = Math.random) {
+  const a = newAnimal(h)
+  placeAnimal(a, random)
+  position(a, 0)
+  return a
+}
 function position(a, dt) {
   const { x, z, h, time } = a
   if (h.ocean) {
@@ -280,12 +193,14 @@ function position(a, dt) {
     return
   }
   const floor = ground(h, x, z)
-  const sink = h.id === 'hippo' ? 0.98 : 0.42
+  const sink = h.id === 'hippo' ? 0.98 : 0.42 * (h.rigSize || 1)
   a.swim = h.wet ? smooth((0.03 - floor) / (sink + 0.06)) : 0
   const ambush = h.id === 'crocodile' && a.meal?.stalk && a.meal.stage === 'hunt'
   const distance = ambush ? hypot(a.meal.x - x, a.meal.z - z) - h.reach : 0
   const dive =
-    h.id === 'hippo' ? 0.19 * smooth((sin(time * 0.79) - 0.45) * 2) : 0.078 * smooth(distance - 0.9)
+    h.id === 'hippo'
+      ? 0.19 * smooth((sin(time * 0.79) - 0.45) * 2)
+      : 0.078 * (h.rigSize || 1) * smooth(distance - 0.9)
   a.drift = damp(a.drift, dive, 4, dt)
   a.y = Math.max(floor, -sink - a.drift + 0.018 * sin(time * 1.68))
 }
@@ -295,7 +210,9 @@ export function toss(a, food) {
   if (!a.h.food.includes(food)) return false
   const { x, h, z, meals } = a
   const side = x > 1.4 ? -1 : 1
-  const targetX = h.ocean ? side * 8 : h.wet ? 5.55 + (meals % 3) * 0.36 : side * 5.45
+  // Land keeper throws on the level track beyond the sloping rock shelf.
+  const avoidLedge = side < 0 && (h.id === 'lion' || h.id === 'tiger')
+  const targetX = h.ocean ? side * 8 : h.wet ? 5.55 + (meals % 3) * 0.36 : avoidLedge ? -7.51 : side * 5.45
   let targetZ = h.ocean ? -9 : h.wet ? -10.2 : -6.8
   if (hypot(x - targetX, z - targetZ) < h.reach + 2) targetZ = z < -8 ? -4 : -12.8
   const lift = food === 'Melon' ? 0.17 : food === 'Chicken' ? 0.088 : 0.1
@@ -326,6 +243,7 @@ export function label(a) {
     if (m.stalk && hypot(a.x - m.x, a.z - m.z) > a.h.reach + 1.9) return 'Stalking'
     return a.h.id === 'elephant' || a.h.id === 'hippo' ? 'Approaching' : 'Chasing'
   }
+  if (a.browse) return 'Foraging'
   if (a.bite > 0.2) return a.h.id === 'elephant' ? 'Reaching' : 'Biting'
   if (a.swim > 0.5) return abs(a.speed) > 0.15 ? 'Swimming' : 'Floating'
   if (abs(a.speed) > 0.15) return abs(a.speed) > 2 ? 'Running' : 'Walking'
@@ -432,7 +350,13 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
         }
       }
       mouth = 1 - smooth((u - 0.04) * 10) + 0.29 * Math.max(0, sin(u * PI * 7)) * smooth((1 - u) * 4)
-      if (h.id === 'crocodile' && (m.winner || a).swim > 0.45 && u > 0.1 && u < 0.8)
+      if (
+        h.id === 'crocodile' &&
+        h.variant !== 'gharial' &&
+        (m.winner || a).swim > 0.45 &&
+        u > 0.1 &&
+        u < 0.8
+      )
         a.roll = smooth((u - 0.1) / 0.7)
       else a.roll = 0
       if (u >= 1) {
@@ -443,20 +367,18 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
         a.waypoint = 0
       }
     }
+  } else if (!playing && h.ocean) {
+    const path = cruise(a, dt)
+    speed = path.speed
+    turn = path.turn
+    gaze = path.gaze
   } else if (!playing) {
     a.wait -= dt
-    const route = routes[h.id]
+    const route = routes[h.variant] || routes[h.id]
     const [tx, tz, hold] = route[a.waypoint % route.length]
     const [nx, nz] = route[(a.waypoint + 1) % route.length]
     const dist = hypot(tx - x, tz - z)
-    if (h.ocean) {
-      const lead = smooth((6 - dist) / 4) * 0.46
-      steerTo(tx + (nx - tx) * lead, tz + (nz - tz) * lead, 0.68)
-      speed = h.pace * (0.97 + 0.17 * sin(0.58 * a.time) + 0.08 * cos(0.29 * a.time))
-      const targetDepth = hold + 0.26 * cos(a.time * 0.51)
-      a.depth += clamp((targetDepth - a.depth) * 0.49, -0.57, 0.57) * dt
-      if (dist < 3.84) a.waypoint++
-    } else if (a.wait <= 0) {
+    if (a.wait <= 0) {
       const lead = hold ? 0 : smooth((3.6 - dist) / 2.4) * 0.32
       const err = steerTo(
         tx + (nx - tx) * lead,
@@ -473,7 +395,8 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
         (a.swim > 0.6 && h.id === 'crocodile' ? 1.45 : 1)
       if (dist < (hold ? 0.37 : 1.53)) {
         a.waypoint++
-        a.wait = hold
+        // Different pauses each lap keep the groups from falling into lockstep.
+        a.wait = hold * (1 + 0.22 * sin(0.56 * a.time + a.waypoint * 2.4))
         if (hold) turn = speed = 0
       }
     } else {
@@ -485,24 +408,48 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
     const targetDepth = 1.7 + 1.28 * sin(a.time * 0.33) + 0.62 * sin(a.time * 0.74)
     a.depth += clamp((targetDepth - a.depth) * 0.62, -0.54, 0.54) * dt
   }
-  if (h.ocean && m) speed = Math.max(m.stage === 'flight' ? 1.6 : 0.68, speed)
-  if (h.ocean && !m) {
-    speed = Math.max(1.12, speed)
-    if (
-      (x > b.width - 3 && cos(yaw) > 0.15) ||
-      (x < 3 - b.width && cos(yaw) < -0.15) ||
-      (z > b.front - 2.4 && sin(yaw) > 0.12) ||
-      (z < b.back + 2.4 && sin(yaw) < -0.12)
-    ) {
-      steerTo(0, -13, 1.34)
-      speed = 1.55
+  if (h.ocean) {
+    if (playing || m) a.cursor = undefined
+    const arc = swimArc(a, b, speed, turn, playing && (!m || !m.auto))
+    speed = arc.speed
+    turn = arc.turn
+  }
+  if (elephant && !h.model) {
+    // During long breaks the trunk sweeps for vegetation. Crossfade back
+    // to idle when the keeper calls or a player starts to steer.
+    if (playing || m || a.wait <= 0) a.browse = 0
+    else if (a.wait >= 5.5 && abs(a.speed) < 0.11 && !a.browse) a.browse = 0.001
+    if (a.browse) {
+      a.browse += dt / 5.3
+      if (a.browse >= 1) a.browse = 0
     }
   }
+  if (h.variant === 'gharial') {
+    // A long-snouted river specialist belly-slides ashore. It can only
+    // accelerate into a full chase once the tail is working in water.
+    const land = clamp(speed, -0.66, 1.11)
+    speed = land + (speed - land) * a.swim
+  }
+  if (a.rest || (!playing && !m && a.wait > 0 && onLedge(a))) {
+    // Fold after decelerating and rise in anticipation of the next stride.
+    // A sound or scent from the feeder brings the animal up much faster.
+    const alert = !!m || playing || held || a.action > 0
+    const settle = !alert && a.wait > 1.14 && abs(a.speed) < 0.09
+    a.rest = clamp(a.rest + dt * (settle ? 0.69 : alert ? -2.36 : -0.96))
+    const stance = 1 - smooth(a.rest * 4)
+    speed *= stance
+    turn *= stance
+  }
   a.gaze = damp(a.gaze, gaze + steer * 0.37, 4, dt)
-  a.turn = damp(a.turn, turn, h.ocean ? 4.35 : elephant ? 5 : 7.8, dt)
+  if (h.ocean) {
+    const chase = m?.stage === 'hunt'
+    const desired = damp(a.turn, turn, chase ? 5.47 : 3.7, dt)
+    const acceleration = chase ? 3.75 : 1.42
+    a.turn += clamp(desired - a.turn, -acceleration * dt, acceleration * dt)
+  } else a.turn = damp(a.turn, turn, elephant ? 5 : 7.8, dt)
   const planted = m?.live && !m.winner && m.stage === 'eat' && !h.ocean
   if (planted) a.turn = 0
-  a.yaw = angle(a.yaw + a.turn * dt)
+  if (a.turn && !h.ocean) a.yaw = angle(a.yaw + a.turn * dt)
   const oldSpeed = a.speed
   const target = damp(a.speed, speed, m?.stage === 'eat' ? 8 : inertia, dt)
   const maxAccel = elephant
@@ -516,8 +463,16 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
           : 7.6
   a.speed += clamp(target - a.speed, -Math.max(maxAccel, abs(oldSpeed) * 6) * dt, maxAccel * dt)
   if (planted) a.speed = 0
-  a.x += cos(a.yaw) * a.speed * dt
-  a.z += sin(a.yaw) * a.speed * dt
+  if (h.ocean) {
+    // Integrate along the tangent halfway through this stroke.
+    const half = 0.5 * a.turn * dt
+    a.x += cos(a.yaw + half) * a.speed * dt
+    a.z += sin(a.yaw + half) * a.speed * dt
+    a.yaw = angle(a.yaw + 2 * half)
+  } else {
+    a.x += cos(a.yaw) * a.speed * dt
+    a.z += sin(a.yaw) * a.speed * dt
+  }
   if (m?.live && m.stage === 'hunt') keepClear(a, m)
   if (m?.winner) {
     // Permit backing away but do not coast through the winner.

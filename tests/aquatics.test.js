@@ -5,16 +5,18 @@ import { Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { createAquatic, rigAquatic } from '../src/aquatics.js'
-import { habitats, newAnimal, step, toss, ground } from '../src/simulation.js'
+import { newAnimal, step, toss, ground } from '../src/simulation.js'
+import { standardZoo } from '../src/exhibits.js'
+const { habitats } = standardZoo
 
-async function load(id) {
+async function load(id, variant) {
   const f = await readFile(new URL('../public/animals/' + id + '.glb', import.meta.url))
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   globalThis.self = globalThis
   globalThis.createImageBitmap = async () => ({ width: 1, height: 1 })
   try {
     const { scene } = await loader.parseAsync(f.buffer.slice(f.byteOffset, f.byteOffset + f.length), '')
-    return rigAquatic(id, scene)
+    return rigAquatic(id, scene, true, variant)
   } finally {
     delete globalThis.self
     delete globalThis.createImageBitmap
@@ -193,6 +195,82 @@ for (const h of habitats.filter((h) => h.ocean)) {
         }
         assert.ok(!a.meal && closed && a.distance - start > 4, 'no sustained feeding pass')
       }
+    }
+  })
+}
+
+for (const h of habitats.filter((h) => h.id === 'crocodile')) {
+  test(h.name + ' has a fitted bite, reaches a live fish and recovers', async () => {
+    const rig = await load(h.id, h.variant)
+    const skin = rig.root.getObjectByName('crocodile_1')
+    const base = rig.feedPoint.getWorldPosition(new Vector3())
+    assert.ok(Math.abs(base.x - h.reach) < 0.025, 'jaw width and simulation reach diverged')
+    assert.equal(!!rig.root.getObjectByName('Ghara'), h.variant === 'gharial')
+    assert.equal(rig.template.getObjectByName('Ghara'), undefined, 'only mature males have a ghara')
+    if (h.variant) {
+      assert.equal(skin.material.vertexColors, true)
+      assert.ok(skin.geometry.attributes.position.array.every(Number.isFinite))
+      assert.ok(skin.geometry.attributes.normal.array.every(Number.isFinite))
+    }
+    for (const dt of [1 / 40, 1 / 60, 1 / 90]) {
+      const a = newAnimal(h)
+      assert.ok(toss(a, 'Live fish'))
+      let miss = Infinity,
+        roll = 0
+      const m = a.meal
+      for (let i = 0; a.meal && i < 30 / dt; i++) {
+        step(a, dt, true)
+        pose(rig, a, dt)
+        if (m.stage !== 'eat') continue
+        if (miss === Infinity) {
+          const p = rig.feedPoint.getWorldPosition(new Vector3())
+          miss = p.distanceTo(new Vector3(m.x, m.y, m.z))
+          assert.ok(rig.root.getObjectByName('Jaw').rotation.z < -0.12, 'strike with closed jaw')
+        }
+        roll = Math.max(roll, a.roll)
+      }
+      assert.equal(a.meals, 1)
+      assert.ok(miss < 0.18, 'feeding marker missed fish by ' + miss + ' m')
+      if (h.variant === 'gharial') assert.equal(roll, 0)
+      else assert.ok(roll > 0.95)
+    }
+  })
+}
+
+test('reshaping a white shark cannot wrap the snout or tail through the body', async () => {
+  const rig = await load('shark')
+  const geometry = rig.root.getObjectByName('great-white-shark_1').geometry
+  const { position } = geometry.attributes
+  const index = geometry.index.array
+  let span = 0
+  // In the source quantization space the entire animal spans two units.
+  // A wrapped tip creates a triangle linking the tail to the snout.
+  for (let i = 0; i < index.length; i += 3) {
+    for (let k = 0; k < 3; k++) {
+      const a = position.getX(index[i + k]),
+        b = position.getX(index[i + ((k + 1) % 3)])
+      span = Math.max(span, Math.abs(a - b))
+    }
+  }
+  assert.ok(span < 0.2, 'unexpected longitudinal mesh edge of ' + span)
+})
+
+for (const h of habitats.filter((h) => h.ocean)) {
+  test(h.name + ' banks into turns and tucks the inside fin', async () => {
+    const rig = h.reef ? await createAquatic(h.id) : await load(h.id)
+    const body = rig.root.getObjectByName('Body')
+    const left = rig.root.getObjectByName('FinL'),
+      right = rig.root.getObjectByName('FinR')
+    const a = newAnimal(h)
+    a.speed = 3.8
+    for (const sign of [-1, 1]) {
+      a.turn = sign * 0.9
+      for (let i = 0; i < 90; i++) {
+        a.time += 1 / 60
+        pose(rig, a, 1 / 60)
+      }
+      assert.ok(sign * body.rotation.x > 0.36 && Math.abs(body.rotation.x) < 0.74)
+      assert.ok(sign * (left.rotation.y + right.rotation.y) > 0.045)
     }
   })
 }

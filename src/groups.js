@@ -190,7 +190,7 @@ function makeRig(h, leader, member) {
     if (h.id === 'lion') member.ears = pinnae(scene.getObjectByName('Head'))
     return rig
   }
-  if (h.id === 'crocodile') return rigAquatic(h.id, scene, false)
+  if (h.id === 'crocodile') return rigAquatic(h.id, scene, false, h.variant)
   const rig = rigMegafauna(h.id, { scene, animations: leader.animations }, false)
   if (member.scale < 0.7) {
     const hippo = h.id === 'hippo'
@@ -564,16 +564,16 @@ function steer(h, m, members, a, dt) {
   m.gaze = damp(m.gaze, clamp(glance, -1.12, 1.12) * (live ? 0.95 : 0.62) + 0.13 * sin(1.56 * t), 3.5, dt)
 }
 
-function pose(h, m, dt) {
+function pose(h, m, dt, visible = true) {
   const s = m.scale,
     hippo = h.id === 'hippo'
   const floor = ground(h, m.x, m.z)
-  const sink = (hippo ? 0.989 : 0.421) * s
+  const sink = (hippo ? 0.989 : 0.421) * s * (h.rigSize || 1)
   m.swim = h.wet ? smooth((0.03 * s - floor) / (sink + 0.06 * s)) : 0
   // Settle just below the surface while stalking and rise for the snap.
   const stalking = h.wet && m.pose.meal?.stage === 'hunt' && m.pose.meal.stalk
   const dive = hippo ? 0.146 * smooth((sin(m.time * 0.72) - 0.49) * 2) : stalking ? 0.076 : 0
-  m.drift = damp(m.drift, dive * s, 3.5, dt)
+  m.drift = damp(m.drift, dive * s * (h.rigSize || 1), 3.5, dt)
   m.y = h.wet ? max(floor, -sink - m.drift + 0.016 * s * sin(m.time * 1.82)) : floor
   const p = m.pose
   p.x = m.x / s
@@ -597,6 +597,9 @@ function pose(h, m, dt) {
   p.eat = m.foraging || m.eat
   p.bite = m.bite
   p.roll = m.roll
+  // Hidden hunters keep their own clocks and can still catch a meal.
+  // Only visible groups need skinning and IK.
+  if (!visible) return
   m.rig.update(dt, p)
   if (m.ears)
     m.ears.forEach((ear, i) => {
@@ -626,14 +629,22 @@ export async function createGroup(h, leaderRig) {
   })
   let last = -1,
     lastPrey = null
-  function update(dt, a) {
+  function update(dt, a, visible = true) {
     const reset = last < 0 || a.time < last
+    // When the map portrait gives way to the live encounter, inherit the
+    // enclosure clock. The smaller animals keep their own stride phases.
+    if (last === 0 && a.time - dt > 0.5) {
+      for (const m of members) {
+        m.time += a.time - dt
+        m.wait *= 1 + 0.42 * sin(m.time * 2.7)
+      }
+    }
     last = a.time
     if (!dt && !reset) return
     if (reset)
       for (const m of members) {
         Object.assign(m, memberState(h, specs[m.index], m.index), {
-          time: m.index * 2.152 + 0.96,
+          time: m.index * 2.152 + 0.96 + a.time,
           foraging: 0,
         })
         pose(h, m, h.id === 'elephant' ? 1.73 * (m.index + 1) : 0)
@@ -683,7 +694,7 @@ export async function createGroup(h, leaderRig) {
         m.acceleration = damp(m.acceleration, (speed - m.speed) / delta, 4, delta)
         m.speed = speed
         trackMeal(m, a, delta)
-        pose(h, m, delta)
+        pose(h, m, delta, visible)
       }
     }
   }

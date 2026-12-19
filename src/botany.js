@@ -298,15 +298,27 @@ function specimen(kind, random) {
   } else {
     const umbrella = kind === 'acacia',
       short = kind === 'scrub',
+      cypress = kind === 'cypress',
       tidal = kind === 'mangrove'
     const root = vec(0, -0.21, 0)
-    const lean = umbrella ? 0.23 : tidal ? 0.37 : -0.19
+    const lean = umbrella ? 0.23 : tidal ? 0.37 : cypress ? 0.04 : -0.19
     const main = limb(
       [root, vec(0.03, 0.23, 0.12), vec(0.11, 0.72, 0.15), vec(lean, 1.24, 0.08), vec(0.16, 1.65, -0.14)],
-      short ? 0.18 : 0.25,
+      short ? 0.18 : cypress ? 0.16 : 0.25,
       0.094,
       8
     )
+    if (cypress) {
+      // Fluted buttresses and clusters of exposed root knees.
+      for (let i = 0; i < 9; i++) {
+        const a = 2.4 * i
+        const r = random(0.26, 0.49)
+        limb([radial(a, r, -0.2), radial(a, r * 0.69, 0.09), vec(0.11, 0.72, 0.15)], 0.13, 0.03, 5)
+        const foot = radial(a, random(0.54, 0.87), -0.13)
+        const knee = branch(foot, foot.clone().add(radial(a + 0.6, 0.05, random(0.2, 0.42))), 0.07, 0.036)
+        branch(knee, knee.clone().add(vec(0.02, 0.06, 0)), 0.036, 0.001)
+      }
+    }
     if (tidal) {
       for (let i = 0; i < 12; i++) {
         const a = i * 2.4
@@ -325,7 +337,12 @@ function specimen(kind, random) {
       const a = 2.4 * i + random(-0.53, 0.43),
         t = i / axes
       const r = (umbrella ? 1.51 - t * 0.87 : 1.09 - t * 0.76) * random(0.73, 1.21)
-      const node = i % 3 === 1 ? vec(0.11, 0.72, 0.15) : i % 3 === 0 ? vec(lean, 1.24, 0.08) : main
+      const node =
+        i % 3 === 1 && !cypress
+          ? vec(0.11, 0.72, 0.15)
+          : i % 3 === 0 || cypress
+            ? vec(lean, 1.24, 0.08)
+            : main
       const y = umbrella ? 2.22 + t * 0.35 : 1.86 + t * 1.22
       const tip = radial(a, r, y + random(-0.21, 0.12))
       limb(
@@ -342,6 +359,13 @@ function specimen(kind, random) {
       for (let j = -1; j <= 1; j++) {
         const A = a + j * 1.26
         const twig = branch(tip, tip.clone().add(radial(A, 0.41, random(0.12, 0.31))), 0.029, 0.011, 4)
+        // Spanish moss hangs from the outstretched limbs in loose curtains.
+        if (cypress && i < 5) {
+          for (let k = 0; k < 4; k++) {
+            const start = tip.clone().lerp(twig, k / 4)
+            spray(1, start, A + k, 0.034, -random(0.39, 1.41), 0.04, 0.062, 0.14, 3, 1.04)
+          }
+        }
         for (let k = 0; k < (short ? 3 : 6); k++) {
           const az = A + 2.4 * k
           const R = (umbrella ? 1.02 : 0.81) * random(0.81, 1.13)
@@ -460,4 +484,68 @@ export function makeBotany({ geo, mats, textures }, random, breeze) {
 export function plant(add, kind, x, y, z, w, h, d, spin, color) {
   if (kind !== 'bamboo' && kind !== 'bush') add(kind + 'Bark', x, y, z, w, h, d, spin)
   add(kind, x, y, z, w, h, d, spin, color)
+}
+
+// Build these only for collections that need them. Like trees, a single
+// specimen is shared across all the instances of that species.
+export function wetlandPlants({ geo, mats }, variant, random) {
+  if (variant === 'alligator' && !geo.cypress) {
+    const shape = specimen('cypress', random)
+    geo.cypress = shape.foliage
+    geo.cypressBark = shape.bark
+    mats.cypress = mats.tree
+    mats.cypressBark = mats.treeBark
+    const reed = surface()
+    const bands = [
+      [0, 0.008],
+      [0.81, 0.006],
+      [0.82, 0.018],
+      [1, 0.016],
+      [1.01, 0.004],
+      [1.05, 0.001],
+    ]
+    for (const [j, [y, r]] of bands.entries()) {
+      for (let k = 0; k <= 6; k++) {
+        const i = reed.vertex(radial((tau * k) / 6, r, y), 0, 0, j < 2 ? 1 : 0.24)
+        if (j && k) reed.quad(i - 8, i - 1, i, i - 7)
+      }
+    }
+    geo.cattail = reed.geometry()
+    mats.cattail = mats.bloom
+  }
+  if (variant === 'gharial' || geo.lily) return
+  const leaf = surface()
+  for (let k = 0; k <= 28; k++) {
+    const a = 0.21 + ((tau - 0.42) * k) / 28
+    const r = 1 + 0.04 * sin(9 * a) + 0.025 * cos(13 * a)
+    for (let j = 0; j <= 2; j++) {
+      const t = j / 2
+      const p = radial(a, r * t, t * t * (0.075 + 0.032 * sin(a * 5)))
+      const i = leaf.vertex(p, 0, 0, 0.43 + 0.55 * t + (k % 2 ? 0.08 : 0))
+      if (j && k) leaf.quad(i - 4, i - 1, i, i - 3)
+    }
+  }
+  geo.lily = leaf.geometry()
+  mats.lily = mats.bloom
+  const petals = surface()
+  for (let k = 0; k < 18; k++) {
+    const a = k * 2.4,
+      f = k / 18
+    for (let j = 0; j <= 4; j++) {
+      const t = j / 4
+      const p = radial(a, (1 - 0.84 * f) * t, t * t * 0.43 + t * f)
+      for (let s = -1; s <= 1; s++) {
+        const w = sin(t * PI) * 0.24
+        const i = petals.vertex(
+          p.clone().add(radial(a + PI / 2, w * s, w * abs(s) * 0.57)),
+          0,
+          0,
+          0.37 + 1.29 * t
+        )
+        if (j && s > -1) petals.quad(i - 4, i - 1, i, i - 3)
+      }
+    }
+  }
+  geo.lotus = petals.geometry()
+  mats.lotus = mats.bloom
 }

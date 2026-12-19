@@ -1,11 +1,20 @@
 // Run against a local preview or a deployed Pages build via ZOO_URL.
+// The full behavioral regression uses the original zoo. Forks exercise the
+// same UI with the models, map order, labels and menus in their own config.
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
-import { habitats } from '../src/simulation.js'
+import { isDeepStrictEqual } from 'node:util'
+import { fieldRecord } from '../src/fieldGuide.js'
+import { hasVoice } from '../src/calls.js'
+import { standardZoo } from '../src/exhibits.js'
+import { cover, habitats, title } from '../src/simulation.js'
 
+const original = isDeepStrictEqual(habitats, standardZoo.habitats)
+const number = (n) => String(n).padStart(2, '0')
+const counter = (i) => number(i + 1) + ' / ' + number(habitats.length)
 const browser = await chromium.launch({
   channel: process.env.CHROME_CHANNEL || 'chrome',
-  args: ['--enable-unsafe-swiftshader'],
+  args: ['--enable-unsafe-swiftshader', '--disable-gpu-shader-disk-cache', '--disk-cache-size=1'],
 })
 const url = process.env.ZOO_URL || 'http://localhost:4173/'
 const errors = []
@@ -18,33 +27,110 @@ try {
   })
   page.on('response', (r) => {
     if (r.status() >= 400) errors.push(r.status() + ' ' + r.url())
-    if (r.ok() && r.url().endsWith('.glb')) models.add(r.url())
+    if (r.ok() && /\.glb$/i.test(r.url())) models.add(decodeURIComponent(new URL(r.url()).pathname))
   })
+  const assetCount = () =>
+    page.evaluate(
+      () =>
+        performance.getEntriesByType('resource').filter((r) => /\.(glb|bin|webp|gltf)$/i.test(r.name)).length
+    )
+  const view = page.locator('#camera span')
+  const stops = page.locator('#stops button')
+  async function assertStop(i) {
+    const h = habitats[i]
+    assert.equal(await page.locator('h1').textContent(), h.name)
+    assert.equal(await page.locator('#place').textContent(), h.place)
+    assert.equal(await page.locator('#species').textContent(), h.latin)
+    assert.equal(await page.locator('#play span').textContent(), 'Play as ' + h.play)
+    assert.equal(await page.locator('#count').textContent(), counter(i))
+    assert.equal(await stops.nth(i).getAttribute('aria-current'), 'true')
+    assert.ok(await page.locator('#play').isEnabled())
+    assert.ok(await page.locator('#feed').isEnabled())
+  }
+
   await page.goto(url, { waitUntil: 'domcontentloaded' })
+  const loading = await page.evaluate(() => ({
+    visible: !!document.querySelector('#loading').getClientRects().length,
+    locked: document.querySelector('#hud').inert,
+    progress: document.querySelector('#progress').position,
+  }))
+  assert.ok(loading.visible && loading.locked, 'Keep the HUD inactive while the loading screen is up')
+  assert.ok(loading.progress > 0 && loading.progress < 1, 'Show loading progress before entry')
   await page.waitForSelector('#loading', { state: 'hidden', timeout: 60000 })
   assert.equal(await page.locator('#error').isVisible(), false, errors.join('\n'))
-  const initialRequests = await page.evaluate(
-    () => performance.getEntriesByType('resource').filter((r) => /\.(glb|bin|webp|gltf)$/.test(r.name)).length
-  )
-  assert.equal(models.size, 8, 'All eight animal models should be ready before entry')
+  assert.equal(await page.title(), title.replace(/\s+/g, ' ') + ' — Wildlife Explorer')
+  if (cover) {
+    await page.locator('#portrait').evaluate((img) => img.decode())
+    assert.equal(await page.locator('#loading .credit strong').textContent(), cover.species)
+    assert.equal(await page.locator('#loading .credit em').textContent(), cover.latin)
+  }
   assert.equal(await page.locator('#progress').getAttribute('value'), '100')
-  const view = page.locator('#camera span')
+  assert.equal(await page.locator('#percent').textContent(), '100%')
+  assert.equal(await page.locator('#hud').evaluate((hud) => hud.inert), false)
+  const initialRequests = await assetCount()
+  const required = new Set()
+  for (const h of habitats) {
+    if (h.model) required.add(h.model.src)
+    else if (h.id !== 'hammerhead') required.add('animals/' + h.id + '.glb')
+    if (h.live?.includes('Live chicken')) required.add('animals/chicken.glb')
+    if (h.live?.includes('Deer')) required.add('animals/deer.glb')
+  }
+  const expectedModels = new Set(
+    [...required].map((path) => decodeURIComponent(new URL(path, page.url()).pathname))
+  )
+  if (original) assert.equal(models.size, 8, 'All eight animal models should be ready before entry')
+  assert.deepEqual(models, expectedModels, 'Load exactly the selected models and prey before entry')
+  assert.equal(await stops.count(), habitats.length)
+  await assertStop(0)
+  await page.click('#map')
+  const previews = page.locator('#stops button canvas')
+  assert.equal(await previews.count(), habitats.length)
+  assert.ok(
+    await previews.evaluateAll((images) =>
+      images.every((canvas) => {
+        const ctx = canvas.getContext('2d')
+        const { width, height } = canvas
+        if (!ctx || !width || !height) return false
+        const pixels = new Uint32Array(ctx.getImageData(0, 0, width, height).data.buffer)
+        return pixels.some((pixel) => pixel !== pixels[0])
+      })
+    ),
+    'Each stop should show a rendered preview'
+  )
+  await page.click('#close')
+
+  await page.click('#hide')
+  await page.waitForSelector('body.clean', { state: 'attached' })
+  await page.mouse.move(260, 210)
+  await page.mouse.down()
+  await page.mouse.move(360, 215, { steps: 4 })
+  await page.mouse.up()
+  assert.ok(await page.locator('body.clean').count(), 'Drag without restoring the interface')
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('body:not(.clean)', { state: 'attached' })
+  await page.keyboard.press('i')
+  await page.waitForSelector('body.clean', { state: 'attached' })
+  await page.keyboard.press('i')
+  await page.waitForSelector('body:not(.clean)', { state: 'attached' })
+
+  if (habitats.length > 1) {
+    await page.keyboard.press('ArrowLeft')
+    await assertStop(habitats.length - 1)
+    await page.keyboard.press('ArrowRight')
+    await assertStop(0)
+  }
+  await page.click('#help')
+  assert.equal(await page.locator('#bindings section').count(), 3)
+  await page.click('#close')
   let stop = 0
-  for (const change of [1, 1, -1, 1, 1, 1, 1, 1, 1]) {
+  const switches = habitats.length > 1 ? [1, 1, -1, ...Array(habitats.length - 1).fill(1)] : []
+  for (const change of switches) {
     stop = (stop + change + habitats.length) % habitats.length
     await page.click(change > 0 ? '#next' : '#prev')
-    assert.equal(await page.locator('h1').textContent(), habitats[stop].name)
-    assert.ok(await page.locator('#play').isEnabled())
+    await assertStop(stop)
   }
-  assert.equal(
-    await page.evaluate(
-      () =>
-        performance.getEntriesByType('resource').filter((r) => /\.(glb|bin|webp|gltf)$/.test(r.name)).length
-    ),
-    initialRequests,
-    'navigation requested more assets'
-  )
-  console.log('All models preloaded and nine rapid switches completed without asset requests')
+  assert.equal(await assetCount(), initialRequests, 'navigation requested more assets')
+  console.log('Models preloaded and', switches.length, 'rapid switches completed without asset requests')
   assert.equal(await view.textContent(), 'Visitor')
   await page.click('#camera')
   await page.locator('#cameraList button').nth(3).click()
@@ -55,58 +141,68 @@ try {
   await page.click('#sound')
   await page.click('#play')
   assert.equal(await view.textContent(), 'Orbit')
-  await page.click('#feed')
-  await page.getByRole('button', { name: 'Chicken', exact: true }).click()
-  for (const state of ['Chasing', 'Death roll', 'Floating']) {
-    await page.waitForFunction((s) => document.querySelector('#species').textContent === s, state, {
-      timeout: 40000,
-    })
-    console.log('Crocodile', state)
+  if (original) {
+    await page.click('#feed')
+    await page.getByRole('button', { name: 'Chicken', exact: true }).click()
+    for (const state of ['Chasing', 'Death roll', 'Floating']) {
+      await page.waitForFunction((s) => document.querySelector('#species').textContent === s, state, {
+        timeout: 40000,
+      })
+      console.log('Crocodile', state)
+    }
   }
   await page.keyboard.press('c')
   assert.equal(await view.textContent(), 'Follow')
   await page.keyboard.press('e')
   await page.click('#sound')
-  // Return to a known heading, then walk in both directions across the boundary.
-  await page.click('#next')
-  await page.click('#prev')
-  for (const [key, index] of [
-    ['d', 1],
-    ['a', 0],
-  ]) {
-    await page.keyboard.down('Shift')
-    await page.keyboard.down(key)
-    await page.waitForFunction(
-      (name) => document.querySelector('h1').textContent === name,
-      habitats[index].name
-    )
-    await page.keyboard.up(key)
-    await page.keyboard.up('Shift')
+
+  // The counter distinguishes repeated exhibits even when the names match.
+  async function walkBoundary(left) {
+    await page.click('#map')
+    await stops.nth(left).click()
+    for (const [key, index] of [
+      ['d', left + 1],
+      ['a', left],
+    ]) {
+      await page.keyboard.down('Shift')
+      await page.keyboard.down(key)
+      await page.waitForFunction(
+        (value) => document.querySelector('#count').textContent === value,
+        counter(index)
+      )
+      await page.keyboard.up(key)
+      await page.keyboard.up('Shift')
+      await assertStop(index)
+    }
   }
-  // Walk through the former end wall to the new reef and back.
-  await page.click('#map')
-  await page.locator('#stops button').nth(5).click()
-  for (const [key, index] of [
-    ['d', 6],
-    ['a', 5],
-  ]) {
-    await page.keyboard.down('Shift')
-    await page.keyboard.down(key)
-    await page.waitForFunction(
-      (name) => document.querySelector('h1').textContent === name,
-      habitats[index].name
-    )
-    await page.keyboard.up(key)
-    await page.keyboard.up('Shift')
-    assert.equal(await page.locator('#count').textContent(), '0' + (index + 1) + ' / 07')
-  }
-  console.log('Walked between the two aquariums in both directions')
+  if (habitats.length > 1) await walkBoundary(0)
+  const tanks = habitats.findIndex((h, i) => h.ocean && habitats[i + 1]?.ocean)
+  if (tanks > 0) await walkBoundary(tanks)
+  if (tanks >= 0) console.log('Walked between the two aquariums in both directions')
+
   await page.setViewportSize({ width: 390, height: 844 })
+  let toggles = 0
   for (const [i, h] of habitats.entries()) {
     await page.tap('#map')
-    await page.locator('#stops button').nth(i).tap()
+    await stops.nth(i).tap()
     await page.waitForSelector('#play:enabled')
-    assert.equal(await page.locator('h1').textContent(), h.name)
+    await assertStop(i)
+    await page.tap('#learn')
+    assert.equal(await page.locator('#common').textContent(), h.name)
+    assert.equal(await page.locator('#latin').textContent(), h.latin)
+    const record = fieldRecord(h)
+    for (const note of record.notes) {
+      assert.equal(await page.locator('#note').textContent(), note)
+      if (record.notes.length > 1) await page.tap('#nextNote')
+    }
+    assert.equal(await page.isVisible('#listen'), hasVoice(h))
+    if (hasVoice(h)) {
+      await page.tap('#listen')
+      await page.waitForSelector('#listen[aria-pressed=true]', { timeout: 5000 })
+    }
+    await page.tap('#observe')
+    assert.equal(await view.textContent(), { 1: 'Follow', 2: 'Close-up', 4: 'Overhead' }[record.view])
+    if (hasVoice(h)) await page.tap('#sound')
     await page.tap('#camera')
     const cameras = page.locator('#cameraList button')
     assert.equal(await cameras.count(), 5)
@@ -120,17 +216,18 @@ try {
     await page.tap('#feed')
     const options = page.locator('#foods button')
     assert.deepEqual(await options.allTextContents(), [...(h.live || []), ...h.food])
-    if (i === 0 || i === 1) {
+    if (h.live && toggles < 2) {
       const toggle = page.locator('#mealEffects')
-      assert.equal(await toggle.isChecked(), i === 0)
+      assert.equal(await toggle.isChecked(), toggles === 0)
       await toggle.tap()
-      assert.equal(await toggle.isChecked(), i !== 0)
+      assert.equal(await toggle.isChecked(), toggles !== 0)
+      toggles++
     }
     const rect = await page.locator('#foods').boundingBox()
     assert.ok(rect.x >= 0 && rect.x + rect.width <= 390, h.name + ' menu offscreen')
     await options.first().tap()
     await page.waitForSelector('#feed:disabled', { timeout: 5000 })
-    if (h.live) {
+    if (original && h.live) {
       await page.waitForFunction(
         () =>
           ['Watching', 'Tracking', 'Stalking', 'Chasing'].includes(
@@ -148,24 +245,34 @@ try {
         { timeout: 30000 }
       )
     }
-    await page.waitForFunction(() => document.querySelector('#species').textContent === 'Feeding', null, {
-      timeout: 45000,
-    })
-    if (h.live && !h.ocean) {
-      await page.waitForFunction(() => document.getElementById('toast').textContent.includes('caught the'))
+    if (original) {
+      await page.waitForFunction(() => document.querySelector('#species').textContent === 'Feeding', null, {
+        timeout: 45000,
+      })
+      if (h.live && !h.ocean) {
+        await page.waitForFunction(() => document.getElementById('toast').textContent.includes('caught the'))
+      }
+      await page.waitForSelector('#feed:enabled', { timeout: 30000 })
     }
-    await page.waitForSelector('#feed:enabled', { timeout: 30000 })
     await page.tap('#leave')
     assert.equal(await view.textContent(), 'Visitor')
     console.log(h.name, 'loaded and playable')
   }
-  await page.tap('#next')
-  await page.keyboard.press('h')
-  assert.equal(await view.textContent(), 'Follow')
-  await page.keyboard.down('w')
-  await page.waitForFunction(() => document.querySelector('#camera span').textContent === 'Visitor')
-  await page.keyboard.up('w')
-  assert.equal(models.size, 8)
+  if (habitats.length > 1) await page.tap('#next')
+  const live = habitats.findIndex((h) => h.live)
+  if (live !== -1) {
+    if (live !== 0 || habitats.length === 1) {
+      await page.tap('#map')
+      await stops.nth(live).tap()
+    }
+    await page.waitForSelector('#feed:enabled')
+    await page.keyboard.press('h')
+    assert.equal(await view.textContent(), 'Follow')
+    await page.keyboard.down('w')
+    await page.waitForFunction(() => document.querySelector('#camera span').textContent === 'Visitor')
+    await page.keyboard.up('w')
+  }
+  assert.deepEqual(models, expectedModels)
   assert.deepEqual(errors, [])
   console.log('Tour passed', url)
 } finally {

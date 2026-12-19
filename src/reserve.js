@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { smooth } from './simulation.js'
+import { smooth, habitats, extent, nearest } from './simulation.js'
 import { plant } from './botany.js'
 
 const { cos, sin, abs, PI, max } = Math
@@ -45,7 +45,12 @@ function atmosphere(random) {
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
-      uniforms: { clock: { value: 0 }, noiseMap: { value: tex } },
+      uniforms: {
+        clock: { value: 0 },
+        noiseMap: { value: tex },
+        immersion: { value: 0 },
+        haze: { value: new T.Color() },
+      },
       vertexShader: `
       varying vec3 direction;
       void main(){
@@ -57,6 +62,8 @@ function atmosphere(random) {
       varying vec3 direction;
       uniform sampler2D noiseMap;
       uniform float clock;
+      uniform float immersion;
+      uniform vec3 haze;
       float weather(vec2 uv){
         float cloud=0.;
         float amp=.51;
@@ -79,7 +86,7 @@ function atmosphere(random) {
         vec3 white=mix(vec3(.63,.78,.98),vec3(3.76,3.8,3.35),smoothstep(.44,.71,m));
         c=mix(c,white,cloud*.92);
         c+=vec3(1.,.87,.59)*(.31*pow(l,6.)+2.1*pow(l,36.)+7.*pow(l,620.)+18.*smoothstep(.99993,.99999,l));
-        gl_FragColor=vec4(c,1.);
+        gl_FragColor=vec4(mix(c,haze,immersion),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -89,8 +96,8 @@ function atmosphere(random) {
   sky.renderOrder = 90
   return sky
 }
-function terrain(x, z) {
-  const side = max(0, -24 - x, x - 216)
+function terrain(x, z, west, east) {
+  const side = max(0, west - x, x - east)
   const edge = max(z - 8, -z - 44, side)
   const g = sin(0.157 * x + 0.08 * z) + 0.61 * cos(0.28 * z - 0.16 * x) + 0.18 * sin(0.81 * x + 0.51 * z)
   const ridge =
@@ -103,15 +110,21 @@ function terrain(x, z) {
     smooth((edge - 37) / 43) * (5 + 3.7 * g)
   )
 }
-function slopes(textures) {
-  const g = new T.PlaneGeometry(480, 240, 148, 82).rotateX(-PI / 2).translate(100, 0, -12)
+function slopes(textures, west, east) {
+  const width = east - west + 240
+  // The outdoor terrain remains visible while approaching an aquarium.
+  // Cut it below the seabed, allowing one grid cell for interpolation.
+  const tanks = habitats.filter((h) => h.ocean).map((h) => ({ x: h.x, half: extent(h).width / 2 + 3.25 }))
+  const g = new T.PlaneGeometry(width, 240, Math.ceil(width / 3.25), 82)
+    .rotateX(-PI / 2)
+    .translate((west + east) / 2, 0, -12)
   const pos = g.attributes.position,
     colors = [],
     shade = new T.Color()
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i),
       z = pos.getZ(i),
-      y = terrain(x, z)
+      y = z < 3 && tanks.some((t) => abs(x - t.x) < t.half) ? -14 : terrain(x, z, west, east)
     pos.setY(i, y)
     const u = sin(x * 0.31 + z * 0.22) + 0.38 * cos(z * 0.71 - x * 0.14)
     shade.set(y > 14 ? 0x596846 : y < 6 ? 0x597239 : 0x4c7041).multiplyScalar(0.91 + 0.22 * u)
@@ -124,7 +137,7 @@ function slopes(textures) {
 }
 // Plant both sides of the outdoor gallery in actual world coordinates.
 // Independent batches along the trail keep distant patches out of the draw.
-function thicket(x0, z0, data, batch, random) {
+function thicket(x0, z0, data, batch, random, west, east) {
   const patch = new T.Group()
   const { add, finish } = batch(patch, data)
   const near = z0 > 0
@@ -139,20 +152,39 @@ function thicket(x0, z0, data, batch, random) {
     const x = x0 + random(-16, 16)
     const z = z0 + (near ? 1 : -1) * random(1, 23)
     const r = random(1.74, 3.93)
-    const kind = !near && x > 76 && x < 166 && j % 2 ? 'acacia' : j % 5 === 0 ? 'tree' : 'scrub'
-    grow(kind, x, terrain(x, z) - 0.75, z, r, random(0.74, 1.42), kind === 'acacia' ? 0xc7a964 : pick(deep))
+    const h = habitats[nearest(x)]
+    if (!near && h.ocean) continue
+    const dry = h.id === 'lion' || h.id === 'elephant'
+    const kind = !near && dry && j % 2 ? 'acacia' : j % 5 === 0 ? 'tree' : 'scrub'
+    grow(
+      kind,
+      x,
+      terrain(x, z, west, east) - 0.75,
+      z,
+      r,
+      random(0.74, 1.42),
+      kind === 'acacia' ? 0xc7a964 : pick(deep)
+    )
   }
   if (near) {
     for (let j = 0; j < 11; j++) {
       const x = x0 + random(-15, 15),
         z = random(11.6, 16.4)
       const kind = j % 3 ? 'palm' : 'tree'
-      grow(kind, x, terrain(x, z) - 0.17, z, random(1.19, 2.33), random(0.92, 1.61), pick(bright))
+      grow(kind, x, terrain(x, z, west, east) - 0.17, z, random(1.19, 2.33), random(0.92, 1.61), pick(bright))
     }
     for (let j = 0; j < 18; j++) {
       const x = x0 + random(-16, 16),
         z = random(11.1, 14.5)
-      grow('scrub', x, terrain(x, z) - 0.39, z, random(0.91, 1.64), random(0.53, 1.03), pick(deep))
+      grow(
+        'scrub',
+        x,
+        terrain(x, z, west, east) - 0.39,
+        z,
+        random(0.91, 1.64),
+        random(0.53, 1.03),
+        pick(deep)
+      )
     }
     for (let j = 0; j < 34; j++) {
       const x = x0 + random(-16, 16),
@@ -197,14 +229,17 @@ function thicket(x0, z0, data, batch, random) {
       }
     }
   }
-  if (x0 === -32 && near) {
+  for (const side of [-1, 1]) {
+    if (side < 0 ? habitats[0].ocean : habitats.at(-1).ocean) continue
+    const edge = side < 0 ? west : east
+    if (!near || x0 !== Math.round((edge + side * 8) / 32) * 32) continue
     for (let j = 0; j < 60; j++) {
-      const x = random(-53, -27),
+      const x = edge + side * random(3, 29),
         z = random(-60, 10)
       grow(
         j % 2 ? 'tree' : 'scrub',
         x,
-        terrain(x, z) - 0.56,
+        terrain(x, z, west, east) - 0.56,
         z,
         random(1.32, 3.76),
         random(0.95, 1.64),
@@ -220,22 +255,30 @@ function thicket(x0, z0, data, batch, random) {
 }
 
 export function reserve(scene, data, batch, random) {
+  const outdoor = habitats.filter((h) => !h.ocean)
+  if (!outdoor.length) return () => {}
+  const west = outdoor[0].x - extent(outdoor[0]).width / 2
+  const east = outdoor.at(-1).x + extent(outdoor.at(-1)).width / 2
   const landscape = new T.Group()
   const sky = atmosphere(random(218))
-  landscape.add(sky, slopes(data.textures))
+  landscape.add(sky, slopes(data.textures, west, east))
   const groves = []
-  for (let x = -64; x <= 288; x += 32) {
+  for (let x = Math.floor((west - 64) / 32) * 32; x < east + 75; x += 32) {
+    // Shore galleries are enclosed. Only plant the outdoor portions.
+    if (!outdoor.some((h) => abs(h.x - x) < 75 + extent(h).width / 2)) continue
     for (const z of [14, -46]) {
-      const patch = thicket(x, z, data, batch, random(20130 + x - z))
+      const patch = thicket(x, z, data, batch, random(20130 + x - z), west, east)
       landscape.add(patch)
       groves.push({ x, patch })
     }
   }
   scene.add(landscape)
-  return (x, time, ocean) => {
-    landscape.visible = !ocean
-    if (ocean) return
+  return (x, time, immersion) => {
+    landscape.visible = immersion < 1
+    if (!landscape.visible) return
     sky.material.uniforms.clock.value = time
+    sky.material.uniforms.immersion.value = immersion
+    sky.material.uniforms.haze.value.copy(scene.fog.color)
     for (const { x: cx, patch } of groves) patch.visible = abs(x - cx) < 75
   }
 }

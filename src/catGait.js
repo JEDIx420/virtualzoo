@@ -43,7 +43,8 @@ function makeLeg(bones, fore, side) {
     const c = cos(yaw),
       s = sin(yaw)
     const floor = (x, z) => (h ? ground(h, x, z) : y)
-    const reset = px === undefined || time < prevTime || hypot(x - prevX, z - prevZ) > 0.94
+    const reset =
+      px === undefined || time < prevTime || time - prevTime > 0.24 || hypot(x - prevX, z - prevZ) > 0.94
     prevX = x
     prevZ = z
     prevTime = time
@@ -124,39 +125,48 @@ function makeLeg(bones, fore, side) {
     const swing = lifting ? sin(PI * air) ** 2 : 0
     const elevation = (0.109 + 0.142 * run) * swing * (0.44 + 0.56 * motion)
     const toe = lifting ? -0.54 * sin(circle * air) * sin(PI * air) : 0
+    // A resting cat reaches with each forepaw and tucks the hind toes
+    // beneath the belly. Move the contact itself, before the two-link IK.
+    const fold = smooth(((a.rest || 0) - (fore ? 0.11 : 0.04) - side * 0.038) / 0.84)
+    const adjust = sin(PI * fold) ** 2
+    const goalForward = fore ? 0.936 - side * 0.031 : -0.224 + side * 0.026
+    const width = side * (fore ? 0.143 : 0.197)
+    const rx = px + (x + c * goalForward - s * width - px) * fold
+    const rz = pz + (z + s * goalForward + c * width - pz) * fold
     const cx = cos(pyaw),
       sz = sin(pyaw)
     const pitch = clamp(
-      (floor(px + 0.095 * cx, pz + 0.095 * sz) - floor(px - 0.095 * cx, pz - 0.095 * sz)) / 0.19,
+      (floor(rx + 0.095 * cx, rz + 0.095 * sz) - floor(rx - 0.095 * cx, rz - 0.095 * sz)) / 0.19,
       -0.26,
       0.26
     )
     const bank = clamp(
-      (floor(px + 0.07 * sz, pz - 0.07 * cx) - floor(px - 0.07 * sz, pz + 0.07 * cx)) / 0.14,
+      (floor(rx + 0.07 * sz, rz - 0.07 * cx) - floor(rx - 0.07 * sz, rz + 0.07 * cx)) / 0.14,
       -0.24,
       0.24
     )
-    const height = floor(px, pz)
+    const height = floor(rx, rz)
     paw.position.set(
-      c * (px - x) + s * (pz - z),
-      pad.y + height - y + elevation - spineBob,
-      -s * (px - x) + c * (pz - z)
+      c * (rx - x) + s * (rz - z),
+      pad.y + height - y + elevation + 0.043 * adjust - spineBob,
+      -s * (rx - x) + c * (rz - z)
     )
     paw.rotation.set(bank * (1 - swing), angle(yaw - pyaw), pitch * (1 - swing) + toe, 'YZX')
-    contact.planted = !lifting
-    contact.x = px
-    contact.z = pz
+    contact.planted = !lifting && adjust < 0.01
+    contact.x = rx
+    contact.z = rz
     contact.y = height
-    contact.load = 1 - swing
+    contact.load = (1 - swing) * (1 - adjust)
     const stride = paw.position.x - base.x
     // The feline scapula slides along the rib cage. The hock remains raised
     // as the toes leave the ground and folds backward under the pelvis.
     upper.position.set(
-      base.x + clamp(stride * (fore ? 0.34 : 0.22), -0.19, 0.19),
-      base.y + body - spineBob + 0.029 * swing,
+      base.x + clamp(stride * (fore ? 0.34 : 0.22), -0.19, 0.19) + (fore ? 0.093 : 0) * fold,
+      base.y + body - spineBob + 0.029 * swing + (fore ? 0.036 : 0.025) * fold,
       base.z + 0.15 * (paw.position.z - base.z)
     )
-    const metacarpal = clamp((fore ? 0.15 : 0.39) + stride * 0.75 + swing * (fore ? -0.68 : 0.43), -0.88, 1.2)
+    const flexion = clamp((fore ? 0.15 : 0.39) + stride * 0.75 + swing * (fore ? -0.68 : 0.43), -0.88, 1.2)
+    const metacarpal = flexion + ((fore ? 1.48 : 1.49) - flexion) * fold
     hock.position.copy(paw.position)
     hock.position.x -= l2 * sin(metacarpal)
     hock.position.y += l2 * cos(metacarpal)
@@ -171,7 +181,7 @@ function makeLeg(bones, fore, side) {
     line.normalize()
     const along = (l0 * l0 - l1 * l1 + d * d) / (2 * d),
       bend = Math.sqrt(max(0, l0 * l0 - along * along))
-    pole.set(fore ? -1 : 1, 0, 0.16 * side)
+    pole.set(fore ? -1 : 1, 0, (0.16 + 0.23 * fold) * side)
     pole.addScaledVector(line, -pole.dot(line)).normalize()
     knee.position.copy(upper.position).addScaledVector(line, along).addScaledVector(pole, bend)
     for (let i = 0; i < 3; i++) {
@@ -190,7 +200,8 @@ export function gait(bones) {
     contacts: legs.map((leg) => leg.contact),
     advance(a, dt) {
       const { x = 0, z = 0, yaw = 0, speed, turn, time } = a
-      const jump = prevX === undefined || time < prevTime || hypot(x - prevX, z - prevZ) > 0.94
+      const jump =
+        prevX === undefined || time < prevTime || time - prevTime > 0.24 || hypot(x - prevX, z - prevZ) > 0.94
       const delta = jump ? 0 : hypot(x - prevX, z - prevZ, 0.55 * angle(yaw - prevYaw))
       prevX = x
       prevZ = z
@@ -199,14 +210,16 @@ export function gait(bones) {
       const pace = dt > 0 && !jump ? delta / dt : hypot(speed, turn * 0.55)
       g.pace = pace
       if (jump) {
-        g.motion = 0
-        g.run = 0
+        g.motion = smooth(pace / 0.42)
+        g.run = smooth((pace - 1.5) / 2.36)
       }
       g.run = damp(g.run, smooth((pace - 1.5) / 2.36), 6.8, dt)
       g.motion = damp(g.motion, smooth(pace / 0.42), 12, dt)
       const stride = min(1.17 + 1.21 * g.run, 0.74 + pace * 0.43)
       g.rate = max(0.89, pace / stride)
-      g.phase = jump ? 0 : (g.phase + delta / min(stride, max(0.04, pace / 0.89))) % 1
+      // After an unobserved interval rebuild the gait from real travel.
+      const distance = min(stride, max(0.04, pace / 0.89))
+      g.phase = jump ? ((a.distance || 0) / stride) % 1 : (g.phase + delta / distance) % 1
       return g
     },
     solve(a, dt, front, back) {

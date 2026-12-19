@@ -173,12 +173,16 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
     slope = 0
   function update(dt, a) {
     const { time: t, turn, bite, eat, meal } = a
-    if (t < previous) {
+    if (t < previous || t - previous > 0.24) {
       glance = neckTurn = tension = tip = slope = 0
     }
     previous = t
     const g = feet.advance(a, dt)
     const { motion, run, phase } = g
+    // Settle on the hindquarters first. Lower the chest between extended
+    // forelegs, leaving the head free to scan the enclosure and breathe.
+    const folded = smooth((a.rest || 0) / 0.87)
+    const reclining = smooth(((a.rest || 0) - 0.18) / 0.82)
     const step = phase * tau,
       still = 1 - motion
     const live = meal?.live
@@ -213,6 +217,7 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
     const load = Math.cos(step * 2 - 0.26)
     const gather = run * motion * cos(step + 0.81)
     const front =
+      -(tiger ? 0.41 : 0.469) * reclining +
       0.098 * launch -
       0.074 * stalking -
       0.061 * brace +
@@ -225,7 +230,8 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
       motion * (-0.024 * load * (1 - run) - 0.063 * run * cos(step + 1.95)) +
       0.021 * push
     const back =
-      -0.045 * stalking -
+      -(tiger ? 0.479 : 0.529) * folded -
+      0.045 * stalking -
       0.059 * launch -
       0.037 * brace +
       -0.43 * slope +
@@ -266,6 +272,8 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
     Neck.position.y = neckRest.y - 0.04 * reach + reach * clamp(slopeAt(1.11) - slope * 0.52, -0.13, 0.13)
     Neck.rotation.x = 0
     Neck.rotation.z =
+      -0.33 * reclining -
+      0.075 * reclining * sigh +
       0.089 * launch -
       0.115 * stalking +
       0.56 * slope -
@@ -302,6 +310,7 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
         0.132 * cos(wave) + 0.063 * tip + 0.11 * flick * (i / 6) ** 3 + 0.09 * motion * sin(step - i * 0.39)
       segment.rotation.z =
         (tiger ? -0.079 : -0.012) -
+        (i < 3 ? (tiger ? 0.206 : 0.15) * folded : 0) -
         0.115 * run -
         0.039 * motion -
         0.019 * sin(wave) -

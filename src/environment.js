@@ -91,7 +91,7 @@ async function assets() {
   mats.soil.map = mats.soil.map.clone()
   mats.soil.map.repeat.set(7.5, 2)
   mats.concrete = new T.MeshStandardMaterial({ color: 0x243036, roughness: 0.78 })
-  return { textures, geo, mats, floors }
+  return { textures, geo, mats, floors, terrain: [] }
 }
 
 // A sphere around a long planted strip also encloses the camera on the
@@ -147,6 +147,8 @@ function batch(parent, { geo, mats }) {
         'lamp',
         'marine',
         'pebble',
+        'lily',
+        'lotus',
         'bamboo',
         'young',
         'scrub',
@@ -158,7 +160,7 @@ function batch(parent, { geo, mats }) {
   return { add, finish }
 }
 // Short-range occlusion under each torso complements the directional shadow.
-function groundShade(material, i, parent, textures) {
+function groundShade(material, i, parent, textures, bank) {
   const pose = new T.Vector4(0, 0, 1, 0)
   const members = Array.from({ length: 4 }, () => new T.Vector4(100, 100, 1, 0))
   const pads = Array.from({ length: 20 }, () => new T.Vector4(0, 0, 0, [0.19, 0.15, 0.16, 0.35, 0.24][i]))
@@ -173,18 +175,21 @@ function groundShade(material, i, parent, textures) {
   parent.userData.pose = pose
   parent.userData.pads = pads
   parent.userData.members = members
+  const ledge = i === 1 || i === 2
+  material.customProgramCacheKey = () => (ledge ? 'rock-shelf' : 'terrain')
   material.onBeforeCompile = (shader) => {
     shader.uniforms.auxGround = {
-      value:
-        textures[
-          i === 1 || i === 0
-            ? 'grass_ground_Diffuse'
-            : i === 4
-              ? 'coast_sand_02_Diffuse'
-              : i === 3
-                ? 'dry_ground_01_Diffuse'
-                : 'brown_mud_rocks_01_Diffuse'
-        ],
+      value: bank
+        ? textures[bank.aux + '_Diffuse']
+        : textures[
+            i === 1 || i === 0
+              ? 'grass_ground_Diffuse'
+              : i === 4
+                ? 'coast_sand_02_Diffuse'
+                : i === 3
+                  ? 'dry_ground_01_Diffuse'
+                  : 'brown_mud_rocks_01_Diffuse'
+          ],
     }
     shader.uniforms.pose = { value: pose }
     shader.uniforms.pads = { value: pads }
@@ -196,6 +201,19 @@ function groundShade(material, i, parent, textures) {
         '#include <begin_vertex>',
         '#include <begin_vertex>\ngroundPoint=position.xz;'
       )
+    if (ledge) {
+      shader.uniforms.rock = { value: textures.rock_face_03_Diffuse }
+      shader.fragmentShader =
+        'uniform sampler2D rock;\n' +
+        shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+        float ledge = length((groundPoint + vec2(2.75,6.2))/vec2(3.55,2.5));
+        float worn = 1. - smoothstep(.7,1.04,ledge + .15*stripe);
+        vec3 slab = texture2D(rock, groundPoint*.22 + .021*stripe).rgb;
+        diffuseColor.rgb = mix(diffuseColor.rgb,slab*vec3(1.18,1.04,.89),worn);`
+        )
+    }
     shader.fragmentShader =
       'uniform sampler2D auxGround;\n' +
       shader.fragmentShader.replace(
@@ -246,14 +264,17 @@ function groundShade(material, i, parent, textures) {
       )
   }
 }
-function landscape(parent, h, i, assets) {
-  const { textures, floors } = assets
+function terrainGeometry(h, i) {
   const { width, depth } = extent(h)
   const g = new T.PlaneGeometry(width, depth, 145, 129).rotateX(-PI / 2)
   g.translate(0, 0, -depth / 2)
   const p = g.attributes.position,
     uv = g.attributes.uv,
-    col = []
+    col = new Float32Array(p.count * 3)
+  const groundColor = new T.Color([0xfce7c5, 0xd6d9b0, 0xffce8c, 0xf0d7ad, 0xcfc9a0, 0x5fc8cc, 0xd6dfbe][i])
+  const border = new T.Color(h.ocean ? 0x196483 : 0x737547)
+  const submerged = new T.Color(0x397971)
+  const c = new T.Color()
   for (let j = 0; j < p.count; j++) {
     const x = p.getX(j),
       z = p.getZ(j),
@@ -261,30 +282,43 @@ function landscape(parent, h, i, assets) {
     p.setY(j, y)
     uv.setXY(j, x / 3.7, z / 3.7)
     const edge = Math.max(smooth((Math.abs(x) - 14.4) / 7.3), smooth((-z - 24.5) / 13))
-    const c = new T.Color([0xfce7c5, 0xd6d9b0, 0xffce8c, 0xf0d7ad, 0xcfc9a0, 0x5fc8cc, 0xd6dfbe][i])
-    c.lerp(new T.Color(h.ocean ? 0x196483 : 0x737547), edge * 0.78)
+    c.copy(groundColor).lerp(border, edge * 0.78)
     c.multiplyScalar(0.95 + 0.07 * sin(x * 1.4 + z * 2.8) * cos(z * 1.87))
-    if (h.wet) c.lerp(new T.Color(0x397971), smooth((0.14 - y) * 2.6))
-    col.push(c.r, c.g, c.b)
+    if (h.wet) c.lerp(submerged, smooth((0.14 - y) * 2.6))
+    c.toArray(col, j * 3)
   }
-  g.setAttribute('color', new T.Float32BufferAttribute(col, 3))
+  g.setAttribute('color', new T.BufferAttribute(col, 3))
   g.computeVertexNormals()
-  const id = floors[h.ocean ? 0 : i]
+  return g
+}
+const banks = {
+  gharial: { floor: 'coast_sand_02', aux: 'dry_ground_01', tint: 0xfff1cb, sun: 0xffdeaf },
+  mugger: { floor: 'brown_mud_rocks_01', aux: 'grass_ground', tint: 0xefffdd, sun: 0xffeccb },
+  alligator: { floor: 'forest_ground_04', aux: 'brown_mud_rocks_01', tint: 0xd0dab9, sun: 0xffdda4 },
+}
+function landscape(parent, h, i, assets) {
+  const { textures, floors, terrain } = assets
+  // The simulation uses one height field per template. Share its indexed
+  // mesh and normals, including all four crocodilian banks.
+  const g = (terrain[i] ??= terrainGeometry(h, i))
+  const bank = banks[h.variant]
+  const id = bank?.floor ?? floors[h.ocean ? 0 : i]
   const mat = new T.MeshStandardMaterial({
+    color: bank?.tint ?? 0xffffff,
     map: textures[id + '_Diffuse'],
     normalMap: textures[id + '_nor_gl'],
     normalScale: new T.Vector2(0.63, 0.63),
     vertexColors: true,
     roughness: 0.91,
   })
-  if (!h.ocean) groundShade(mat, i, parent, textures)
+  if (!h.ocean) groundShade(mat, i, parent, textures, bank)
   mesh(parent, g, mat)
 }
 
 export async function buildWorld(scene) {
   const data = await assets()
   materials(data)
-  grow(data, rng(169))
+  if (habitats.some((h) => !h.ocean)) grow(data, rng(169))
   const park = reserve(scene, data, batch, rng)
   const waterColor = new T.Color(0x015b77)
   scene.environment = daylight()
@@ -296,17 +330,20 @@ export async function buildWorld(scene) {
   Object.assign(sun.shadow.camera, { near: 0.1, far: 88, left: -19, right: 19, top: 19, bottom: -19 })
   sun.shadow.normalBias = 0.019
   sun.shadow.bias = -0.00015
-  const water = estuary()
-  scene.add(water)
+  const water = habitats.some((h) => h.wet) ? estuary() : null
+  if (water) scene.add(water)
   const air = new T.FogExp2(0xb0c9c6, 0.0136),
     mist = new T.FogExp2(0x015b77, 0.071)
   const decks = []
+  const halfWidths = habitats.map((h) => extent(h).width / 2)
   const exhibits = habitats.map((h, i) => {
     const parent = new T.Group()
     parent.position.x = h.x
     scene.add(parent)
-    landscape(parent, h, i, data)
-    if (!h.ocean) plants(parent, h, i, data, batch, rng)
+    // Terrain, plantings and contact shadows belong to the template.
+    // Only the route and wayfinding use the stop's position in the list.
+    landscape(parent, h, h.slot, data)
+    if (!h.ocean) plants(parent, h, h.slot, data, batch, rng)
     else {
       const tank = new T.Group()
       parent.add(tank)
@@ -349,33 +386,52 @@ export async function buildWorld(scene) {
   }
   let last = -1
   function update(i, x, a, time, inside, animals, rigs) {
-    let h = habitats[i]
+    const h = habitats[i]
+    const other = habitats[i + Math.sign(x - h.x)]
+    const edge = halfWidths[i] - Math.abs(x - h.x)
+    // From an aquarium looking out, keep the neighboring outdoor gallery
+    // visible through the entrance as the indoor light takes over.
+    const entrance = h.ocean && !inside && other && !other.ocean
+    const immersion = !h.ocean ? 0 : entrance ? smooth(edge / 14) : 1
     if (last !== i) {
-      scene.background = h.ocean ? waterColor : air.color
+      scene.background = h.ocean ? mist.color : air.color
       scene.environmentIntensity = h.ocean ? 0.25 : 0.36
       scene.fog = h.ocean ? mist : air
-      sun.color.set(h.reef ? 0xbfffee : h.ocean ? 0x9bedff : 0xffe6bd)
+      sun.color.set(h.reef ? 0xbfffee : h.ocean ? 0x9bedff : (banks[h.variant]?.sun ?? 0xffe6bd))
       sun.intensity = h.reef ? 2.84 : h.ocean ? 2.42 : 3.46
       sky.color.set(h.ocean ? 0x90faff : 0xe2f6ff)
       sky.groundColor.set(h.reef ? 0x50a395 : h.ocean ? 0x23759f : 0xddcaa2)
 
-      water.visible = !!h.wet
+      if (water) water.visible = !!h.wet
       last = i
     }
-    park(x, time, !!h.ocean)
+    if (h.ocean) {
+      mist.color.copy(air.color).lerp(waterColor, immersion)
+      mist.density = T.MathUtils.lerp(air.density, 0.071, immersion)
+    }
+    park(x, time, immersion)
     wind(time)
     const cx = inside ? h.x + a.x : x,
       cz = inside ? Math.min(-9, a.z) : -8
     sun.target.position.set(cx, 0, cz)
     sun.position.set(cx + 17, 25, cz + (h.ocean ? 12 : 4))
+    // Blend the light across the actual join between adjacent tanks.
+    // Standing at either window must give the same result after reordering.
+    let reefLight = Number(!!h.reef)
+    if (h.ocean && !inside && other?.ocean && Boolean(other.reef) !== Boolean(h.reef)) {
+      const light = smooth((4 + edge) / 8)
+      reefLight = h.reef ? light : 1 - light
+    }
     for (let j = 0; j < exhibits.length; j++) {
       const p = exhibits[j],
-        dx = Math.abs(habitats[j].x - x)
+        dx = Math.abs(habitats[j].x - x),
+        margin = dx - halfWidths[j]
       const marine = habitats[j].ocean
-      p.visible = inside ? j === i : marine ? dx < 45 : !h.ocean && dx < 35
+      p.visible = inside ? j === i : marine ? margin < 9 : margin < 11
       if (marine) {
-        p.userData.tank.visible = p.visible && (h.ocean || x > 212)
-        if (p.userData.tank.visible) p.userData.oceanTick(time, animals[j])
+        p.userData.tank.visible = p.visible && (h.ocean || margin < 4)
+        if (p.userData.tank.visible)
+          p.userData.oceanTick(time, animals[j], h.ocean ? reefLight : Number(!!habitats[j].reef))
       }
       decks[j].visible = h.ocean && inside ? j === i : dx < 106
       if (p.userData.pond) p.userData.pond.visible = i !== j
@@ -389,13 +445,13 @@ export async function buildWorld(scene) {
             p.userData.pads[4 + n * 4 + k].set(x * s, z * s, load, p.userData.pads[k].w * s)
           })
         })
-        rigs[j]?.contacts.forEach(({ x, z, load }, k) => {
+        rigs[j]?.contacts?.forEach(({ x, z, load }, k) => {
           const pad = p.userData.pads[k]
           pad.set(x, z, load, pad.w)
         })
       }
     }
-    if (water.visible) water.tick(a, time, rigs[i]?.group?.members || [])
+    if (water?.visible) water.tick(a, time, rigs[i]?.group?.members || [])
   }
   // Upload all the maps, including off-axis signs and foliage, while the
   // entry screen is still up. The regular warmup views compile the shaders.

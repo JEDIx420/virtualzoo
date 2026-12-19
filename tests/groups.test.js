@@ -8,16 +8,18 @@ import { rigCat } from '../src/cats.js'
 import { rigMegafauna } from '../src/megafauna.js'
 import { contactDistance } from '../src/hunt.js'
 import { createGroup } from '../src/groups.js'
-import { bounds, ground, grove, habitats, newAnimal, step, toss } from '../src/simulation.js'
+import { bounds, ground, grove, newAnimal, step, toss } from '../src/simulation.js'
+import { standardZoo } from '../src/exhibits.js'
+const { habitats } = standardZoo
 
-async function leader(id) {
+async function leader({ id, variant }) {
   const data = await readFile(new URL('../public/animals/' + id + '.glb', import.meta.url))
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   globalThis.self = globalThis
   globalThis.createImageBitmap = async () => ({ width: 1, height: 1 })
   try {
     const glb = await loader.parseAsync(data.buffer.slice(data.byteOffset, data.byteOffset + data.length), '')
-    if (id === 'crocodile') return rigAquatic(id, glb.scene)
+    if (id === 'crocodile') return rigAquatic(id, glb.scene, true, variant)
     if (id === 'lion' || id === 'tiger') return rigCat(id, glb.scene)
     return rigMegafauna(id, glb)
   } finally {
@@ -36,8 +38,8 @@ const expected = {
 }
 const skinFor = (rig) => rig.root.getObjectByProperty('isSkinnedMesh', true)
 for (const h of habitats)
-  test(h.id + ' group uses independent rigs, scales and a shared texture', async () => {
-    const rig = h.ocean ? null : await leader(h.id)
+  test(h.key + ' group uses independent rigs, scales and a shared texture', async () => {
+    const rig = h.ocean ? null : await leader(h)
     const a = newAnimal(h)
     const { root, members, update } = await createGroup(h, rig)
     assert.deepEqual(
@@ -118,8 +120,8 @@ for (const h of habitats)
 // Run the same fixed substeps as main.js. Every hunt should engage the
 // other animals even if the visitor never takes control of the adult.
 for (const h of habitats.filter((h) => h.live && !h.ocean)) {
-  test(h.id + ' group tracks and intercepts each kind of live prey', async () => {
-    const { members, update } = await createGroup(h, await leader(h.id))
+  test(h.key + ' group tracks and intercepts each kind of live prey', async () => {
+    const { members, update } = await createGroup(h, await leader(h))
     for (const food of h.live) {
       const a = newAnimal(h)
       a.hunters = members
@@ -187,8 +189,8 @@ for (const h of habitats.filter((h) => h.live && !h.ocean)) {
     }
   })
 
-  test(h.id + ' companions can claim a catch and the others give way', async () => {
-    const { members, update, root } = await createGroup(h, await leader(h.id))
+  test(h.key + ' companions can claim a catch and the others give way', async () => {
+    const { members, update, root } = await createGroup(h, await leader(h))
     for (const hunter of members) {
       const a = newAnimal(h)
       a.hunters = members
@@ -216,7 +218,8 @@ for (const h of habitats.filter((h) => h.live && !h.ocean)) {
         }
       }
       assert.ok(a.meals === 1 && maxBite > 0.61 && maxStrike > 0.8)
-      if (h.wet) assert.ok(maxRoll > 0.99, 'Female crocodile performs the roll')
+      if (h.variant === 'gharial') assert.equal(maxRoll, 0)
+      else if (h.wet) assert.ok(maxRoll > 0.99, 'Female crocodile performs the roll')
       root.updateMatrixWorld(true)
       assert.ok(hunter.rig.feedPoint.matrixWorld.elements.every(Number.isFinite))
     }

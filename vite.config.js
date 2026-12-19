@@ -1,2 +1,43 @@
+import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
-export default defineConfig({ build: { outDir: 'build' } })
+import config from './zoo.config.js'
+import { buildZoo } from './src/exhibits.js'
+
+// Put the configured title and portrait in the first HTML response.
+// The browser can start the cover before Three.js or the animal rigs load.
+function escape(value) {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+}
+export default defineConfig({
+  build: { outDir: 'build' },
+  plugins: [
+    {
+      name: 'zoo-cover',
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'LICENSE.txt', source: readFileSync('LICENSE', 'utf8') })
+      },
+      transformIndexHtml(html) {
+        const { title, cover, habitats } = buildZoo(config)
+        const parts = title.split(/\s+/)
+        const accent = parts.length > 1 ? ' <em>' + escape(parts.pop()) + '</em>' : ''
+        const vars = {
+          title: escape(title),
+          wordmark: escape(parts.join(' ')) + accent,
+          count: String(habitats.length).padStart(2, '0'),
+          habitatLabel: habitats.length === 1 ? 'habitat' : 'habitats',
+          portrait: cover
+            ? '<img id="portrait" fetchpriority="high" alt="" src="./' + escape(encodeURI(cover.url)) + '">'
+            : '',
+          credit: cover
+            ? '<strong>' + escape(cover.species) + '</strong><em>' + escape(cover.latin) + '</em>'
+            : '',
+        }
+        return html.replace(/__ZOO_(\w+)__/g, (_, key) => vars[key])
+      },
+    },
+  ],
+})

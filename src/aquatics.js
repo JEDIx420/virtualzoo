@@ -3,6 +3,8 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { hammerheadModel } from './hammerhead.js'
+import { crocodilians, sculptCrocodilian, maleFeatures } from './crocodilians.js'
+import { templates } from './exhibits.js'
 import { crocodileSteps } from './crocodileIK.js'
 import { ground, damp, smooth } from './simulation.js'
 
@@ -10,18 +12,42 @@ const { sin, cos, PI, abs, min, max } = Math
 const TAU = PI * 2
 const clamp = T.MathUtils.clamp
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+let crocodileSource
 
 // The GLBs contain the bind poses and skin weights. Drive the skeleton from
 // actual distance and steering so a change of speed never restarts a cycle.
-export async function createAquatic(id) {
+export async function createAquatic(id, variant) {
+  // One fetch, decode and texture set across all four crocodilian habitats.
+  if (id === 'crocodile') {
+    crocodileSource ??= loader.loadAsync(import.meta.env.BASE_URL + 'animals/crocodile.glb')
+    const { scene } = await crocodileSource
+    return rigAquatic(id, clone(scene), true, variant)
+  }
   if (id === 'hammerhead') return rigAquatic(id, hammerheadModel())
   const { scene } = await loader.loadAsync(`${import.meta.env.BASE_URL}animals/${id}.glb`)
   return rigAquatic(id, scene)
 }
 
-export function rigAquatic(id, scene, keepTemplate = true) {
+export function rigAquatic(id, scene, keepTemplate = true, variant) {
+  // Variant geometry is shared by the pair. Clone before adding male-only
+  // features, so the female gharial has a smooth nose.
+  if (variant && scene.userData.variant !== variant) {
+    scene.traverse((node) => {
+      if (node.isSkinnedMesh) node.material = node.material.clone()
+    })
+    sculptCrocodilian(scene, variant)
+    scene.userData.variant = variant
+  }
+  if (id === 'shark') greatWhiteSurface(scene)
   const template = keepTemplate && id === 'crocodile' ? clone(scene) : null
+  if (variant && keepTemplate) maleFeatures(scene, variant)
   const root = new T.Group()
+  const model = variant ? new T.Group() : root
+  const size = variant ? templates.find((h) => h.variant === variant).rigSize : 1
+  if (variant) {
+    model.scale.setScalar(size)
+    root.add(model)
+  }
   const bones = {}
   scene.traverse((node) => {
     if (node.isBone) bones[node.name] = node
@@ -39,30 +65,33 @@ export function rigAquatic(id, scene, keepTemplate = true) {
   const scale = croc ? 5.6 / 4.5 : hammer ? 1 : 5.4 / 5
   scene.scale.setScalar(scale)
   scene.position.set(croc ? -0.46 : 0, croc ? -0.012 : hammer ? 0 : -0.82 * scale, 0)
-  root.add(scene)
+  model.add(scene)
   // The neck lies on the jaw hinge's parent chain. Its marker follows the
   // midpoint of the bite through a roll without pitching with either jaw.
   const feedPoint = new T.Object3D()
   feedPoint.position.set(croc ? 0.93 : hammer ? 0.7 : 0.98, croc ? -0.028 : hammer ? -0.129 : -0.21, 0)
+  if (variant) feedPoint.position.x = crocodilians[variant].mouth
   bones.Neck.add(feedPoint)
-  const update = croc ? crocodile(bones, root) : sharkSwim(bones, hammer, feedPoint)
+  const drive = croc ? crocodile(bones, model, variant, feedPoint) : sharkSwim(bones, hammer, feedPoint)
+  const update = variant ? scalePose(drive, bones, size) : drive
   update(0, { time: 0, speed: 0, turn: 0, swim: 0, bite: 0, eat: 0, roll: 0 })
   return { root, template, update, feedPoint }
 }
 
 // A forward splash from the snap, then spray from the flanks as they break
 // the surface. Sample ballistic arcs directly from meal time, even on pause.
-function spray(root) {
+function spray(root, variant) {
   let seed = 123
   const random = () => (seed = (1664525 * seed + 1013904223) >>> 0) / 4294967296
-  const drops = Array.from({ length: 720 }, (_, i) => {
+  const mouth = variant ? crocodilians[variant].mouth : 0.93
+  const drops = Array.from({ length: variant === 'gharial' ? 150 : 720 }, (_, i) => {
     const snap = i < 150
     const side = random() > 0.54 ? -1 : 1
     const start = snap ? 0.19 + 0.13 * random() : 0.52 + random() * 1.55
     const energy = snap ? 0.62 : 0.55 + 0.52 * sin((start - 0.52) * 2.03)
     return {
       start,
-      x: snap ? 1.8 + 0.42 * random() : -1.5 + 3.17 * random(),
+      x: snap ? 1.8 + 1.24 * (mouth - 0.93) + 0.42 * random() : -1.5 + 3.17 * random(),
       z: side * (snap ? 0.14 : 0.33 + random() * 0.19),
       vx: (random() - 0.5) * 2.3,
       vy: energy * (1.3 + 2.1 * random()),
@@ -109,9 +138,49 @@ function spray(root) {
   }
 }
 
-function crocodile(bones, root) {
+// The gait solver uses the original scan's dimensions. Run it in native
+// units, including the bank probes, then return the footprints to world
+// units for the contact shadows. Companion rigs supply a second scale.
+function scalePose(update, bones, size) {
+  const stance = ['ForeLC', 'ForeRC', 'HindLC', 'HindRC'].map((name) => bones[name].userData.stance)
+  const local = {},
+    meal = {}
+  let probe
+  return (dt, a) => {
+    if (!a.h) return update(dt, a)
+    if (probe?.terrain !== a.h) probe = { terrain: a.h, rigScale: size }
+    Object.assign(local, a, { h: probe, x: a.x / size, y: a.y / size, z: a.z / size, speed: a.speed / size })
+    if (a.meal) {
+      const m = a.meal
+      // A prepared meal following a hunt has no winner or strike fields.
+      // Assign every field explicitly so no live cue leaks into the next bite.
+      meal.x = m.x / size
+      meal.y = m.y / size
+      meal.z = m.z / size
+      meal.food = m.food
+      meal.stage = m.stage
+      meal.live = m.live
+      meal.strike = m.strike
+      meal.winner = m.winner
+      local.meal = meal
+    }
+    update(dt, local)
+    for (const point of stance) {
+      point.x *= size
+      point.z *= size
+    }
+  }
+}
+
+function crocodile(bones, root, variant, feedPoint) {
+  const gharial = variant === 'gharial'
+  const alligator = variant === 'alligator'
+  const mugger = variant === 'mugger'
   const { Body, Chest, Neck, Skull, Jaw, EyeL, EyeR } = bones
-  const splash = spray(root)
+  const splash = spray(root, variant)
+  const target = new T.Vector3()
+  const inverse = new T.Quaternion()
+  let lastTime = 0
   const tail = Array.from({ length: 10 }, (_, i) => bones['Tail' + i])
   const feet = crocodileSteps(bones)
   let stride = 0,
@@ -137,6 +206,9 @@ function crocodile(bones, root) {
       gaze = 0,
       acceleration = 0,
     } = a
+    // Skip unobserved cycles when the exhibit returns to the camera.
+    const elapsed = max(dt, t - lastTime)
+    lastTime = t
     splash(eat, swim, -y)
     const live = a.meal?.live
     const strike = live ? a.meal.strike : 0
@@ -151,13 +223,19 @@ function crocodile(bones, root) {
     const breath = sin(t * 1.14 + 0.26 * sin(0.64 * t)) + 0.12 * sin(t * 2.31)
     const chew = sin(eat * PI)
     const reach = smooth(eat * 12) * (1 - smooth((eat - 0.13) * 6))
-    stride += (dt * TAU * Math.hypot(speed, turn * 0.95)) / (0.585 + 0.27 * smooth((v - 0.33) / 1.52))
-    wave += dt * (1.05 + min(6.8, v * 1.83) + spin * 3)
-    const sway = 0.092 * sin(stride + 0.36) * walk + 0.056 * sin(wave) * swim
+    stride += (elapsed * TAU * Math.hypot(speed, turn * 0.95)) / (0.585 + 0.27 * smooth((v - 0.33) / 1.52))
+    wave += elapsed * (1.05 + min(6.8, v * 1.83) + spin * 3)
+    const sway =
+      (gharial ? 0.13 : mugger ? 0.104 : 0.092) * sin(stride + 0.36) * walk + 0.056 * sin(wave) * swim
     coil = damp(coil, turn, 4.2, dt)
     jaw = damp(jaw, bite, bite > jaw ? 16 : 32, dt)
     const alert = smooth(0.5 + 0.5 * sin(0.62 * t + 0.78 * sin(0.91 * t)))
-    const gape = (live ? 0 : 0.16) * alert * (1 - support) * (1 - swim) * (1 - chew)
+    const gape =
+      (live ? 0 : alligator ? 0.047 : gharial ? 0.079 : mugger ? 0.24 : 0.16) *
+      alert *
+      (1 - support) *
+      (1 - swim) *
+      (1 - chew)
     // Sample the banks beneath the hip, shoulder and snout. The head can
     // level independently when the animal slides off a bank into the pool.
     const dx = cos(yaw),
@@ -172,9 +250,11 @@ function crocodile(bones, root) {
     const slope = clamp((front - rear) / 1.25, -0.23, 0.23)
     const rise = clamp(0.65 * rear + 0.35 * front, 0, 0.21)
     const lean = clamp((floor(0.36, -0.48) - floor(0.36, 0.48)) * 0.56, -0.09, 0.09) * (1 - swim)
-    const snout = max(floor(2.15) - 0.19, -0.22 * (1 - swim))
+    const snout = max(floor(gharial ? 2.57 : variant ? 2 : 2.15) - 0.19, -0.22 * (1 - swim))
     const nod = clamp((snout - (rise + 2 * slope)) * 0.8, -0.04, 0.29)
-    Body.position.y = 0.25 + rise / 1.244 + 0.062 * walk + 0.017 * cos(stride * 2) * walk + 0.032 * swim
+    // The gharial slides on its belly instead of lifting the trunk into a high walk.
+    const lift = gharial ? 0.11 : alligator ? 1.13 : 1
+    Body.position.y = 0.25 + rise / 1.244 + lift * (0.062 + 0.017 * cos(stride * 2)) * walk + 0.032 * swim
     Body.position.z = 0.037 * walk * cos(stride)
     Body.position.x = 0.5 + 0.056 * reach + 0.094 * strike
     Body.rotation.set(
@@ -203,6 +283,59 @@ function crocodile(bones, root) {
     )
     Skull.rotation.z = 0.005 * breath + (live ? 0.58 : 0.46) * jaw + gape + 0.125 * tilt
     Jaw.rotation.z = -0.012 - 0.31 * jaw - 0.006 * breath - 0.19 * gape
+    if (variant) {
+      if (gharial) {
+        // A lateral sweep brings a fish into line with the long tooth rows.
+        // Follow with a small toss rather than twisting the narrow snout.
+        const sweep = live ? 0.27 * sin(PI * strike) * (1 - smooth(eat * 12)) : 0
+        Neck.rotation.y += sweep + 0.046 * sin(wave * 0.72) * swim * (1 - strike)
+        Neck.rotation.z += 0.12 * tilt - 0.055 * swim
+        Skull.rotation.z *= 0.62
+        Jaw.rotation.z *= 0.7
+      } else if (alligator) {
+        Skull.rotation.z *= 0.87
+        Jaw.rotation.z *= 1.19
+        Neck.rotation.z += 0.05 * swim * alert
+      } else {
+        Neck.rotation.z += 0.058 * reach
+      }
+    }
+    // During the last two metres solve the look direction from the actual
+    // neck joint. This removes yaw from steering and the swimming wave, and
+    // places the prey midway between the open jaws as the head comes down.
+    const m = a.meal
+    const midpoint = 0.5 * (Skull.rotation.z + Jaw.rotation.z)
+    const length = (variant ? crocodilians[variant].mouth : 0.93) - Skull.position.x
+    feedPoint.position.x = Skull.position.x + length * cos(midpoint)
+    feedPoint.position.y = -0.034 + length * sin(midpoint)
+    if (m && m.stage !== 'flight' && !m.winner && eat < 0.11) {
+      const px = m.x - x,
+        pz = m.z - z
+      const ahead = px * dx + pz * dz
+      const across = pz * dx - px * dz
+      const gap = Math.hypot(px, pz) - feedPoint.position.x * 1.244 - 0.99
+      const gain =
+        smooth(1.65 - gap) * smooth((0.96 - abs(Math.atan2(across, ahead))) / 0.7) * (1 - smooth(eat / 0.11))
+      if (gain > 0) {
+        // A chicken's origin is on the ground. Its torso is 26 cm above it.
+        const height = m.food === 'Live chicken' ? 0.262 / (root.scale.x * (root.parent?.scale.x || 1)) : 0
+        target
+          .set(ahead, m.y + height - y, across)
+          .sub(Body.parent.position)
+          .divideScalar(Body.parent.scale.x)
+          .sub(Body.position)
+          .applyQuaternion(inverse.copy(Body.quaternion).invert())
+          .sub(Chest.position)
+          .applyQuaternion(inverse.copy(Chest.quaternion).invert())
+          .sub(Neck.position)
+        const heading = -Math.atan2(target.z, target.x)
+        const angle =
+          Math.atan2(target.y, Math.hypot(target.x, target.z)) -
+          Math.atan2(feedPoint.position.y, feedPoint.position.x)
+        Neck.rotation.y += gain * (clamp(heading, -0.48, 0.48) - Neck.rotation.y)
+        Neck.rotation.z += gain * (clamp(angle, -0.225, 0.36) - Neck.rotation.z)
+      }
+    }
     const blink = max(spin, Math.pow(max(0, cos(t * 1.13 + 2.7)), 208))
     EyeL.scale.y = EyeR.scale.y = 1 - 0.85 * blink
     EyeL.position.z = -0.109 + 0.015 * blink
@@ -216,7 +349,8 @@ function crocodile(bones, root) {
       pitch = slope
     for (let i = 0; i < tail.length; i++) {
       const f = i / (tail.length - 1)
-      const amp = 0.013 + 0.088 * walk + swim * (0.073 + move * 0.112)
+      const amp =
+        0.013 + 0.088 * walk + swim * (gharial ? 1.22 : alligator ? 0.89 : 1) * (0.073 + move * 0.112)
       history[i] = damp(history[i], i ? history[i - 1] : turn, 6.3 + v * 3, dt)
       tail[i].rotation.y =
         amp *
@@ -257,6 +391,7 @@ function sharkSwim(bones, hammer, feedPoint) {
       arc.fill(0)
       power = bank = flex = phase = amplitude = dorsum = aim = lock = trim = 0
     }
+    const elapsed = max(dt, t - lastTime)
     lastTime = t
     const strike = meal?.live ? meal.strike : 0
     const feeding = meal?.stage === 'eat'
@@ -278,8 +413,8 @@ function sharkSwim(bones, hammer, feedPoint) {
     // The hammerhead periodically glides banked, using its large dorsal
     // fin for lift. Level the cephalofoil when homing on a target.
     const roll =
-      hammer && !meal ? Math.tanh(2.1 * sin(t * 0.28 + 0.36 * sin(t * 0.13))) * smooth((t - 1.5) / 2.8) : 0
-    dorsum = damp(dorsum, roll * (1 - smooth(abs(turn) / 0.73)), meal ? 2.25 : 0.8, dt)
+      hammer && !meal ? Math.tanh(2.25 * sin(t * 0.216 + 0.36 * sin(t * 0.13))) * smooth((t - 1.5) / 3.6) : 0
+    dorsum = damp(dorsum, roll * (1 - smooth(abs(turn) / 0.49)), meal ? 2.25 : 0.7, dt)
     power = damp(power, clamp(acceleration * 0.19 + abs(turn) * 0.34 + strike * 0.7, 0, 1), 5.6, dt)
     const surge = smooth(0.5 + 0.5 * cos(0.81 * t + 0.74 * sin(0.64 * t)))
     const shake = meal?.live
@@ -293,17 +428,24 @@ function sharkSwim(bones, hammer, feedPoint) {
       4,
       dt
     )
-    phase += dt * (1.55 + (hammer ? 1.17 : 0.94) * abs(speed) + 1.08 * power) * (1 - 0.31 * coast)
-    bank = damp(bank, clamp(-0.52 * turn - 0.067 * gaze, -0.69, 0.69), 3.3, dt)
+    phase += elapsed * (1.55 + (hammer ? 1.17 : 0.94) * abs(speed) + 1.08 * power) * (1 - 0.31 * coast)
+    // Bank into the turn. Lateral acceleration is forward speed times
+    // angular velocity, so a slow turn produces a shallow lean.
+    const lateral = turn * abs(speed)
+    const desiredBank = Math.atan2(lateral, hammer ? 4.65 : 4.92) + 0.065 * gaze
+    bank = damp(bank, clamp(desiredBank, -0.64, 0.64), 3.3, dt)
     flex = damp(flex, turn, 5.7, dt)
-    const glide = sin(phase) * 0.061 * amplitude
+    const glide = sin(phase) * (hammer ? 0.057 : 0.037) * amplitude
     const swallow = sin(PI * eat)
-    const sweep = hammer ? 0.097 * sin(0.83 * phase - 0.73) * (1 - lock) * (1 - smooth(abs(turn))) : 0
+    const sweep = hammer ? 0.083 * sin(0.68 * phase - 0.73) * (1 - lock) * (1 - smooth(abs(turn))) : 0
     const pitchTarget = pitch + 0.022 * cos(t * 0.82) + 0.044 * swallow
     const free = 1 - lock
     const target = lock * aim * (hammer ? 1.12 : 1)
     Body.rotation.set(
-      bank * (1 - 0.74 * lock) + dorsum * 0.91 + 0.026 * sin(phase * 0.57) + 0.054 * shake,
+      bank * (1 - 0.74 * lock) * (1 - abs(dorsum)) +
+        dorsum * 0.89 +
+        0.026 * sin(phase * 0.57) +
+        0.054 * shake,
       (glide + 0.13 * flex) * free - 0.44 * target,
       pitchTarget + (trim - pitchTarget) * lock,
       'YXZ'
@@ -315,23 +457,115 @@ function sharkSwim(bones, hammer, feedPoint) {
     const grip = feeding ? smooth(11 * eat) * (1 - smooth((eat - 0.43) * 4)) : 0
     const gulp = grip * (0.5 + 0.5 * cos(PI * eat * 8))
     const gape = clamp(bite * (1 - 0.62 * grip) + 0.102 * grip + 0.094 * gulp, 0, 1)
-    Skull.rotation.z = (hammer ? 0.045 : 0.107) * gape + 0.023 * strike
+    // Protract the bite, then draw the lower jaw back with the swallow.
+    // Lead with the mandible. The cephalofoil remains nearly horizontal.
+    Jaw.position.x = (hammer ? 0.39 : 0.735) + (hammer ? 0.017 : 0.031) * gape - 0.012 * gulp
+    Jaw.position.y = (hammer ? -0.074 : -0.22) - (hammer ? 0.009 : 0.016) * gape
+    Skull.rotation.z = (hammer ? 0.045 : 0.114) * gape + 0.017 * strike
     Jaw.rotation.z =
-      (hammer ? 0 : 0.16) - (hammer ? 0.75 : 0.57) * gape + (hammer ? 0.009 : 0.026) * cos(t * 2.25)
+      (hammer ? 0.012 : 0.316) - (hammer ? 0.598 : 0.762) * gape + (hammer ? 0.011 : 0.028) * cos(t * 2.25)
     feedPoint.position.y = (hammer ? -0.094 : -0.191) - (hammer ? 0.08 : 0.068) * gape
     feedPoint.position.x = (hammer ? 0.703 : 0.98) - (hammer ? 0.08 : 0.108) * gulp
     const flare = (0.006 * (1 + sin(t * 2.25)) + 0.012 * gape + 0.018 * gulp) * (hammer ? 0.38 : 1)
     GillL.position.z = -gillBase - flare
     GillR.position.z = gillBase + flare
     const fin = 0.042 * sin(phase * 0.5) - 0.042 * swallow + 0.41 * pitch - 0.06 * power + 0.04 * shake
-    FinL.rotation.x = -fin - 0.11 * turn + 0.12 * dorsum
-    FinR.rotation.x = fin - 0.11 * turn + 0.12 * dorsum
+    const trimFin = -0.13 * bank + 0.12 * dorsum
+    FinL.rotation.x = -fin + trimFin
+    FinR.rotation.x = fin + trimFin
+    // Tuck the inside fin and sweep both tips aft through acceleration.
+    FinL.rotation.y = -0.069 * power + 0.075 * min(0, flex)
+    FinR.rotation.y = 0.069 * power + 0.075 * max(0, flex)
+    FinL.rotation.z = FinR.rotation.z = 0.075 * pitch - 0.041 * swallow
     for (let i = 0; i < tail.length; i++) {
       const f = i / (tail.length - 1)
       arc[i] = damp(arc[i], i ? arc[i - 1] : turn, 7 + speed * 3, dt)
-      const bend = (0.012 + f * f * 0.144) * amplitude * sin(phase - i * 0.47)
-      tail[i].rotation.y = bend - 0.108 * arc[i] * (1 - f * 0.32)
+      // White sharks concentrate thrust near the tail peduncle. A
+      // hammerhead flexes a longer section of its body on each stroke.
+      const thrust = hammer ? 0.014 + 0.137 * f * f : 0.007 + 0.174 * f * f * f
+      const bend = thrust * amplitude * sin(phase - i * (hammer ? 0.49 : 0.426))
+      tail[i].rotation.y = bend - (hammer ? 0.106 : 0.091) * arc[i] * (1 - f * 0.32)
       tail[i].rotation.z = 0.032 * pitch * cos(0.24 * i) + 0.006 * sin(phase * 0.56 - i * 0.35)
     }
   }
+}
+
+// The white shark scan is quantized in model-space metres. Keep the
+// original UV seams, rig weights and tooth rows while adding taper to
+// the rostrum, breadth over the shoulders and finer edges on the fins.
+function greatWhiteSurface(scene) {
+  const mesh = scene.getObjectByName('great-white-shark_1')
+  if (!mesh) return
+  scene.updateMatrixWorld(true)
+  const { skeleton } = mesh
+  const bind = skeleton.bones[0].matrixWorld
+    .clone()
+    .multiply(skeleton.boneInverses[0])
+    .multiply(mesh.bindMatrix)
+  const inverse = bind.clone().invert()
+  const { position } = mesh.geometry.attributes
+  // New fin tips and snout extend beyond the original signed 16-bit box.
+  const adjusted = new T.BufferAttribute(new Float32Array(3 * position.count), 3)
+  const v = new T.Vector3()
+  for (let i = 0; i < position.count; i++) {
+    const { x, y, z } = v.fromBufferAttribute(position, i).applyMatrix4(bind)
+    const shoulder = smooth((x + 1.32) / 1.42) * smooth((1.88 - x) / 0.61)
+    const fin = smooth((abs(z) - 0.49) / 0.77)
+    const rostrum = smooth((x - 2.27) / 0.23)
+    const dorsal = smooth((y - 1.3) / 0.46)
+    v.x += 0.044 * rostrum - 0.094 * fin - 0.052 * dorsal
+    v.y += 0.074 * dorsal - 0.061 * fin + 0.033 * shoulder * (y - 0.82) + 0.014 * rostrum
+    v.z *= 1 + 0.052 * shoulder + 0.037 * fin - 0.18 * rostrum
+    v.applyMatrix4(inverse)
+    adjusted.setXYZ(i, v.x, v.y, v.z)
+  }
+  mesh.geometry.setAttribute('position', adjusted)
+  mesh.geometry.computeBoundingBox()
+  mesh.geometry.computeBoundingSphere()
+  const mat = mesh.material
+  mat.roughness = 0.425
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'varying vec3 whiteBind;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nwhiteBind=position*2.5+vec3(0.,.085,0.);'
+      )
+    shader.fragmentShader =
+      `
+      varying vec3 whiteBind;
+      float denticle(vec3 p) {
+        p = fract(p*vec3(.103,.119,.131));
+        p += dot(p,p.yzx+33.33);
+        return fract((p.x+p.y)*p.z);
+      }
+    ` +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+      #include <color_fragment>
+      vec3 p=whiteBind;
+      float lightness=dot(diffuseColor.rgb,vec3(.22,.72,.06));
+      vec3 grey=vec3(lightness);
+      // Blue-grey back with a warm, pale ventral side. Fine denticles
+      // catch the light across the flank while the shark turns.
+      diffuseColor.rgb=mix(diffuseColor.rgb,grey,.4)*vec3(1.02,1.025,1.);
+      float dark=1.-smoothstep(.09,.52,lightness);
+      float hide=smoothstep(-.22,.01,p.y)+smoothstep(.24,.45,abs(p.z));
+      float speck=denticle(floor(p*vec3(139.,292.,314.)))-.5;
+      diffuseColor.rgb+=vec3(.014,.018,.023)*dark*min(1.,hide);
+      diffuseColor.rgb*=1.+.15*speck;
+      float lateral=exp(-abs(p.y-.08-.045*sin(p.x*2.1))*156.)*smoothstep(.16,.51,abs(p.z));
+      float fine=exp(-abs(p.y-.155+.039*sin(2.*p.x))*278.)*smoothstep(.55,.76,-p.x);
+      float scar=(1.-smoothstep(.0,.114,abs(p.x-.84)))*exp(-abs(p.y+.21*p.x-.42)*207.);
+      scar+=.76*(1.-smoothstep(.0,.08,abs(p.x-.86)))*exp(-abs(p.y+.19*p.x-.35)*202.);
+      diffuseColor.rgb+=.026*lateral+.014*fine+.087*scar;
+      vec2 sensors=p.xz*vec2(142.,124.);
+      float pores=smoothstep(.6,.91,denticle(vec3(floor(sensors),1.3)))*(1.-smoothstep(.04,.21,length(fract(sensors)-.5)));
+      diffuseColor.rgb*=1.-.48*smoothstep(2.17,2.41,p.x)*pores;
+    `
+      )
+  }
+  const teeth = scene.getObjectByName('great-white-shark_2')
+  if (teeth) teeth.material.color.set(0xece0ca)
 }

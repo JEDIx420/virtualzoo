@@ -1,6 +1,6 @@
 import * as T from 'three'
-import { makeBotany, plant } from './botany.js'
-import { ground, smooth } from './simulation.js'
+import { makeBotany, plant, wetlandPlants } from './botany.js'
+import { ground, smooth, grove } from './simulation.js'
 const { PI, sin, cos, abs } = Math
 const tau = 2 * PI
 const breeze = { value: 0 }
@@ -139,8 +139,172 @@ function waterfall(parent, x, y, z, height, width) {
   parent.add(spray)
 }
 
+// The river, marsh and bayou share the simulation's shoreline. Solid scenery
+// stays on the protected island or behind the edge of the patrol area.
+function wetland(parent, h, data, add, random) {
+  const river = h.variant === 'gharial'
+  const bayou = h.variant === 'alligator'
+  const marsh = h.variant === 'mugger'
+  wetlandPlants(data, h.variant, random(812))
+  const rnd = random(river ? 291 : marsh ? 361 : 447)
+  const height = (x, z) => ground(h, x, z)
+  const stone = river ? 0xffbd83 : bayou ? 0x9d9576 : 0x93aaa0
+  const grass = river ? 0xd5b25b : bayou ? 0x96a661 : 0x91bb44
+  const tree = (x, z, r) => {
+    const kind = river ? 'acacia' : bayou ? 'cypress' : rnd() < 0.82 ? 'palm' : 'tree'
+    const w = r * (river ? 1.04 : bayou ? 0.69 : 0.81)
+    const tint = river ? 0xffdc93 : bayou ? 0xb6dedb : 0xbafd86
+    plant(add, kind, x, height(x, z) - 0.09, z, w, r * (river ? 0.76 : 1.28), w, rnd(0, tau), tint)
+  }
+  const bank = (x, z, r) => {
+    const y = height(x, z)
+    if (y < -0.21) return
+    const spin = rnd(0, tau)
+    if (marsh) {
+      plant(add, 'ginger', x, y - 0.09, z, r, r * 1.07, r, spin, 0xb6ed9b)
+      if (rnd() < 0.55) add('bloom', x, y, z, r, r * 1.12, r, spin)
+    } else if (bayou) add('fern', x, y - 0.07, z, r, r * 1.9, r, spin, 0xd3dbaf)
+    else add('bush', x, y - 0.06, z, r, r * 0.7, r, spin, 0xe0bd62)
+  }
+  // A long broken escarpment behind the river. The marsh uses dark wet
+  // rock around twin falls, while the bayou is enclosed by tall timber.
+  for (let k = 0; k < 17; k++) {
+    const x = -22 + k * 2.75
+    if (bayou || marsh || k % 5 === 0) tree(x, rnd(-42, -39), rnd(2.48, 4.07))
+    if (x > -14 && x < -6) continue
+    const z = rnd(-37, -34)
+    const layers = river ? 4 : marsh ? 2 : 1
+    for (let j = 0; j < layers; j++) {
+      const y = height(x, z) + (river ? 1.54 + 0.66 * sin(k * 0.84) : 1.23) * j
+      add(
+        'cliff',
+        x + rnd(-0.73, 0.73),
+        y,
+        z - j * 0.52,
+        rnd(3.1, 4.27),
+        rnd(1.63, 2.91),
+        2.71,
+        rnd(0, tau),
+        stone,
+        rnd(-0.17, 0.17)
+      )
+    }
+    bank(x, z + 2.4, 1.59)
+  }
+  for (const s of [-1, 1]) {
+    for (let j = 0; j < 8; j++) {
+      const z = -5.2 - j * 4.12
+      const x = s * rnd(19.9, 21.6)
+      if (!river || j % 3 === 0) tree(x, z, rnd(2.3, 3.4))
+      add('cliff', x, height(x, z), z, 2.36, rnd(0.99, river ? 4.43 : 2.11), 2.84, rnd(0, tau), stone)
+    }
+    for (let j = 0; j < 39; j++) bank(s * rnd(17.6, 21.9), rnd(-33, -3), rnd(0.69, 1.77))
+  }
+  if (marsh) {
+    for (let j = 0; j < 12; j++) {
+      const x = -1.4 + j * 1.36,
+        top = 3.44 + 0.67 * sin(x * 1.37)
+      add('cliff', x, 0.35, -33.7, 2.12, top, 2.26, j, stone)
+      add('cliff', x, top - 0.24, -32.42, 1.26, 0.66, 1.1, j, 0x798c59)
+      if (j % 3 === 0) add('fern', x, top, -31.7, 2.75, 3.16, 2.4, j)
+    }
+    waterfall(parent, 4.18, 0, -31.77, 3.48, 2.56)
+    waterfall(parent, 7.47, 0, -31.82, 3.06, 1.66)
+    for (const x of [-3.8, -1.9, 0.72, 11.14, 13.25, 15.8]) {
+      tree(x, -32, rnd(1.96, 3.34))
+      bank(x, -30, 1.72)
+    }
+  }
+  if (bayou) {
+    for (const x of [-16, -13.8, -6.1, -3, -1, 1.8, 4.4, 7.7, 9.4, 13.5, 16.6]) {
+      tree(x, rnd(-33.3, -30.6), rnd(1.93, 3.41))
+    }
+  }
+  const { x: cx, z: cz } = grove
+  if (river) {
+    for (let j = 0; j < 10; j++) {
+      const x = cx + rnd(-1.51, 1.37),
+        z = cz + rnd(-1.07, 0.64)
+      add('stone', x, height(x, z), z, 1.39, rnd(0.25, 0.7), 0.83, rnd(0, tau), stone)
+    }
+    tree(cx - 0.87, cz - 0.5, 1.83)
+  } else {
+    tree(cx, cz, 2.39)
+    tree(cx - 1.48, cz - 0.8, 1.84)
+    if (marsh) tree(cx + 1.21, cz - 0.72, 1.61)
+    if (bayou) add('log', cx + 0.58, 0.48, cz + 1.15, 1.32, 1.68, 1.55, 0.21)
+  }
+  for (let j = 0; j < 24; j++) bank(cx + rnd(-2, 2), cz + rnd(-1.51, 1.21), rnd(0.55, 1.49))
+
+  // Group reeds, gravel and low foliage along irregular bands of shoreline.
+  // Keep the sand in front of the glass clear for basking and feeding.
+  for (let j = 0; j < 1670; j++) {
+    const x = rnd(-19.5, 19.5),
+      z = rnd(-34, -1.25)
+    const y = height(x, z)
+    if (y < -0.27) continue
+    const border = abs(x) > 15.8 || z < -28.6
+    const cluster = sin(x * 0.71 + z) + 0.57 * sin(1.12 * x - z * 0.74) + 0.28 * cos(z * 3.18)
+    if (!border && (river || cluster < 0.36 || (z > -9 && abs(x) < 5.4))) {
+      if (cluster < -0.42 || y < 0.15) {
+        for (let k = 0; k < 4; k++) {
+          const px = x + rnd(-0.4, 0.4),
+            pz = z + rnd(-0.34, 0.34),
+            r = rnd(0.014, 0.069)
+          add('pebble', px, height(px, pz), pz, r, r * 0.52, r * 0.81, rnd(0, tau), stone)
+        }
+      }
+      continue
+    }
+    const s = rnd(0.87, 1.99)
+    const tall = border ? rnd(1.64, 2.89) : y > 0.17 ? 0.69 : 1.66
+    add('blades', x, y - 0.025, z, s, tall * s, s, rnd(0, tau), grass)
+    if (border && j % 7 === 0) bank(x, z, s)
+  }
+  if (river) return
+  if (bayou) {
+    for (const [x0, z0] of [
+      [cx + 2.5, cz + 1.15],
+      [cx + 2.7, cz - 0.6],
+      [-15.3, -11],
+      [14.8, -17],
+      [4.64, -28.6],
+    ]) {
+      for (let j = 0; j < 32; j++) {
+        const x = x0 + rnd(-0.59, 0.59),
+          z = z0 + rnd(-0.54, 0.54)
+        const s = rnd(0.86, 1.57)
+        add('cattail', x, height(x, z), z, s, s, s, rnd(0, tau), 0xc49659, rnd(-0.21, 0.21))
+      }
+    }
+  }
+  // Small, separated rafts of pads leave the main swimming channel open.
+  for (const [x0, z0] of [
+    [-4.7, -2.38],
+    [3.87, -2.48],
+    [-5.82, -12.34],
+    [-3.6, -15.56],
+    [11.2, -22.9],
+    [12.52, -10.51],
+  ]) {
+    for (let j = 0; j < 35; j++) {
+      const a = j * 2.4,
+        x = x0 + cos(a) * Math.sqrt(j) * 0.41,
+        z = z0 + sin(a) * Math.sqrt(j) * 0.21
+      if (height(x, z) > -0.09 || z > -0.82) continue
+      const r = rnd(0.096, 0.245)
+      add('lily', x, 0.016 + rnd(0, 0.009), z, r, r, r * 0.93, rnd(0, tau), rnd() > 0.6 ? 0x869939 : 0x508134)
+      if (j % 6 === 2) add('lotus', x, 0.029, z, r * 0.62, r * 0.71, r * 0.62, a, marsh ? 0xff8dba : 0xffefbd)
+    }
+  }
+}
+
 export function plants(parent, h, i, data, batch, random) {
   const { add, finish } = batch(parent, data)
+  if (h.id === 'crocodile' && ['gharial', 'mugger', 'alligator'].includes(h.variant)) {
+    wetland(parent, h, data, add, random)
+    return finish()
+  }
   const rnd = random(749 + i * 337)
   const dry = i === 2 || i === 3
   const color = dry ? 0xffce75 : 0xd3ecbc

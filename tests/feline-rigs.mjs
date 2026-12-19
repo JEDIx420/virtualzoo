@@ -30,7 +30,10 @@ try {
   for (const id of ['tiger', 'lion']) {
     const results = await page.evaluate(async (id) => {
       const { createCat } = await import('/src/cats.js')
-      const { ground, habitats, newAnimal, step, toss } = await import('/src/simulation.js')
+      const {
+        standardZoo: { habitats },
+      } = await import('/src/exhibits.js')
+      const { ground, newAnimal, step, toss } = await import('/src/simulation.js')
       const h = habitats.find((h) => h.id === id)
       const rig = await createCat(id)
       const { root, contacts } = rig

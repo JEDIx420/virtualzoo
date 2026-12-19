@@ -18,7 +18,7 @@ const zones = {
   pool: [4.4, 12.1, -17.5, -6.9],
   bank: [-13.6, -2.3, -5.1, -3.68],
   range: [-13.7, 13.7, -22.5, -3.8],
-  ocean: [-22, 22, -26, -6.2],
+  ocean: [-18, 18, -27, -9.4],
 }
 export function release(a, food) {
   const zone = a.h.ocean ? 'ocean' : a.h.wet ? (food === 'Live fish' ? 'pool' : 'bank') : 'range'
@@ -26,7 +26,7 @@ export function release(a, food) {
   let [x, z, yaw] = {
     bank: [a.x < -6 ? -3.4 : -7.2, -4.48, a.x < -6 ? 0 : PI],
     pool: [a.x < 7 ? 6.1 : 10.9, a.z < -11 ? -7.6 : -10.3, -1.25],
-    ocean: [side * 8.2, -8.3, side > 0 ? -0.69 : PI + 0.69],
+    ocean: [side * 8.2, -9.9, side > 0 ? -0.69 : PI + 0.69],
     range: [side * 6.1, -7.7, side > 0 ? -0.62 : PI + 0.62],
   }[zone]
   // Alternate release sites. Never spawn under another hunter, even if
@@ -152,7 +152,11 @@ function evade(a, m, dt) {
   // Steer away from the hunter, choosing a flanking run when a boundary
   // cuts off the direct escape. Arc into the turn before reaching the wall.
   const away = atan2(fz, fx)
-  const weave = sin(t * 2.46 + seed) + 0.26 * sin(t * 5.16 + seed)
+  // Tuna turn in sweeps with brief evasive kicks. Keep their speed up
+  // through the turn so a shark can lead a moving target.
+  const weave = ocean
+    ? sin(t * 1.68 + seed) + 0.24 * sin(t * 3.78 + seed)
+    : sin(t * 2.46 + seed) + 0.26 * sin(t * 5.16 + seed)
   const aim = bolt ? away + 0.56 * weave : m.course + 0.52 * weave
   let vx = cos(aim),
     vz = sin(aim)
@@ -170,8 +174,8 @@ function evade(a, m, dt) {
   }
   const desiredYaw = t < m.dodgeUntil ? m.dodgeYaw : atan2(vz, vx)
   const err = angle(desiredYaw - m.yaw),
-    agility = fish ? 6.8 : deer ? 3.95 : ocean ? 2.8 : 6.4
-  m.turn = damp(m.turn, clamp(err * 7, -agility, agility), 12, dt)
+    agility = fish ? 6.8 : deer ? 3.95 : ocean ? 2.02 : 6.4
+  m.turn = damp(m.turn, clamp(err * (ocean ? 4 : 7), -agility, agility), ocean ? 7 : 12, dt)
   m.yaw = angle(m.yaw + m.turn * dt)
   const speed = damp(m.speed, desired * (0.37 + 0.63 * smooth(1.83 - abs(err))), 7.5, dt)
   m.x = clamp(x + cos(m.yaw) * speed * dt, left, right)
@@ -328,7 +332,9 @@ export function pursue(a, m, dt, steerTo, manualSpeed, manualTurn, canBite) {
       const aligned = smooth((1.04 - err) / 0.84)
       const depthGap = abs(m.y + 0.18 - a.y)
       const diveBrake = smooth((gap - depthGap * 2.35 + 1.25) / 1.52)
-      speed = 1.27 + max(0, speed - 1.27) * aligned * diveBrake
+      speed = 1.91 + max(0, speed - 1.91) * aligned * diveBrake
+      const flank = abs(bearing) > 1.36 && gap < 3
+      if (flank) speed = h.pace * 1.15
     } else if (chase && gap < 1.75) {
       const radial = m.speed * cos(m.yaw - a.yaw)
       // Brake before contact, conserving forward travel if the prey is

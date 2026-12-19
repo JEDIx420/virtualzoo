@@ -1,6 +1,7 @@
 // A shared noise buffer supplies the wind, water, insects and short transients.
-// Calls and bubbles use pitch envelopes so no audio files have to be fetched.
-export function makeAudio() {
+import { makeCalls } from './calls.js'
+export function makeAudio(habitats) {
+  const calls = makeCalls(habitats)
   let context, master, noise, wind, stream, insects, depths
   let enabled = false,
     lastMeal,
@@ -43,6 +44,7 @@ export function makeAudio() {
       context.resume().catch(() => {})
       master.gain.setTargetAtTime(0.62, context.currentTime, 0.07)
     } else {
+      calls.stop()
       master.gain.setTargetAtTime(0, context.currentTime, 0.035)
       suspendTimer = setTimeout(() => context.suspend().catch(() => {}), 185)
     }
@@ -56,6 +58,7 @@ export function makeAudio() {
       master = context.createGain()
       master.gain.value = 0
       master.connect(context.destination)
+      calls.connect(context, master)
       noise = context.createBuffer(1, 5 * context.sampleRate, context.sampleRate)
       const channel = noise.getChannelData(0)
       for (let i = 0; i < channel.length; i++) channel[i] = random(-1, 1)
@@ -132,7 +135,7 @@ export function makeAudio() {
     }
   }
 
-  function update(a, walking, camera = null) {
+  function update(a, walking, camera = null, paused = false) {
     if (!enabled || !a || document.hidden) return
     const { h, meal } = a
     const sea = h.ocean
@@ -149,6 +152,7 @@ export function makeAudio() {
         Math.max(1, Math.hypot(dx, dz))
       )
     }
+    calls.update(a, pan(a.x, a.z), camera?.position.distanceTo({ x: h.x + a.x, y: a.y, z: a.z }) || 1, paused)
     if (lastHabitat !== h) {
       lastHabitat = h
       lastMeal = meal
@@ -198,5 +202,12 @@ export function makeAudio() {
     lastMeal = meal
   }
 
-  return { toggle, update }
+  return {
+    toggle,
+    update,
+    calls,
+    get enabled() {
+      return enabled
+    },
+  }
 }

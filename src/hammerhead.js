@@ -5,9 +5,9 @@ import * as T from 'three'
 // teeth and eyes follow separate head joints.
 const { sin, cos, abs, PI, floor, min, max } = Math
 const smooth = (t) => T.MathUtils.smoothstep(t, 0, 1)
-const belly = new T.Color(0xd4dbd7)
-const flank = new T.Color(0x88908d)
-const back = new T.Color(0x515e61)
+const belly = new T.Color(0xe8e8db)
+const flank = new T.Color(0x838883)
+const back = new T.Color(0x4c5352)
 
 // Smoothly loft successive contours. All measurements in each row use
 // the same interpolation, keeping the thinner edges tangent to the foil.
@@ -26,7 +26,7 @@ function profile(rows, t) {
 // Denticle grain, subdued patches and small scars in bind coordinates
 // follow every bend. Keep the detail independent of the tank caustics.
 function skinMaterial() {
-  const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.47, metalness: 0.045 })
+  const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.41, metalness: 0.008 })
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader =
       'varying vec3 skinPos;\n' +
@@ -60,7 +60,15 @@ function skinMaterial() {
       scar+=(1.-smoothstep(0.,1.,abs(s.x-.49)/.093))*exp(-abs(s.y-.158-s.x*.14)*271.);
       scar+=(1.-smoothstep(0.,1.,abs(s.y-.061)/.11))*exp(-abs(s.x-1.36-s.y*.32)*292.);
       scar*=smoothstep(.06,.14,skinPos.z);
-      float patina=.24*(mottle(p)-.5)+.16*(mottle(p*3.4)-.5);
+      // Sparse dark sensory pores cluster along the ventral leading edge.
+      vec2 organ=skinPos.xz*vec2(141.,116.);
+      vec2 cell=floor(organ);
+      float density=speck(vec3(cell,7.));
+      float spot=length(fract(organ)-.5+.35*(density-.5));
+      float field=smoothstep(1.86,2.04,skinPos.x+.09*abs(skinPos.z))*(1.-smoothstep(-.04,.012,skinPos.y));
+      float pore=field*smoothstep(.5,.86,density)*(1.-smoothstep(.07,.24,spot));
+      float band=exp(-abs(s.y-.067+.031*sin(6.*s.x))*92.)*smoothstep(.06,.23,abs(skinPos.z));
+      float patina=.34*(mottle(p)-.5)+.22*(mottle(p*3.4)-.5)+.095*band-.56*pore;
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.7,.69,.64),.43*scar);
       diffuseColor.rgb*=.93+.14*grain+patina+.18*(fine-.5)-.27*pores;
     `
@@ -142,37 +150,41 @@ export function hammerheadModel() {
     [-0.84, 0.019, 0.128, 0.115],
     [-0.54, 0.021, 0.158, 0.137],
     [-0.16, 0.019, 0.209, 0.176],
-    [0.23, 0.016, 0.256, 0.216],
-    [0.55, 0.001, 0.291, 0.242],
-    [0.82, -0.006, 0.289, 0.248],
-    [1.04, -0.012, 0.263, 0.23],
-    [1.25, -0.014, 0.227, 0.208],
-    [1.43, -0.015, 0.186, 0.192],
-    [1.56, -0.009, 0.131, 0.167],
-    [1.67, -0.007, 0.083, 0.158],
-    [1.795, -0.008, 0.066, 0.138],
-    [1.925, 0.004, 0.043, 0.063],
+    [0.23, 0.018, 0.276, 0.229],
+    [0.55, 0.002, 0.312, 0.265],
+    [0.82, -0.004, 0.317, 0.271],
+    [1.04, -0.012, 0.277, 0.25],
+    [1.25, -0.014, 0.231, 0.228],
+    [1.43, -0.015, 0.186, 0.21],
+    [1.56, -0.009, 0.131, 0.184],
+    [1.67, -0.007, 0.087, 0.163],
+    [1.795, -0.008, 0.064, 0.138],
+    [1.925, 0.004, 0.037, 0.063],
     [1.98, 0, 0.001, 0.001],
   ]
-  loft(222, 64, (t, r) => {
+  loft(290, 64, (t, r) => {
     const [x, cy, h, w] = profile(sections, t)
     const d = sin(r),
       lateral = cos(r)
+    const slitX = x + 0.019 * d - 0.026 * d * d
     const gills =
-      smooth((x - 0.97) / 0.09) *
-      smooth((1.406 - x) / 0.08) *
+      smooth((slitX - 1.028) / 0.045) *
+      smooth((1.381 - slitX) / 0.048) *
       smooth((d + 0.74) / 0.36) *
       smooth((0.49 - d) / 0.37)
-    const slit = cos(((x + 0.032 * d - 0.025 * d * d - 1.057) * PI * 2) / 0.061)
+    const slit = cos(((slitX - 1.076) * PI * 2) / 0.064)
     const channel = gills * smooth((slit + 0.28) / 1.22)
     const y = cy + h * d
-    const z = w * lateral * (1 - 0.071 * channel)
+    const z = w * lateral * (1 - 0.049 * channel)
     const color = flank
       .clone()
       .lerp(back, smooth((d + 0.1) * 1.35))
-      .lerp(belly, smooth((-0.19 - d + 0.041 * sin(x * 14) + 0.012 * sin(x * 49)) / 0.37))
+      .lerp(
+        belly,
+        smooth((-0.17 - d + 0.046 * sin(x * 14) + 0.018 * sin(x * 49) + 0.011 * sin(x * 111)) / 0.26)
+      )
     const line = smooth(1 - abs(d - 0.087 - 0.05 * sin(3 * x)) / 0.049) * smooth((1.26 - x) / 0.45)
-    color.multiplyScalar(1 - 0.78 * channel + 0.13 * line)
+    color.multiplyScalar(1 - 0.92 * channel + 0.13 * line)
     const skin = axis(x)
     if (gills) skin.push(lateral < 0 ? ids.GillL : ids.GillR, gills * (1 - 0.9 * channel))
     return [x, y, z, color, skin]
@@ -188,7 +200,7 @@ export function hammerheadModel() {
         const chord = (1 + cos(r)) * 0.5
         const x = rear + (front - rear) * chord
         const shell = sin(r) * thick * (0.56 + 0.67 * chord)
-        const y = side ? (pectoral ? -0.135 - 0.114 * t - 0.123 * t * t : -0.095 - 0.125 * t) + shell : span
+        const y = side ? (pectoral ? -0.135 - 0.089 * t - 0.115 * t * t : -0.095 - 0.125 * t) + shell : span
         const z = side ? span * side : shell
         const c = back.clone().lerp(flank, 0.49 - 0.3 * t)
         if (side) c.lerp(belly, smooth(0.21 - sin(r)) * 0.78)
@@ -210,11 +222,11 @@ export function hammerheadModel() {
   fin([
     [0.196, 0.94, 0.103, 0.026],
     [0.298, 0.801, 0.169, 0.043],
-    [0.431, 0.699, 0.314, 0.04],
-    [0.616, 0.571, 0.339, 0.033],
-    [0.795, 0.434, 0.272, 0.021],
-    [0.942, 0.283, 0.196, 0.011],
-    [1.035, 0.132, 0.13, 0.0002],
+    [0.431, 0.718, 0.306, 0.044],
+    [0.616, 0.603, 0.352, 0.034],
+    [0.795, 0.466, 0.296, 0.022],
+    [0.942, 0.326, 0.22, 0.013],
+    [1.045, 0.143, 0.142, 0.0002],
   ])
   fin([
     [0.064, -0.79, -1.245, 0.019],
@@ -258,11 +270,11 @@ export function hammerheadModel() {
     fin(
       [
         [0.104, 1.175, 0.466, 0.036],
-        [0.244, 1.091, 0.546, 0.044],
-        [0.397, 0.936, 0.603, 0.038],
-        [0.596, 0.702, 0.47, 0.022],
-        [0.759, 0.444, 0.298, 0.013],
-        [0.848, 0.147, 0.148, 0.0003],
+        [0.244, 1.091, 0.516, 0.044],
+        [0.397, 0.956, 0.578, 0.038],
+        [0.596, 0.731, 0.452, 0.022],
+        [0.776, 0.444, 0.292, 0.013],
+        [0.871, 0.171, 0.17, 0.0003],
       ],
       side,
       false,
@@ -271,9 +283,9 @@ export function hammerheadModel() {
     fin(
       [
         [0.043, -0.332, -0.795, 0.027],
-        [0.111, -0.397, -0.702, 0.022],
-        [0.189, -0.48, -0.612, 0.016],
-        [0.266, -0.668, -0.669, 0.0002],
+        [0.111, -0.375, -0.692, 0.022],
+        [0.196, -0.453, -0.594, 0.016],
+        [0.285, -0.693, -0.694, 0.0002],
       ],
       side
     )
@@ -283,11 +295,11 @@ export function hammerheadModel() {
   // a shallow central indentation and scallops behind the terminal eyes.
   const head = [
     [0, 2.036, 1.596, 0.094, 0],
-    [0.058, 2.064, 1.601, 0.093, 0],
-    [0.147, 2.082, 1.623, 0.082, 0],
-    [0.232, 2.076, 1.693, 0.061, 0.003],
-    [0.346, 2.066, 1.731, 0.048, 0.009],
-    [0.468, 2.043, 1.744, 0.041, 0.018],
+    [0.058, 2.067, 1.577, 0.093, 0],
+    [0.147, 2.077, 1.607, 0.084, 0],
+    [0.232, 2.074, 1.684, 0.066, 0.003],
+    [0.346, 2.065, 1.752, 0.05, 0.009],
+    [0.468, 2.053, 1.764, 0.047, 0.018],
     [0.528, 2.017, 1.728, 0.046, 0.023],
     [0.569, 2.026, 1.713, 0.049, 0.026],
     [0.596, 2.008, 1.765, 0.038, 0.028],
@@ -316,77 +328,124 @@ export function hammerheadModel() {
     },
     true
   )
-  // The lower jaw rotates around a hinge well behind the leading edge.
+  // A continuous throat tapers into the mandibular arch. Where it
+  // meets the trunk the skin stays anchored to the neck. The chin
+  // follows the hinge progressively towards the lower lip.
   const chin = [
-    [1.42, -0.088, 0.04, 0.004],
-    [1.508, -0.128, 0.053, 0.138],
-    [1.61, -0.118, 0.059, 0.158],
-    [1.743, -0.118, 0.044, 0.145],
-    [1.836, -0.119, 0.026, 0.106],
-    [1.899, -0.108, 0.021, 0.072],
-    [1.924, -0.087, 0.005, 0.001],
+    [1.213, -0.098, 0.054, 0.03],
+    [1.325, -0.131, 0.084, 0.137],
+    [1.428, -0.131, 0.074, 0.172],
+    [1.537, -0.129, 0.057, 0.182],
+    [1.625, -0.128, 0.049, 0.166],
+    [1.712, -0.129, 0.037, 0.146],
+    [1.801, -0.13, 0.029, 0.099],
+    [1.842, -0.121, 0.018, 0.057],
+    [1.854, -0.112, 0.004, 0.001],
   ]
-  const mucosa = new T.Color(0x501d23)
-  loft(36, 32, (t, r) => {
+  const mucosa = new T.Color(0x804749)
+  loft(55, 52, (t, r) => {
     const [x, cy, h, w] = profile(chin, t)
-    const colour = belly.clone().lerp(mucosa, smooth((sin(r) - 0.07) * 2.3))
-    return [x, cy + h * sin(r), w * cos(r), colour, jaw]
+    const lip = smooth((sin(r) - 0.31) * 2.3) * smooth((x - 1.48) * 8)
+    const shade = smooth((1.6 - x) / 0.24) * smooth((sin(r) + 0.58) / 0.55)
+    const c = belly
+      .clone()
+      .lerp(flank, shade * 0.49)
+      .lerp(mucosa, lip)
+      .multiplyScalar(1 - 0.17 * abs(cos(r)) ** 8)
+    return [x, cy + h * sin(r), w * cos(r), c, [ids.Neck, ids.Jaw, smooth((x - 1.35) / 0.27)]]
   })
-  function oval(x, y, z, w, h, d, color, skin) {
+
+  function oval(x, y, z, w, h, d, color) {
     const c = new T.Color(color)
-    loft(12, 18, (t, r) => [
+    loft(16, 24, (t, r) => [
       x - w * cos(t * PI),
       y + h * sin(t * PI) * sin(r),
       z + d * sin(t * PI) * cos(r),
       c,
-      skin,
+      skull,
     ])
   }
-  oval(1.739, -0.08, 0, 0.18, 0.026, 0.137, 0x682933, skull)
-  // Soft tissue spans the jaw hinge. Weight the cheek between the
-  // upper and lower jaw so the back of the mouth stays closed at full gape.
-  const gum = new T.Color(0x8b5056),
-    throat = new T.Color(0x421e23)
+  // A graded tendon at each corner closes the gap as the jaw swings.
+  // The throat joins the two, with progressively darker internal folds.
+  const throat = new T.Color(0x472128)
   loft(
-    18,
-    40,
+    28,
+    56,
     (t, r) => {
       const fold = sin(PI * t)
-      const x = 1.631 + 0.116 * cos(r) - fold ** 1.4 * 0.093
-      const y = -0.071 - 0.046 * t
-      const z = sin(r) * (0.137 - 0.012 * (1 - cos(r)) - 0.017 * fold)
-      const colour = throat
+      const inner = (1 + cos(r)) * 0.5
+      const x = 1.595 + 0.117 * cos(r) - 0.062 * fold * inner
+      const y = -0.053 - 0.078 * t
+      const z = sin(r) * (0.173 - 0.026 * inner - 0.009 * fold)
+      const c = throat
         .clone()
-        .lerp(gum, 0.6 * abs(sin(r)))
-        .lerp(belly, smooth((1.646 - x) * 15) * smooth((abs(sin(r)) - 0.68) * 3))
-        .multiplyScalar(0.52 + 0.48 * (1 - fold) + 0.08 * sin(24 * t))
-      return [x, y, z, colour, [ids.Skull, ids.Jaw, t]]
+        .lerp(mucosa, 0.63 * abs(sin(r)))
+        .lerp(belly, smooth((1.685 - x) * 16) * smooth((abs(sin(r)) - 0.63) * 3))
+        .multiplyScalar(0.79 - 0.25 * fold + 0.07 * sin(26 * t))
+      return [x, y, z, c, [ids.Skull, ids.Jaw, t]]
     },
     true
   )
-  for (const side of sides) {
-    oval(1.946, 0.027, side * 0.587, 0.044, 0.034, 0.026, 0x343b39, skull)
-    oval(1.955, 0.027, side * 0.602, 0.027, 0.025, 0.014, 0x968968, skull)
-    oval(1.956, 0.028, side * 0.608, 0.022, 0.021, 0.011, 0x050c0d, skull)
-    oval(1.963, 0.037, side * 0.618, 0.005, 0.004, 0.003, 0xe0f3ef, skull)
-    oval(2.014, 0.018, side * 0.538, 0.009, 0.008, 0.023, 0x272c2e, skull)
-  }
-  const enamel = new T.Color(0xe7debc)
-  for (let i = -12; i <= 12; i++) {
-    const r = (i * 1.36) / 12
-    for (const up of [-1, 1]) {
+  // Roof, gum margins and teeth share the same elliptical arc. The teeth
+  // are broad and triangular, recessed under the lips at rest.
+  oval(1.69, -0.072, 0, 0.176, 0.033, 0.145, 0x733039)
+  const enamel = new T.Color(0xe9dfc7)
+  for (const upper of [true, false]) {
+    const skin = upper ? skull : jaw
+    const sign = upper ? 1 : -1
+    function edge(u) {
+      const r = (u - 0.5) * PI
+      const x = 1.534 + (upper ? 0.331 : 0.306) * cos(r)
+      const z = (upper ? 0.162 : 0.156) * sin(r) * (1 - 0.275 * smooth((abs(r) - 1.09) / 0.48))
+      const y = (upper ? -0.088 : -0.122) + 0.019 * sin(r) ** 2
+      return [x, y, z, r]
+    }
+    loft(
+      84,
+      20,
+      (t, a) => {
+        const [x, y, z, r] = edge(t)
+        // Recess the lip corners in the cheek, with a pale outer
+        // surface and a narrow dark crease toward the biting edge.
+        const fade = smooth((1.33 - abs(r)) / 0.49)
+        const radius = (upper ? 0.018 : 0.014) * cos(a) * fade
+        const facing = sin(a) * sign
+        const color = belly
+          .clone()
+          .lerp(mucosa, smooth((0.29 - cos(a)) * 1.7))
+          .multiplyScalar((0.86 + 0.14 * facing) * (1 - 0.73 * smooth((-facing - 0.41) * 2.3)))
+        return [x + radius * cos(r), y + 0.016 * sin(a) * fade, z + radius * sin(r), color, skin]
+      },
+      true
+    )
+    for (let i = 0; i < 28; i++) {
+      const [x, y, z, r] = edge(0.127 + (i + (upper ? 0.45 : 0.93)) * 0.0265)
+      const size = 0.017 + 0.016 * cos(r) + 0.002 * cos(2.5 * i)
       loft(
-        3,
-        5,
+        4,
+        10,
         (t, u) => {
-          const x = 1.584 + 0.299 * cos(r) + 0.005 * (1 - t) * cos(u) - 0.006 * t
-          const z = 0.128 * sin(r) + 0.008 * (1 - t) * sin(u)
-          const y = (up > 0 ? -0.081 : -0.109) + up * (0.006 - 0.04 * t)
-          return [x, y, z, enamel, up > 0 ? skull : jaw]
+          const width = 0.012 * (1 - t) * sin(u)
+          const depth = 0.017 + 0.007 * t - 0.005 * (1 - t) * cos(u)
+          const c = mucosa.clone().lerp(enamel, smooth(t * 3.2))
+          return [
+            x - width * sin(r) - depth * cos(r),
+            y + sign * (0.004 - size * t),
+            z + width * cos(r) - depth * sin(r),
+            c,
+            skin,
+          ]
         },
-        up > 0
+        upper
       )
     }
+  }
+  for (const side of sides) {
+    oval(1.946, 0.027, side * 0.584, 0.042, 0.031, 0.025, 0x323735)
+    oval(1.952, 0.027, side * 0.602, 0.025, 0.021, 0.011, 0x756d57)
+    oval(1.953, 0.028, side * 0.607, 0.02, 0.018, 0.01, 0x0c1516)
+    oval(1.961, 0.035, side * 0.616, 0.003, 0.002, 0.0014, 0xc8dfdb)
+    oval(2.014, 0.018, side * 0.538, 0.009, 0.008, 0.023, 0x272c2e)
   }
   mesh.geometry.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
   mesh.geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))

@@ -5,7 +5,9 @@ import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { preyDisplay } from '../src/prey.js'
-import { habitats, newAnimal, step, toss } from '../src/simulation.js'
+import { newAnimal, step, toss } from '../src/simulation.js'
+import { standardZoo } from '../src/exhibits.js'
+const { habitats } = standardZoo
 
 // Use actual meshopt geometry and skin matrices in Node. Only the browser
 // image decoder is stubbed here, and the tour separately exercises textures.

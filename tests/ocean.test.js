@@ -2,7 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { ocean } from '../src/ocean.js'
-import { bounds, habitats, newAnimal, step } from '../src/simulation.js'
+import { bounds, newAnimal, step } from '../src/simulation.js'
+import { standardZoo } from '../src/exhibits.js'
+const { habitats } = standardZoo
 
 function aquarium() {
   const tank = new T.Group()

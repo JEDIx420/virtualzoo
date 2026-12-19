@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { habitats, extent, ground } from './simulation.js'
+import { habitats, extent, ground, title as zooTitle } from './simulation.js'
 
 const { PI } = Math
 export function materials({ geo, mats, textures }) {
@@ -78,23 +78,27 @@ export function materials({ geo, mats, textures }) {
     }`,
   })
 }
+const stopNumber = (i) => String(i + 1).padStart(2, '0')
+
 function board(parent, x, y, z, w, height, title, subtitle, number, turn = 0) {
   const c = document.createElement('canvas')
   c.width = 1024
   c.height = 320
   const ctx = c.getContext('2d')
-  ctx.fillStyle = '#102f2d'
+  ctx.fillStyle = '#121a1a'
   ctx.fillRect(0, 0, c.width, c.height)
-  ctx.strokeStyle = '#bb9655'
-  ctx.lineWidth = 5
-  ctx.strokeRect(9, 9, 1006, 302)
-  ctx.fillStyle = '#ffd781'
-  ctx.font = 'bold 48px Arial'
-  ctx.fillText(number, 44, 90)
+  ctx.strokeStyle = '#dfbf88'
+  ctx.lineWidth = 3
+  ctx.strokeRect(12, 12, 1000, 296)
+  ctx.fillStyle = '#dfbf88'
+  ctx.font = 'bold 39px Arial'
+  ctx.letterSpacing = '3px'
+  ctx.fillText(number, 44, 82, 936)
   ctx.font = '72px Georgia, serif'
-  ctx.fillStyle = '#fff7e6'
+  ctx.letterSpacing = '0px'
+  ctx.fillStyle = '#f6f3e9'
   ctx.fillText(title, 42, 187, 940)
-  ctx.fillStyle = '#cee1c8'
+  ctx.fillStyle = '#d7d6cd'
   ctx.font = '38px Arial'
   ctx.fillText(subtitle, 45, 261, 927)
   const map = new T.CanvasTexture(c)
@@ -104,15 +108,18 @@ function board(parent, x, y, z, w, height, title, subtitle, number, turn = 0) {
   sign.rotation.y = turn
   sign.position.set(x, y, z)
   parent.add(sign)
+  return sign
 }
 function serviceGate(parent, add, h, i) {
-  const x = i === 0 ? -10 : i === 1 ? 10 : i === 4 ? 11 : -8
+  const x = h.slot === 0 ? -10 : h.slot === 1 ? 10 : h.slot === 4 ? 11 : -8
   const y = ground(h, x, -37.5),
     z = -37.5
-  const large = i === 3,
+  const large = h.slot === 3,
     H = large ? 5.6 : 3.5,
     W = large ? 9 : 6.8
-  add('stoneWall', x, y + H * 0.43, z, W, H * 1.24, 4)
+  const cladding = h.variant === 'alligator' ? 'panel' : 'stoneWall'
+  const finish = h.variant === 'gharial' ? 0xffcc9c : h.variant === 'mugger' ? 0xb1c2af : 0xffffff
+  add(cladding, x, y + H * 0.43, z, W, H * 1.24, 4, 0, finish)
   add('panel', x, y + H * 0.47, z + 2.07, W * 0.63, H * 0.92, 0.24)
   add('metal', x, y + H * 1.07, z, W + 1, 0.27, 5.3)
   add('oak', x, y + H * 1.03, z + 2.62, W + 1, 0.19, 0.18)
@@ -130,7 +137,7 @@ function serviceGate(parent, add, h, i) {
     0.59,
     'Keeper access',
     'Staff only',
-    '0' + (i + 1) + '     /     SERVICE'
+    stopNumber(i) + '     /     SERVICE'
   )
 }
 
@@ -234,12 +241,16 @@ export function gallery(parent, h, i, data, batch) {
   add('metal', 0, (H + feedHeight) / 2, -0.42, 0.59, H - feedHeight + 0.12, 0.88)
   add('trim', 0, feedHeight + 0.04, -0.48, 0.64, 0.073, 1.01)
   add('iron', 0, feedHeight, -0.74, 0.59, 0.15, 0.56)
-  const number = '0' + (i + 1) + '     /     ' + h.place.toUpperCase()
+  const number = stopNumber(i) + '     /     ' + h.place.toUpperCase()
   for (const x of [-8.4, 8.4]) {
     add('metal', x, 1.66, 0.31, 2.04, 0.68, 0.095)
     add('metal', x, 1, 0.27, 0.13, 1.4, 0.11)
-    board(parent, x, 1.66, 0.365, 2, 0.63, h.name, h.latin, number)
   }
+  // The two plaques share one canvas and GPU texture.
+  const plaque = board(parent, -8.4, 1.66, 0.365, 2, 0.63, h.name, h.latin, number)
+  const opposite = plaque.clone()
+  opposite.position.x = 8.4
+  parent.add(opposite)
   for (let s of [-1, 1]) {
     const n = habitats[i + s]
     if (!n) continue
@@ -258,26 +269,32 @@ export function gallery(parent, h, i, data, batch) {
       0.625,
       n.name,
       n.place,
-      '↑     0' + (i + s + 1) + '     /     NEXT HABITAT',
+      '↑     ' + stopNumber(i + s) + '     /     NEXT HABITAT',
       (-s * PI) / 2
     )
     board(parent, x + s * 0.046, 3.08, 3.15, 2, 0.625, h.name, h.place, '↑     ' + number, (s * PI) / 2)
   }
-  if (i === 0 || i === habitats.length - 1) {
-    const x = i === 0 ? start : end
+  // A one-stop collection needs both end walls.
+  for (const side of [-1, 1]) {
+    if (habitats[i + side]) continue
+    const x = side * end
     add('stoneWall', x, 2.27, 3.18, 6.46, 5.6, 0.52, PI / 2)
-    add('panel', x + (i ? -0.28 : 0.28), 2.47, 3.2, 4.6, 4, 0.13, PI / 2)
+    add('panel', x - side * 0.28, 2.47, 3.2, 4.6, 4, 0.13, PI / 2)
     board(
       parent,
-      x + (i ? -0.36 : 0.36),
+      x - side * 0.36,
       2,
       3.1,
       3,
       0.94,
-      'Virtual Zoo',
-      i ? 'Return along the boardwalk' : 'Explore seven habitats along this trail',
+      zooTitle,
+      side > 0
+        ? 'Return along the boardwalk'
+        : habitats.length === 1
+          ? h.name
+          : 'Explore ' + habitats.length + ' habitats along this trail',
       'WILDLIFE GALLERY',
-      i ? -PI / 2 : PI / 2
+      (-side * PI) / 2
     )
   }
   finish()

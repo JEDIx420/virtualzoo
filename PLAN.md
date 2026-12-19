@@ -33,3 +33,11 @@ The first release tested game states, but its tests did not measure foot contact
 3. Brake cats before contact, estimate the visible edge of the deer from its heading and model the fall from a shared grip point. Test both sides of the body and multiple approach angles with the loaded rigs.
 4. Add a seventh stop beside Open Ocean. Use the [Florida Museum’s great hammerhead profile](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/great-hammerhead/) for anatomy and [research on rolled swimming](https://www.nature.com/articles/ncomms12289) for the cruising pose. Give each shark its own approach depth, pursuit and recovery. Keep the reef clear of the principal feeding lane.
 5. Exercise repeated hunts and manual takeovers, walk between both tanks and test all seven stops on the built site and GitHub Pages. Review footage for obscured contact and camera jumps.
+
+## Fifth release • field guide and wetlands
+
+1. Replace the paw, loading screen and instruction panels. Capture the animals as the scenes load for the map and field guide. Add camera shortcuts, sound previews and a way to hide the HUD.
+2. Build a trail from a shared configuration, include a working custom rig and validate assets before deployment. Document the code license and asset credits.
+3. Add the gharial, mugger and alligator with separate anatomy, habitats and feeding behaviour. Preserve animal activity between visits and vary initial encounters.
+4. Refine the shark models, strikes and steering. Test depth changes, shoal movement, long hunts and turns.
+5. Check the phone and desktop layouts, guided cameras and sound. Test the reference roster and a smaller custom collection. Repeat the browser tour on GitHub Pages.
