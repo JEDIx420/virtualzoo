@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { crocodileSteps } from './crocodileIK.js'
@@ -16,7 +17,8 @@ export async function createAquatic(id) {
   return rigAquatic(id, scene)
 }
 
-export function rigAquatic(id, scene) {
+export function rigAquatic(id, scene, keepTemplate = true) {
+  const template = keepTemplate && id === 'crocodile' ? clone(scene) : null
   const root = new T.Group()
   const bones = {}
   scene.traverse((node) => {
@@ -42,7 +44,7 @@ export function rigAquatic(id, scene) {
   bones.Neck.add(feedPoint)
   const update = croc ? crocodile(bones, root) : greatWhite(bones)
   update(0, { time: 0, speed: 0, turn: 0, swim: 0, bite: 0, eat: 0, roll: 0 })
-  return { root, update, feedPoint }
+  return { root, template, update, feedPoint }
 }
 
 // A forward splash from the snap, then spray from the flanks as they break
@@ -133,6 +135,10 @@ function crocodile(bones, root) {
       acceleration = 0,
     } = a
     splash(eat, swim, -y)
+    const live = a.meal?.live
+    const strike = live ? a.meal.strike : 0
+    const hold = live ? smooth(eat * 20) * (1 - smooth((eat - 0.83) * 6)) : 0
+    const tilt = live ? smooth((eat - 0.64) * 10) * (1 - smooth((eat - 0.84) * 7)) : 0
     const v = abs(speed)
     const move = min(1, v * 1.46 + 0.46 * abs(turn))
     support = damp(support, move, 7, dt)
@@ -148,7 +154,7 @@ function crocodile(bones, root) {
     coil = damp(coil, turn, 4.2, dt)
     jaw = damp(jaw, bite, bite > jaw ? 16 : 32, dt)
     const alert = smooth(0.5 + 0.5 * sin(0.62 * t + 0.78 * sin(0.91 * t)))
-    const gape = 0.16 * alert * (1 - support) * (1 - swim) * (1 - chew)
+    const gape = (live ? 0 : 0.16) * alert * (1 - support) * (1 - swim) * (1 - chew)
     // Sample the banks beneath the hip, shoulder and snout. The head can
     // level independently when the animal slides off a bank into the pool.
     const dx = cos(yaw),
@@ -167,7 +173,7 @@ function crocodile(bones, root) {
     const nod = clamp((snout - (rise + 2 * slope)) * 0.8, -0.04, 0.29)
     Body.position.y = 0.25 + rise / 1.244 + 0.062 * walk + 0.017 * cos(stride * 2) * walk + 0.032 * swim
     Body.position.z = 0.037 * walk * cos(stride)
-    Body.position.x = 0.5 + 0.056 * reach
+    Body.position.x = 0.5 + 0.056 * reach + 0.094 * strike
     Body.rotation.set(
       TAU * roll + lean + 0.053 * sin(stride) * walk,
       sway + 0.048 * coil,
@@ -181,10 +187,18 @@ function crocodile(bones, root) {
     )
     Neck.rotation.set(
       0.035 * sin(t * 0.92),
-      -0.09 * coil - 0.23 * gaze + 0.036 * sin(t * 0.73 + 0.4 * breath),
-      0.082 + 0.1 * swim + 0.085 * alert * (1 - support) + 0.022 * breath + 0.128 * chew - 0.092 * reach + nod
+      hold * 0.079 * sin(37 * eat) - 0.09 * coil - 0.23 * gaze + 0.036 * sin(t * 0.73 + 0.4 * breath),
+      0.192 * tilt +
+        0.065 * strike +
+        0.082 +
+        0.1 * swim +
+        0.085 * alert * (1 - support) +
+        0.022 * breath +
+        0.128 * chew -
+        0.092 * reach +
+        nod
     )
-    Skull.rotation.z = 0.005 * breath + 0.46 * jaw + gape
+    Skull.rotation.z = 0.005 * breath + (live ? 0.58 : 0.46) * jaw + gape + 0.125 * tilt
     Jaw.rotation.z = -0.012 - 0.31 * jaw - 0.006 * breath - 0.19 * gape
     const blink = max(spin, Math.pow(max(0, cos(t * 1.13 + 2.7)), 208))
     EyeL.scale.y = EyeR.scale.y = 1 - 0.85 * blink
@@ -225,36 +239,49 @@ function greatWhite(bones) {
   let phase = 0,
     bank = 0,
     flex = 0,
-    amplitude = 0
+    amplitude = 0,
+    power = 0,
+    lastTime = 0
   const arc = new Float32Array(10)
-  return (dt, { time: t, speed, turn, bite, eat, pitch = 0, acceleration = 0, gaze = 0 }) => {
+  return (dt, { time: t, speed, turn, bite, eat, pitch = 0, acceleration = 0, gaze = 0, meal }) => {
+    if (t < lastTime) {
+      arc.fill(0)
+      power = bank = flex = 0
+    }
+    lastTime = t
+    // Stronger caudal strokes start at the peduncle. Bank and stabilise
+    // with asymmetrical pectoral fins before gliding out of the turn.
+    const strike = meal?.live ? meal.strike : 0
+    power = damp(power, clamp(acceleration * 0.19 + abs(turn) * 0.34 + strike * 0.7, 0, 1), 5.6, dt)
+    const surge = smooth(0.5 + 0.5 * cos(0.81 * t + 0.74 * sin(0.64 * t)))
+    const shake = meal?.live ? sin(43 * eat) * smooth(eat * 14) * (1 - smooth((eat - 0.38) * 4)) : 0
     const activity = min(1, abs(speed) / 5.6)
     const coast = smooth(0.5 + 0.5 * cos(t * 0.99 + 0.4 * sin(0.68 * t))) * (1 - activity)
     amplitude = damp(
       amplitude,
-      (1 - 0.72 * coast) * (0.84 + activity * 0.68) + 0.08 * max(0, acceleration),
+      (1 - 0.72 * coast) * (0.79 + activity * 0.52) + 0.39 * power + 0.12 * surge,
       4,
       dt
     )
-    phase += dt * (1.23 + 1.04 * abs(speed)) * (1 - 0.31 * coast)
-    bank = damp(bank, -0.54 * turn, 3.3, dt)
+    phase += dt * (1.55 + 0.94 * abs(speed) + 1.08 * power) * (1 - 0.31 * coast)
+    bank = damp(bank, clamp(-0.52 * turn - 0.067 * gaze, -0.69, 0.69), 3.3, dt)
     flex = damp(flex, turn, 5.7, dt)
     const glide = sin(phase) * 0.061 * amplitude
     const swallow = sin(PI * eat)
     Body.rotation.set(
       bank + 0.026 * sin(phase * 0.57),
       glide + 0.13 * flex,
-      pitch + 0.016 * cos(t * 0.82) + swallow * 0.038,
+      pitch + 0.022 * cos(t * 0.82) + swallow * 0.038 + 0.086 * strike,
       'YXZ'
     )
     Chest.rotation.y = -0.68 * glide - 0.16 * flex - 0.036 * gaze
-    Neck.rotation.y = -0.14 * flex - 0.39 * glide - 0.087 * gaze
-    Skull.rotation.z = 0.07 * bite
+    Neck.rotation.y = 0.102 * shake - 0.14 * flex - 0.39 * glide - 0.087 * gaze
+    Skull.rotation.z = 0.105 * bite + 0.034 * strike
     Jaw.rotation.z = 0.16 - 0.53 * bite + 0.032 * cos(t * 2.25)
     const flare = 0.006 * (1 + sin(t * 2.25)) + 0.012 * bite
     GillL.position.z = -0.41 - flare
     GillR.position.z = 0.41 + flare
-    const fin = 0.042 * sin(phase * 0.5) - 0.042 * swallow
+    const fin = 0.042 * sin(phase * 0.5) - 0.042 * swallow + 0.46 * pitch - 0.06 * power
     FinL.rotation.x = -fin - 0.11 * turn
     FinR.rotation.x = fin - 0.11 * turn
     for (let i = 0; i < tail.length; i++) {

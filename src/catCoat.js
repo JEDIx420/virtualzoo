@@ -80,7 +80,7 @@ function guardHairs(mesh, bind, tiger) {
   return mat
 }
 
-export function coat(root, tiger) {
+export function coat(root, tiger, lioness = false) {
   let mesh
   root.traverse((m) => {
     if (m.isSkinnedMesh && m.material.map) mesh = m
@@ -114,8 +114,8 @@ export function coat(root, tiger) {
     material.metalness = 0
     material.roughnessMap = null
     material.roughness = 0.94
-    material.normalScale?.setScalar(tiger ? 0.73 : 0.88)
-    material.customProgramCacheKey = () => 'catCoat-' + tiger + '-' + hair
+    material.normalScale?.setScalar(tiger ? 0.73 : lioness ? 0.42 : 0.88)
+    material.customProgramCacheKey = () => 'catCoat-' + tiger + '-' + hair + '-' + lioness
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms)
       shader.vertexShader =
@@ -191,6 +191,20 @@ export function coat(root, tiger) {
           fur*=vec3(.81,.84,.89);
         `
         }
+        ${
+          lioness
+            ? `
+          // Follow the reshaped nape in bind space, retaining the original
+          // detail on the ears, muzzle, eyes and around the lower jaw.
+          float ear=length((p-vec3(.87,1.24,p.z>0.?.135:-.142))*vec3(1.,.83,1.));
+          float bridge=1.-smoothstep(.83,.985,p.x-abs(p.z)*.38);
+          float collar=smoothstep(.1,.37,p.x)*smoothstep(.36,.58,p.y)*bridge;
+          float bib=1.-smoothstep(.45,.81,p.y+abs(p.z)*1.22);
+          vec3 tawny=mix(vec3(.34,.164,.062),vec3(.46,.295,.164),bib)*(.82+.32*tufts);
+          fur=mix(fur,tawny,collar*smoothstep(.026,.063,ear));
+        `
+            : ''
+        }
         // Darkening where the coat turns under the body or meets the soil.
         float belly=(1.-smoothstep(.28,.75,p.y))*(1.-smoothstep(.18,.42,abs(p.x)));
         float soil=(1.-smoothstep(.01,.28,p.y));
@@ -213,7 +227,7 @@ export function coat(root, tiger) {
           )
     }
   }
-  finish(guardHairs(mesh, rest, tiger), true)
+  if (!lioness) finish(guardHairs(mesh, rest, tiger), true)
   finish(mesh.material)
   return (t, turn, motion, reach) => {
     const blinkTime = t * (tiger ? 1.74 : 1.47) + 0.53 * sin(t * 0.71) + (tiger ? 1.85 : 0.29)

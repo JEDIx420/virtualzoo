@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { clamp, damp, smooth, ground } from './simulation.js'
@@ -85,7 +86,12 @@ function muzzle({ Head, Jaw }, tiger) {
 }
 
 export async function createCat(id) {
-  const { scene: root } = await loader.loadAsync('./animals/' + id + '.glb')
+  const { scene } = await loader.loadAsync('./animals/' + id + '.glb')
+  return rigCat(id, scene)
+}
+
+export function rigCat(id, root, keepTemplate = true, lioness = false) {
+  const template = keepTemplate ? clone(root) : null
   const bones = {}
   root.traverse((node) => {
     if (node.isBone) bones[node.name] = node
@@ -98,7 +104,7 @@ export async function createCat(id) {
   const revealTeeth = muzzle(bones, id === 'tiger')
   const feet = gait(bones)
   const tiger = id === 'tiger'
-  const updateCoat = coat(root, tiger)
+  const updateCoat = coat(root, tiger, lioness)
   const chestRest = Chest.position.clone(),
     hipRest = Hip.position.clone()
   const neckRest = Neck.position.clone(),
@@ -126,9 +132,16 @@ export async function createCat(id) {
     const { motion, run, phase } = g
     const step = phase * tau,
       still = 1 - motion
+    const live = meal?.live
+    const stalking = live && meal.stalk && !eat ? tension : 0
+    const launch = live ? meal.strike : 0
+    const brace = live && meal.food === 'Deer' ? smooth(eat * 11) * (1 - smooth((eat - 0.76) / 0.2)) : 0
     const lean = smooth(eat * 10)
     const swallow = smooth((eat - 0.46) * 4.3)
-    const reach = lean * (1 - 0.37 * smooth((eat - 0.26) * 6.3)) * (1 - swallow)
+    const reach = Math.max(
+      lean * (1 - 0.37 * smooth((eat - 0.26) * 6.3)) * (1 - swallow),
+      brace * (0.86 + 0.074 * sin(eat * 31))
+    )
     const slopeAt = (x) => (a.h ? ground(a.h, a.x + x * cos(a.yaw), a.z + x * sin(a.yaw)) - a.y : 0)
     const pitch = clamp(slopeAt(0.56) - slopeAt(-0.55), -0.25, 0.25)
     slope = damp(slope, pitch, 8, dt)
@@ -151,6 +164,9 @@ export async function createCat(id) {
     const load = Math.cos(step * 2 - 0.26)
     const gather = run * motion * cos(step + 0.81)
     const front =
+      0.098 * launch -
+      0.074 * stalking -
+      0.035 * brace +
       0.488 * slope +
       inhale -
       0.145 * reach -
@@ -160,6 +176,9 @@ export async function createCat(id) {
       motion * (-0.024 * load * (1 - run) - 0.063 * run * cos(step + 1.95)) +
       0.021 * push
     const back =
+      -0.045 * stalking -
+      0.059 * launch -
+      0.037 * brace +
       -0.43 * slope +
       0.003 * breath -
       0.025 * reach -
@@ -184,12 +203,16 @@ export async function createCat(id) {
     feet.solve(a, dt, front, back)
 
     // During a pounce, lead with the muzzle before curling the neck down.
-    const tug = 0.085 * chew * sin(eat * tau * 3.7)
+    const tug =
+      0.085 * chew * sin(eat * tau * 3.7) + 0.078 * brace * sin(eat * 42) * smooth(cos(eat * 16) + 0.4)
     const sniff =
       0.061 * sin(2.1 * t) * still + 0.044 * sin(t * 6.5) * still * smooth((cos(0.92 * t) - 0.6) * 3)
-    Neck.position.x = neckRest.x + 0.257 * reach + 0.055 * tension + tug * 0.38
+    Neck.position.x =
+      neckRest.x + 0.093 * launch + 0.034 * stalking + 0.257 * reach + 0.055 * tension + tug * 0.38
     Neck.position.y = neckRest.y - 0.04 * reach + reach * clamp(slopeAt(1.11) - slope * 0.52, -0.13, 0.13)
     Neck.rotation.z =
+      0.089 * launch -
+      0.115 * stalking +
       0.56 * slope -
       0.674 * reach -
       0.157 * tension -
@@ -231,5 +254,5 @@ export async function createCat(id) {
     }
   }
   update(0, { time: 0, speed: 0, turn: 0, bite: 0, eat: 0 })
-  return { root, update, feedPoint: mouth, contacts: feet.contacts }
+  return { root, template, update, feedPoint: mouth, contacts: feet.contacts }
 }

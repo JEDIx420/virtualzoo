@@ -30,6 +30,8 @@ import { makeAudio } from './audio.js'
 
 const $ = (id) => document.getElementById(id)
 const icons = {
+  'Live chicken': Drumstick,
+  Deer: PawPrint,
   Mutton: Beef,
   Chicken: Drumstick,
   Apples: Apple,
@@ -91,6 +93,18 @@ export function interfaceFor(game) {
     menu(false)
     game.feed(food)
   }
+  const effects = $('blood')
+  try {
+    effects.checked = localStorage.getItem('zooBlood') !== 'off'
+  } catch {}
+  function setEffects(on) {
+    effects.checked = on
+    if ($('mealEffects')) $('mealEffects').checked = on
+    try {
+      localStorage.setItem('zooBlood', on ? 'on' : 'off')
+    } catch {}
+  }
+  effects.onchange = () => setEffects(effects.checked)
   function location(h, i, play) {
     current = i
     playing = play
@@ -109,12 +123,31 @@ export function interfaceFor(game) {
     $('feed')
       .querySelector('svg')
       .replaceWith(createElement(icons[h.food[0]] || Fish))
-    foods.innerHTML = '<small>' + (play ? 'Request feed' : 'Throw food') + '</small>'
-    for (const food of h.food) {
-      const b = document.createElement('button')
-      b.append(createElement(icons[food] || Fish), food)
-      b.onclick = () => order(food)
-      foods.append(b)
+    foods.replaceChildren()
+    function section(title, options, live = false) {
+      const head = document.createElement('small')
+      head.textContent = title
+      foods.append(head)
+      for (const food of options) {
+        const b = document.createElement('button')
+        if (live) b.dataset.live = ''
+        b.append(createElement(icons[food] || Fish), food)
+        b.onclick = () => order(food)
+        foods.append(b)
+      }
+    }
+    if (h.live) section('Live hunt · H', h.live, true)
+    section(h.live ? 'Prepared food · F' : 'Keeper feed · F', h.food)
+    if (h.live) {
+      const setting = document.createElement('label')
+      setting.className = 'effects'
+      const toggle = document.createElement('input')
+      toggle.id = 'mealEffects'
+      toggle.type = 'checkbox'
+      toggle.checked = effects.checked
+      toggle.onchange = () => setEffects(toggle.checked)
+      setting.append(toggle, 'Show blood and injury')
+      foods.append(setting)
     }
     for (const [n, b] of [...$('stops').children].entries()) {
       b.setAttribute('aria-current', String(i === n))
@@ -258,6 +291,7 @@ export function interfaceFor(game) {
     game.zoom(e.deltaY * 0.001)
   }
   addEventListener('keydown', (e) => {
+    if (!$('loading').hidden || !$('error').hidden) return
     if (e.ctrlKey || e.metaKey || e.altKey || panel.open) return
     const c = e.code
     motion.keys[c] = true
@@ -267,6 +301,7 @@ export function interfaceFor(game) {
     if (c === 'KeyC') game.changeCamera()
     if (/^Digit[1-5]$/.test(c)) game.changeCamera(Number(c.at(-1)) - 1)
     if (c === 'KeyE') game.switchMode()
+    if (c === 'KeyH' && habitats[current].live && !$('feed').disabled) order(habitats[current].live[0])
     if (c === 'KeyF' && !$('feed').disabled) order(habitats[current].food[0])
     if (c === 'Escape') {
       if (!$('cameraList').hidden) showCameras(false)
@@ -297,7 +332,15 @@ export function interfaceFor(game) {
       $('feed').disabled = !!a.meal || !ready
       set(
         $('feed').querySelector('span'),
-        a.meal ? (play ? 'Feeding' : status) : play ? 'Request feed' : 'Feed'
+        a.meal
+          ? play
+            ? a.meal.live && a.meal.stage !== 'eat'
+              ? 'Hunting'
+              : 'Feeding'
+            : status
+          : play
+            ? 'Request feed'
+            : 'Feed'
       )
       $('scale').style.transform = 'translateX(' + (-yaw * 312) / Math.PI + 'px)'
       audio.update(a, walking && !panel.open, camera)

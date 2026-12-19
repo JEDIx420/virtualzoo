@@ -51,10 +51,10 @@ const waterLight = `
   uniform sampler2D seaTex;
   vec3 waterRadiance(vec3 ray) {
     vec3 sun=normalize(vec3(.49,1.,-.56));
-    float h=clamp(.46+ray.y*.73+.014*cameraPosition.y,0.,1.);
+    float h=clamp(.474+ray.y*.72+.014*cameraPosition.y,0.,1.);
     float glint=pow(max(0.,dot(ray,sun)),6.);
     vec3 a=mix(vec3(.0008,.014,.036),vec3(.0009,.144,.293),h*h);
-    a+=vec3(.012,.235,.221)*(h*h*h+glint);
+    a+=vec3(.027,.289,.258)*(h*h*h+glint);
     // Index narrow beams by the planes through the sun and the camera ray.
     vec3 plane=normalize(cross(ray,sun));
     vec2 p=vec2(atan(plane.z,plane.x),plane.y)*vec2(1.11408, .043);
@@ -740,6 +740,18 @@ function landscape(tank, stone, finish) {
     float u=seaTime*.75+.17*delta.y+.73*delta.x+.29*delta.z;
     float height=max(0.,position.y);
     vec3 bend=vec3(.063*sin(u)+.026*sin(.56*u+2.),0.,.028*cos(.71*u))*height;
+    // Let foreground fronds bow below the camera-to-shark sightline.
+    // Scale complete blades from the holdfast to keep roots fixed.
+    vec3 lens=cameraPosition-modelMatrix[3].xyz;
+    vec3 line=seaHunter-lens;
+    vec3 anchor=instanceMatrix[3].xyz;
+    float along=clamp(dot(anchor.xz-lens.xz,line.xz)/max(.01,dot(line.xz,line.xz)),0.,1.);
+    vec3 sight=lens+along*line;
+    // Include the body and a margin for curved blades on either side of the head.
+    float close=1.-smoothstep(2.7,5.8,length(anchor.xz-sight.xz));
+    float fold=close*smoothstep(sight.y-3.4,sight.y-1.1,anchor.y+instanceMatrix[1].y*plantHeight);
+    transformed.y*=1.-.69*fold;
+    bend.x+=fold*height*.24;
     vec3 apart=delta-seaHunter;
     float push=(1.-smoothstep(.7,3.2,length(apart)))*smoothstep(.1,3.,height);
     bend.xz+=normalize(apart.xz+vec2(.001))*push*1.46;
@@ -748,10 +760,11 @@ function landscape(tank, stone, finish) {
   `
   const o = new T.Object3D()
   function plant(geo, records) {
+    geo.computeBoundingBox()
     const material = immerse(
       new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.74 }),
       'uniform vec3 seaHunter;',
-      flow
+      flow.replace('plantHeight', geo.boundingBox.max.y.toFixed(3))
     )
     // Subdivide the forest into patches, allowing ordinary frustum culling.
     const patches = new Map()

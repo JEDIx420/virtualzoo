@@ -4,6 +4,7 @@ import { habitats, ground, smooth, extent } from './simulation.js'
 import { ocean } from './ocean.js'
 import { gallery, materials } from './gallery.js'
 import { plants, grow, wind } from './habitat.js'
+import { daylight, reserve } from './reserve.js'
 import { estuary } from './water.js'
 
 const { sin, cos, PI } = Math
@@ -26,17 +27,12 @@ async function assets() {
     geo = {},
     mats = {}
   const files = [
-    'rainforest_trail',
-    'mpumalanga_veld',
+    'island_tree_02_diff_1k',
     'fern_02_alpha',
     'grass_medium_01_alpha',
-    'island_tree_02_alpha',
     'dead_tree_trunk_diff_1k',
     'rock_moss_set_01_diff_1k',
     'rock_moss_set_01_nor_gl_1k',
-    'island_tree_02_diff_1k',
-    'island_tree_02_branches_diff_1k',
-    'island_tree_02_leaves_diff_1k',
     'fern_02_diff_1k',
     'grass_medium_01_diff_1k',
   ]
@@ -61,10 +57,6 @@ async function assets() {
       const t = await loader.loadAsync(base + name + '.webp')
       textures[name] = t
       if (!/nor_gl|_alpha/.test(name)) t.colorSpace = T.SRGBColorSpace
-      if (name === 'rainforest_trail' || name === 'mpumalanga_veld') {
-        t.mapping = T.EquirectangularReflectionMapping
-        return
-      }
       t.wrapS = t.wrapT = T.RepeatWrapping
       t.anisotropy = 4
       t.flipY = false
@@ -77,9 +69,6 @@ async function assets() {
     if (normal) opts.normalMap = textures[id + '_nor_gl_1k']
     mats[name] = new T.MeshStandardMaterial(opts)
   }
-  scanned('tree', 'island_tree_02')
-  scanned('branches', 'island_tree_02_branches')
-  scanned('leaves', 'island_tree_02_leaves', 0xc2d395, 'island_tree_02')
   scanned('log', 'dead_tree_trunk')
   scanned('fern', 'fern_02', 0xb9db8e, 'fern_02')
   scanned('grass', 'grass_medium_01', 0xd4dba6, 'grass_medium_01')
@@ -105,6 +94,29 @@ async function assets() {
   return { textures, geo, mats, floors }
 }
 
+// A sphere around a long planted strip also encloses the camera on the
+// opposite side of the glass. Tight boxes skip its triangles in both the
+// primary view and the independent water reflection and shadow cameras.
+const projection = new T.Matrix4(),
+  planes = new T.Frustum(),
+  box = new T.Box3()
+function cullPatch(mesh) {
+  mesh.computeBoundingBox()
+  mesh.boundingBox.expandByScalar(0.27)
+  const n = mesh.count
+  function clip(camera) {
+    planes.setFromProjectionMatrix(
+      projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    )
+    box.copy(mesh.boundingBox).applyMatrix4(mesh.matrixWorld)
+    mesh.count = planes.intersectsBox(box) ? n : 0
+  }
+  mesh.onBeforeRender = (_renderer, _scene, camera) => clip(camera)
+  mesh.onBeforeShadow = (_renderer, _mesh, _camera, shadow) => clip(shadow)
+  mesh.onAfterRender = mesh.onAfterShadow = () => {
+    mesh.count = n
+  }
+}
 // One draw per type and enclosure, including thousands of leaves and grass blades.
 function batch(parent, { geo, mats }) {
   const lists = {},
@@ -124,7 +136,22 @@ function batch(parent, { geo, mats }) {
         m.setColorAt(i, c)
       })
       m.receiveShadow = true
-      m.castShadow = !['tuft', 'grass', 'blades', 'window', 'line', 'bolt', 'lamp', 'marine'].includes(name)
+      if (items.length * (m.geometry.index?.count || 0) > 3600) cullPatch(m)
+      m.castShadow = ![
+        'tuft',
+        'grass',
+        'blades',
+        'window',
+        'line',
+        'bolt',
+        'lamp',
+        'marine',
+        'pebble',
+        'bamboo',
+        'young',
+        'scrub',
+        'scrubBark',
+      ].includes(name)
       parent.add(m)
     }
   }
@@ -133,7 +160,8 @@ function batch(parent, { geo, mats }) {
 // Short-range occlusion under each torso complements the directional shadow.
 function groundShade(material, i, parent, textures) {
   const pose = new T.Vector4(0, 0, 1, 0)
-  const pads = Array.from({ length: 4 }, () => new T.Vector4(0, 0, 0, [0.19, 0.15, 0.16, 0.35, 0.24][i]))
+  const members = Array.from({ length: 4 }, () => new T.Vector4(100, 100, 1, 0))
+  const pads = Array.from({ length: 20 }, () => new T.Vector4(0, 0, 0, [0.19, 0.15, 0.16, 0.35, 0.24][i]))
   const half = [
     [2.16, 0.67],
     [1.14, 0.53],
@@ -144,6 +172,7 @@ function groundShade(material, i, parent, textures) {
   ][i]
   parent.userData.pose = pose
   parent.userData.pads = pads
+  parent.userData.members = members
   material.onBeforeCompile = (shader) => {
     shader.uniforms.auxGround = {
       value:
@@ -159,6 +188,7 @@ function groundShade(material, i, parent, textures) {
     }
     shader.uniforms.pose = { value: pose }
     shader.uniforms.pads = { value: pads }
+    shader.uniforms.members = { value: members }
     shader.uniforms.radius = { value: new T.Vector2(...half) }
     shader.vertexShader =
       'varying vec2 groundPoint;\n' +
@@ -183,7 +213,7 @@ function groundShade(material, i, parent, textures) {
     `
       )
     shader.fragmentShader =
-      'varying vec2 groundPoint; uniform vec4 pose, pads[4]; uniform vec2 radius;\n' +
+      'varying vec2 groundPoint; uniform vec4 pose, pads[20], members[4]; uniform vec2 radius;\n' +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
@@ -196,6 +226,20 @@ function groundShade(material, i, parent, textures) {
         vec2 off=(groundPoint-pads[i].xy)/pads[i].w;
         outgoingLight*=1.-.82*pads[i].z*exp(-dot(off,off)*1.27);
       }
+      for(int i=0;i<4;i++){
+        vec2 offset=groundPoint-members[i].xy;
+        vec2 heading=members[i].zw;
+        vec2 local=vec2(dot(offset,heading),dot(offset,vec2(-heading.y,heading.x)))/radius;
+        float q=dot(local,local);
+        if(q<9.){
+          outgoingLight*=1.-.71*exp(-1.17*q);
+          for(int j=0;j<4;j++){
+            vec4 sole=pads[4+i*4+j];
+            vec2 off=(groundPoint-sole.xy)/sole.w;
+            outgoingLight*=1.-.86*sole.z*exp(-dot(off,off)*1.18);
+          }
+        }
+      }
       outgoingLight*=1.-smoothstep(.38,1.2,edge)*.28;
       #include <opaque_fragment>
     `
@@ -205,7 +249,7 @@ function groundShade(material, i, parent, textures) {
 function landscape(parent, h, i, assets) {
   const { textures, floors } = assets
   const { width, depth } = extent(h)
-  const g = new T.PlaneGeometry(width, depth, 164, 152).rotateX(-PI / 2)
+  const g = new T.PlaneGeometry(width, depth, 145, 129).rotateX(-PI / 2)
   g.translate(0, 0, -depth / 2)
   const p = g.attributes.position,
     uv = g.attributes.uv,
@@ -241,7 +285,9 @@ export async function buildWorld(scene) {
   const data = await assets()
   materials(data)
   grow(data, rng(169))
-  const { textures } = data
+  const park = reserve(scene, data, batch, rng)
+  const waterColor = new T.Color(0x015b77)
+  scene.environment = daylight()
   const sun = new T.DirectionalLight(0xffebc7, 2.75)
   const sky = new T.HemisphereLight(0xe3f7ff, 0xcdb792, 1.48)
   scene.add(sun, sky, sun.target)
@@ -252,7 +298,7 @@ export async function buildWorld(scene) {
   sun.shadow.bias = -0.00015
   const water = estuary()
   scene.add(water)
-  const air = new T.FogExp2(0xb2c4b6, 0.0138),
+  const air = new T.FogExp2(0xb0c9c6, 0.0136),
     mist = new T.FogExp2(0x015b77, 0.071)
   let oceanTick
   const decks = []
@@ -288,17 +334,26 @@ export async function buildWorld(scene) {
     }
     return parent
   })
+  // Companion rigs solve their limbs at full scale in model coordinates.
+  // Retain the mutable contact points and project each pad onto world ground.
+  const contacts = new WeakMap()
+  function contactPoints(rig) {
+    if (rig.contacts) return rig.contacts
+    if (!contacts.has(rig)) {
+      const pads = []
+      rig.root.traverse((node) => {
+        if (node.userData.stance) pads.push(node.userData.stance)
+      })
+      contacts.set(rig, pads)
+    }
+    return contacts.get(rig)
+  }
   let last = -1
   function update(i, x, a, time, inside, animals, rigs) {
     let h = habitats[i]
     if (last !== i) {
-      const skyMap = i === 2 || i === 3 ? textures.mpumalanga_veld : textures.rainforest_trail
-      scene.background = h.ocean ? new T.Color(0x015b77) : skyMap
-      scene.environment = skyMap
-      scene.environmentIntensity = h.ocean ? 0.25 : 0.32
-      scene.backgroundIntensity = i === 2 || i === 3 ? 0.69 : 0.84
-      scene.backgroundBlurriness = 0.017
-      scene.backgroundRotation.y = i === 1 ? 2.7 : 0.62
+      scene.background = h.ocean ? waterColor : air.color
+      scene.environmentIntensity = h.ocean ? 0.25 : 0.36
       scene.fog = h.ocean ? mist : air
       sun.color.set(h.ocean ? 0x9bedff : 0xffe6bd)
       sun.intensity = h.ocean ? 2.42 : 3.46
@@ -308,6 +363,7 @@ export async function buildWorld(scene) {
       water.visible = !!h.wet
       last = i
     }
+    park(x, time, !!h.ocean)
     wind(time)
     const cx = inside ? h.x + a.x : x,
       cz = inside ? Math.min(-9, a.z) : -8
@@ -316,12 +372,19 @@ export async function buildWorld(scene) {
     for (let j = 0; j < exhibits.length; j++) {
       const p = exhibits[j],
         dx = Math.abs(habitats[j].x - x)
-      p.visible = inside || h.ocean ? j === i : dx < (j === 5 ? 49 : 42)
+      p.visible = inside || h.ocean ? j === i : dx < (j === 5 ? 45 : 35)
       decks[j].visible = h.ocean && inside ? j === i : dx < 106
       if (p.userData.pond) p.userData.pond.visible = i !== j
       const b = animals[j]
       if (p.userData.pose) {
         p.userData.pose.set(b.x, b.z, cos(b.yaw), sin(b.yaw))
+        rigs[j]?.group?.members.forEach((m, n) => {
+          const s = m.scale
+          p.userData.members[n].set(m.x, m.z, cos(m.yaw) / s, sin(m.yaw) / s)
+          contactPoints(m.rig).forEach(({ x, z, load }, k) => {
+            p.userData.pads[4 + n * 4 + k].set(x * s, z * s, load, p.userData.pads[k].w * s)
+          })
+        })
         rigs[j]?.contacts.forEach(({ x, z, load }, k) => {
           const pad = p.userData.pads[k]
           pad.set(x, z, load, pad.w)
@@ -329,8 +392,23 @@ export async function buildWorld(scene) {
       }
     }
     exhibits[5].userData.tank.visible = h.ocean || x > 212
-    if (water.visible) water.tick(a, time)
+    if (water.visible) water.tick(a, time, rigs[i]?.group?.members || [])
     if (exhibits[5].userData.tank.visible) oceanTick(time, a)
   }
-  return { exhibits, update }
+  // Upload all the maps, including off-axis signs and foliage, while the
+  // entry screen is still up. The regular warmup views compile the shaders.
+  function prewarm(renderer) {
+    const textures = new Set([scene.environment])
+    scene.traverse((node) => {
+      const materials = Array.isArray(node.material) ? node.material : [node.material]
+      for (const material of materials) {
+        if (!material) continue
+        for (const map of Object.values(material)) {
+          if (map?.isTexture && !map.isRenderTargetTexture) textures.add(map)
+        }
+      }
+    })
+    for (const map of textures) renderer.initTexture(map)
+  }
+  return { exhibits, update, prewarm }
 }

@@ -531,27 +531,106 @@ a {
   width: 56px;
   margin-bottom: 12px;
 }
+#loading h2 {
+  font-size: clamp(42px, 6vw, 72px);
+}
+#loadingStage {
+  font:
+    500 16px DM,
+    sans-serif;
+  color: #e3edde;
+  margin: 18px 0 12px;
+}
+#loading small {
+  max-width: 325px;
+  color: #c0cec4;
+  font-size: 13px;
+  line-height: 1.5;
+}
 .loader {
-  height: 2px;
-  width: 145px;
-  background: #fff3;
-  position: relative;
-  margin: 6px 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(320px, 77vw);
+  margin-bottom: 34px;
+}
+.loader span {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+  min-width: 38px;
+}
+#progress {
+  appearance: none;
+  flex: 1;
+  height: 5px;
+  border: 0;
+  border-radius: 5px;
   overflow: hidden;
+  background: #ffffff21;
+  color: var(--gold);
 }
-.loader:before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 55%;
-  height: 100%;
+#progress::-webkit-progress-bar {
+  background: #ffffff21;
+}
+#progress::-webkit-progress-value {
   background: var(--gold);
-  animation: travel 1s alternate ease-in-out infinite;
+  transition: width 0.18s;
 }
-@keyframes travel {
-  to {
-    transform: translateX(84%);
+#progress::-moz-progress-bar {
+  background: var(--gold);
+}
+.effects {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #fff9e8;
+  font-size: 14px;
+  margin: 14px 0 21px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.effects input {
+  margin: 0;
+  accent-color: var(--gold);
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+#foods .effects {
+  font-size: 12px;
+  margin: 6px 10px;
+  padding-top: 12px;
+  border-top: 1px solid #ffffff32;
+}
+#foods {
+  max-height: calc(100dvh - 227px);
+  overflow: auto;
+  min-width: 211px;
+  box-shadow: 0 14px 38px #0004;
+}
+#foods button {
+  height: 43px;
+  padding: 9px 12px;
+  gap: 11px;
+  font-size: 15px;
+}
+#foods small {
+  font-weight: 700;
+  margin: 8px 12px 4px;
+}
+#foods button[data-live] {
+  background: #ffffff08;
+}
+#foods button[data-live]:hover {
+  background: #ffffff24;
+}
+@media (max-height: 560px) {
+  #foods {
+    max-height: calc(100dvh - 96px);
+  }
+  #foods button {
+    height: 35px;
   }
 }
 #stick {
@@ -777,7 +856,7 @@ a {
     right: auto;
   }
   #foods {
-    min-width: 178px;
+    min-width: 194px;
   }
   #actions .pill {
     padding: 0 13px;

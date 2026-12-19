@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { createGroup } from './groups.js'
+import { createPreyDisplay } from './prey.js'
 import { immerseShark } from './ocean.js'
 import { buildWorld } from './environment.js'
 import { createAquatic } from './aquatics.js'
@@ -25,8 +27,8 @@ const { max, min, hypot, cos, sin, atan2, PI } = Math
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(47, 1, 0.045, 106)
 const animals = habitats.map(newAnimal),
-  rigs = [],
-  pending = []
+  rigs = []
+let displayPrey
 const $ = (s) => document.getElementById(s)
 let renderer,
   world,
@@ -42,32 +44,29 @@ let tracking = false,
   elevation,
   distance,
   zoom = 1
-const focus = new T.Vector3()
+const focus = new T.Vector3(),
+  cameraTarget = new T.Vector3()
 const displayMeal = mealDisplay(scene)
 const motion = { keys: {}, dx: 0, dy: 0, held: false }
-function load(i) {
-  if (!pending[i]) {
-    const { id } = habitats[i]
-    const create = [createAquatic, createCat, createCat, createMegafauna, createMegafauna, createAquatic][i]
-    pending[i] = create(id)
-      .then((rig) => {
-        if (i === 5) immerseShark(rig.root)
-        if (!rig.contacts) {
-          rig.contacts = []
-          rig.root.traverse((node) => {
-            if (node.userData.stance) rig.contacts.push(node.userData.stance)
-          })
-        }
-        rigs[i] = rig
-        scene.add(rig.root)
-        return rig
-      })
-      .catch((e) => {
-        pending[i] = null
-        throw e
-      })
+async function load(i) {
+  const h = habitats[i]
+  const create = [createAquatic, createCat, createCat, createMegafauna, createMegafauna, createAquatic][i]
+  const rig = await create(h.id)
+  if (h.ocean) immerseShark(rig.root)
+  if (!rig.contacts) {
+    rig.contacts = []
+    rig.root.traverse((node) => {
+      if (node.userData.stance) rig.contacts.push(node.userData.stance)
+    })
   }
-  return pending[i]
+  rig.group = await createGroup(h, rig)
+  const a = animals[i]
+  rig.update(0, a)
+  rig.group.update(0, a)
+  rig.root.position.set(h.x + a.x, a.y, a.z)
+  rig.root.rotation.y = -a.yaw
+  rigs[i] = rig
+  scene.add(rig.root, rig.group.root)
 }
 function report(e) {
   console.error(e)
@@ -87,7 +86,6 @@ function resize() {
 }
 function select(i) {
   index = i
-  load(i).catch(report)
   ui.location(habitats[i], i, playing)
   resetFocus()
 }
@@ -157,8 +155,12 @@ function feed(food) {
   const a = animals[index]
   if (toss(a, food)) {
     tracking = true
-    ui.toast('Keeper throwing ' + food.toLowerCase())
-    if (!playing && !mode && Math.abs(visitor.x - a.h.x) > 10) changeCamera(1)
+    ui.toast(a.meal.live ? food + ' released' : 'Keeper throwing ' + food.toLowerCase())
+    const narrowHunt = a.meal.live && camera.aspect < 0.82
+    if (!playing && !mode && (narrowHunt || Math.abs(visitor.x - a.h.x) > 10)) {
+      changeCamera(1)
+      if (narrowHunt) azimuth = atan2(a.meal.z - a.z, a.meal.x - a.x) + PI - 0.14
+    }
     if (!playing && !mode) {
       visitor.yaw = atan2(a.h.x + a.x - visitor.x, visitor.z - a.z)
       zoom = 1
@@ -184,6 +186,7 @@ function view(dt) {
   const a = animals[index],
     h = a.h,
     v = visitor
+  const hunting = a.meal?.live && a.meal.stage === 'hunt' && tracking
   const fov = clamp(48 + max(0, 1.4 - camera.aspect) * 29, 46, 80)
   camera.fov = damp(
     camera.fov,
@@ -192,8 +195,8 @@ function view(dt) {
         ? fov + 12
         : mode === 4
           ? fov + 9
-          : fov
-      : (fov + Math.abs(sin(v.yaw)) * 10) * zoom,
+          : fov + (hunting && !mode ? 6 : 0)
+      : (fov + (hunting ? 12 : 0) + Math.abs(sin(v.yaw)) * 10) * zoom,
     15,
     dt
   )
@@ -202,8 +205,16 @@ function view(dt) {
     if (tracking) {
       const x = h.x + a.x - v.x + (index === 0 ? -0.57 : 0) * cos(a.yaw),
         z = v.z - a.z
-      const dx = a.meal?.stage === 'flight' ? (h.x + a.meal.x - v.x) * 0.44 + x * 0.56 : x
-      const dz = a.meal?.stage === 'flight' ? (v.z - a.meal.z) * 0.44 + z * 0.56 : z
+      const dx = hunting
+        ? x * 0.62 + (h.x + a.meal.x - v.x) * 0.38
+        : a.meal?.stage === 'flight'
+          ? (h.x + a.meal.x - v.x) * 0.44 + x * 0.56
+          : x
+      const dz = hunting
+        ? z * 0.62 + (v.z - a.meal.z) * 0.38
+        : a.meal?.stage === 'flight'
+          ? (v.z - a.meal.z) * 0.44 + z * 0.56
+          : z
       const y = a.y + h.height - 1.91 + (a.meal?.stage === 'flight' ? 0.89 : 0)
       v.yaw += angle(atan2(dx, dz) - v.yaw) * (1 - Math.exp(-5 * dt))
       v.pitch = damp(v.pitch, atan2(y, hypot(dx, dz)) - (camera.aspect < 0.82 ? 0.096 : 0.056), 5, dt)
@@ -212,18 +223,23 @@ function view(dt) {
     camera.rotation.set(v.pitch, -v.yaw, 0, 'YXZ')
     return
   }
-  if (mode === 1 && tracking) azimuth += angle(a.yaw + PI - 0.32 - azimuth) * (1 - Math.exp(-3.6 * dt))
+  if (mode === 1 && tracking) {
+    const heading = hunting ? atan2(a.meal.z - a.z, a.meal.x - a.x) - 0.14 : a.yaw - 0.32
+    azimuth += clamp(angle(heading + PI - azimuth) * (1 - Math.exp(-3.6 * dt)), -dt * 2.2, dt * 2.2)
+  }
   if (mode === 2 && tracking) azimuth += angle(a.yaw + 0.98 - azimuth) * (1 - Math.exp(-3.6 * dt))
   const feeding = a.meal?.auto && tracking && mode === 0
   if (feeding) {
     const m = a.meal
     const heading = m.stage === 'eat' ? a.yaw : atan2(m.z - a.z, m.x - a.x)
-    const wanted = heading + (m.cameraSide ??= sin(azimuth - heading) > 0 ? 1 : -1) * 1.79
-    azimuth += angle(wanted - azimuth) * (1 - Math.exp(-2 * dt))
-    elevation = damp(elevation, a.meal.stage === 'eat' ? 0.31 : 0.48, 3, dt)
+    // Resist rapid camera reversals as prey jink. Keep the strike in profile.
+    const side = (m.cameraSide ??= sin(azimuth - heading) > 0 ? 1 : -1)
+    const wanted = heading + side * (m.live ? 1.6 : 1.79)
+    azimuth += clamp(angle(wanted - azimuth) * (1 - Math.exp(-2 * dt)), -dt * 1.57, dt * 1.57)
+    elevation = damp(elevation, h.ocean ? 0.137 : a.meal.stage === 'eat' ? 0.31 : 0.48, 3, dt)
   }
   const offset = h.id === 'crocodile' ? -0.39 : 0
-  const target = new T.Vector3(h.x + a.x + offset * cos(a.yaw), a.y + h.height, a.z + offset * sin(a.yaw))
+  const target = cameraTarget.set(h.x + a.x + offset * cos(a.yaw), a.y + h.height, a.z + offset * sin(a.yaw))
   if (mode === 2) {
     const ahead = [1.03, 0.67, 0.71, 1.27, 0.87, 1.13][index]
     target.x = h.x + a.x + ahead * cos(a.yaw)
@@ -236,9 +252,10 @@ function view(dt) {
     target.z = a.z * 0.8 - (h.ocean ? 3.7 : 2.6)
     target.y = h.ocean ? a.y : a.y + 1.06
   }
-  if (feeding && a.meal.stage !== 'eat') {
-    target.x += (h.x + a.meal.x - target.x) * 0.38
-    target.z += (a.meal.z - target.z) * 0.38
+  if ((feeding && a.meal.stage !== 'eat') || (mode === 1 && hunting)) {
+    const weight = mode === 1 ? 0.21 : hunting ? 0.48 : 0.38
+    target.x += (h.x + a.meal.x - target.x) * weight
+    target.z += (a.meal.z - target.z) * weight
   }
   focus.lerp(target, 1 - Math.exp(-7 * dt))
   const pursuit = feeding && a.meal.stage !== 'eat' ? hypot(a.meal.x - a.x, a.meal.z - a.z) : 0
@@ -257,11 +274,11 @@ function view(dt) {
         ? distance * [0.62, 0.68, 0.68, 0.73, 0.67, 0.62][index]
         : mode === 1
           ? distance * 1.18
-          : distance + 0.42 * pursuit
+          : distance + (hunting ? 0.61 : 0.42) * pursuit
   const d = range * zoom * (wide || high ? 1 : aspect)
   const w = h.ocean ? 31 : 17.35
   const ex = clamp(focus.x + d * cos(azimuth) * cos(elevation), h.x - w, h.x + w)
-  const ez = clamp(focus.z + d * sin(azimuth) * cos(elevation), h.ocean ? -61 : -31, h.ocean ? -0.86 : -0.93)
+  const ez = clamp(focus.z + d * sin(azimuth) * cos(elevation), h.ocean ? -61 : -31, -1.24)
   const extra = max(0, d * cos(elevation) - hypot(ex - focus.x, ez - focus.z))
   const ey = clamp(
     focus.y + d * sin(elevation) + extra * (mode === 2 ? 0.41 : 0.82),
@@ -290,7 +307,8 @@ function frame(ms) {
     const active = i === index,
       rig = rigs[i]
     if (!rig) continue
-    rig.root.visible = active || (Math.abs(a.h.x - visitor.x) < 37 && !playing)
+    rig.group.root.visible = rig.root.visible =
+      active || (Math.abs(a.h.x - visitor.x) < 37 && !playing && !mode)
     if (!rig.root.visible) continue
     if (active || a.meal || !a.h.ocean) {
       rig.root.position.set(a.h.x + a.x, a.y, a.z)
@@ -308,13 +326,15 @@ function frame(ms) {
         )
         rig.update(dt / n, a)
       }
+      rig.group.update(dt, a)
       if (active && count !== a.meals) ui.toast('Meal finished')
     }
     rig.root.position.set(a.h.x + a.x, a.y, a.z)
     rig.root.rotation.y = -a.yaw
   }
   const a = animals[index]
-  if (rigs[index]) displayMeal(a, rigs[index])
+  displayMeal(a, rigs[index])
+  displayPrey(a, rigs[index], $('blood').checked)
   world.update(index, playing || mode ? a.h.x : visitor.x, a, time, playing || mode !== 0, animals, rigs)
   view(elapsed)
   ui.tick(a, label(a), playing, !!rigs[index], visitor.yaw, !playing && hypot(side, drive) > 0.1, camera)
@@ -345,14 +365,73 @@ async function init() {
     zoom: (d) =>
       (zoom = clamp(zoom * Math.exp(d), playing || mode ? 0.43 : 0.41, playing || mode ? 2.15 : 1.17)),
   })
-  jump(0)
-  ;[world] = await Promise.all([buildWorld(scene), load(0)])
-  frame(0)
-  $('loading').hidden = true
-  // Start rendering the first exhibit before fetching more distant animals.
-  for (const i of [1, 2, 3, 4, 5]) {
-    await new Promise((resolve) => setTimeout(resolve, 120))
-    await load(i).catch((e) => console.warn('Will retry on arrival', e))
+  // Resolve the whole park before enabling any navigation. The loading
+  // overlay covers the real framebuffer, so shaders use the final colour space.
+  let done = 0
+  const loaded = () => progress(4 + ++done * 7, 'Loading habitats and wildlife')
+  await Promise.all([
+    buildWorld(scene).then((w) => {
+      world = w
+      loaded()
+    }),
+    createPreyDisplay(scene).then((show) => {
+      displayPrey = show
+      loaded()
+    }),
+    ...habitats.map((h, i) => load(i).then(loaded)),
+  ])
+  progress(63, 'Preparing textures')
+  await repaint()
+  world.prewarm(renderer)
+  renderer.setPixelRatio(1)
+  renderer.setSize(288, 180, false)
+  // Submit a real draw of each view to allocate skin textures, buffers,
+  // shadow maps and reflection targets before the first visit.
+  for (const [i, h] of habitats.entries()) {
+    displayPrey.warm(i === 0)
+    progress(66 + 5 * i, 'Preparing ' + h.place.toLowerCase())
+    await repaint()
+    for (const [j, rig] of rigs.entries()) rig.root.visible = rig.group.root.visible = i === j
+    const a = animals[i]
+    world.update(i, h.x, a, 0, false, animals, rigs)
+    camera.position.set(h.x, 1.96, 2.08)
+    camera.lookAt(h.x + a.x, a.y + h.height, a.z)
+    renderer.render(scene, camera)
   }
+  progress(95, 'Opening the viewing galleries')
+  for (const [i, x] of [
+    [0, 22],
+    [4, 211],
+  ]) {
+    await repaint()
+    world.update(i, x, animals[i], 0, false, animals, rigs)
+    camera.position.set(x, 1.96, 2.2)
+    camera.lookAt(x + 15, 1.96, 2.2)
+    renderer.render(scene, camera)
+  }
+  await waitForGPU()
+  resize()
+  jump(0)
+  progress(100, 'Ready to explore')
+  await repaint()
+  frame(0)
+  $('hud').inert = false
+  $('loading').hidden = true
+}
+function progress(n, stage) {
+  $('progress').value = n
+  $('percent').textContent = n + '%'
+  $('loadingStage').textContent = stage
+}
+function repaint() {
+  return new Promise((resolve) => requestAnimationFrame(resolve))
+}
+async function waitForGPU() {
+  const gl = renderer.getContext()
+  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+  if (!fence) return
+  gl.flush()
+  while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) await repaint()
+  gl.deleteSync(fence)
 }
 init().catch(report)

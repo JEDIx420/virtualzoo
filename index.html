@@ -14,7 +14,7 @@
   </head>
   <body>
     <canvas id="view" aria-label="Three-dimensional zoo. Drag to look around. Use WASD to walk."></canvas>
-    <main id="hud">
+    <main id="hud" inert>
       <header>
         <div class="brand"><img src="./mark.svg" alt="" />Virtual Zoo</div>
         <div id="compass" aria-hidden="true"><div id="scale"></div></div>
@@ -118,22 +118,32 @@
           cameras.
         </p>
         <p>
-          Choose food from the feed menu or press F for the first option. The animal follows it automatically.
-          Steer to take over. Hold Space to open the jaws and release to snap. The elephant reaches with its
-          trunk.
+          Choose food from the feed menu, press H for live prey or F for prepared food. The animal follows it
+          automatically. Steer to take over. Hold Space to open the jaws and release to snap. The elephant
+          reaches with its trunk.
         </p>
         <p>
           Try feeding the crocodile chicken for a chase or fish for a slower approach. Watch for a death roll
           in the water.
         </p>
+        <h3>Live hunts</h3>
+        <p>
+          Hunts include simulated blood and injury. You can switch these effects off here or in the feed menu.
+          Prepared food is always available.
+        </p>
+        <label class="effects"><input type="checkbox" id="blood" checked /> Show blood and injury</label>
         <a href="./credits.txt" target="_blank" rel="noopener">Asset credits</a>
       </section>
     </dialog>
     <section id="loading">
       <img src="./mark.svg" alt="" />
       <h2>Virtual Zoo</h2>
-      <div class="loader"></div>
-      <p>Entering the estuary…</p>
+      <p id="loadingStage" role="status">Preparing all six habitats…</p>
+      <div class="loader">
+        <progress id="progress" max="100" value="2" aria-label="Loading the zoo"></progress
+        ><span id="percent">2%</span>
+      </div>
+      <small>Live hunts include blood. You can turn it off in the feed menu.</small>
     </section>
     <section id="error" hidden>
       <h2>Virtual Zoo</h2>

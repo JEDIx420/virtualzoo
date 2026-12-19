@@ -28,11 +28,21 @@ Virtual Zoo uses the author's 107-joint rig and idle, walk, run and eating anima
 
 We adjusted the stance, muzzle and tusks, added a 19-joint skeleton and skin weights, simplified the mesh, reduced the texture resolution and compressed the GLB. Virtual Zoo animates the gait, breathing, ears, neck, jaw and tail at runtime.
 
+### Group variants
+
+The smaller crocodile and tigress, lionesses, elephant cow and young, and hippo mother and calves adapt the respective models credited above. The runtime changes include individual size and colour, a reshaped neck and ears for the lionesses, and altered proportions and tusks for the elephants. The elephant variants retain the AnimalAnimator.com attribution and CC BY 4.0 license.
+
+### Live prey
+
+[Chicken](https://grab3d.com/models/animals/chicken/) and [White-tailed deer](https://grab3d.com/models/animals/deer/) by [Grab3D](https://grab3d.com), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+We simplified the meshes, reduced texture sizes, built skeletons and skin weights, and animated the animals in the browser. The two swimming prey models are constructed procedurally in src/prey.js.
+
 ### Environment
 
 The following Poly Haven assets are provided under CC0 1.0 (https://polyhaven.com/license).
 We converted and compressed their textures, selected and simplified mesh variants,
-and used them to construct the habitats. The panoramas were tone mapped for real-time use.
+and used them to construct the habitats.
 
 Large Sandstone Blocks 01 — Rob Tuytel
 https://polyhaven.com/a/large_sandstone_blocks_01
@@ -78,13 +88,6 @@ https://polyhaven.com/a/coast_sand_02
 
 Brown Planks 07 — Rob Tuytel
 https://polyhaven.com/a/brown_planks_07
-
-Rainforest Trail — Dimitrios Savva, Jarod Guest
-https://polyhaven.com/a/rainforest_trail
-
-Mpumalanga Veld — Greg Zaal
-https://polyhaven.com/a/mpumalanga_veld
-
 
 ### three
 

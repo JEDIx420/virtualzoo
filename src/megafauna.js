@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { clamp, damp, smooth } from './simulation.js'
@@ -11,7 +12,8 @@ export async function createMegafauna(id) {
   return rigMegafauna(id, await loader.loadAsync('./animals/' + id + '.glb'))
 }
 
-export function rigMegafauna(id, { scene, animations }) {
+export function rigMegafauna(id, { scene, animations }, keepTemplate = true) {
+  const template = keepTemplate ? clone(scene) : null
   const root = new T.Group()
   root.add(scene)
   scene.traverse((node) => {
@@ -23,7 +25,7 @@ export function rigMegafauna(id, { scene, animations }) {
   })
   const animal = id === 'elephant' ? elephant(scene, animations) : hippo(scene)
   animal.update(0, { time: 0, speed: 0, turn: 0, swim: 0, bite: 0, eat: 0 })
-  return { root, ...animal }
+  return { root, template, animations, ...animal }
 }
 
 // The forward clips contain no side steps. During a pivot each sole

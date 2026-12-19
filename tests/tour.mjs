@@ -23,7 +23,28 @@ try {
   await page.goto(url, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('#loading', { state: 'hidden', timeout: 60000 })
   assert.equal(await page.locator('#error').isVisible(), false, errors.join('\n'))
+  const initialRequests = await page.evaluate(
+    () => performance.getEntriesByType('resource').filter((r) => /\.(glb|bin|webp|gltf)$/.test(r.name)).length
+  )
+  assert.equal(models.size, 8, 'All eight animal models should be ready before entry')
+  assert.equal(await page.locator('#progress').getAttribute('value'), '100')
   const view = page.locator('#camera span')
+  let stop = 0
+  for (const change of [1, 1, -1, 1, 1, 1, 1, 1]) {
+    stop = (stop + change + habitats.length) % habitats.length
+    await page.click(change > 0 ? '#next' : '#prev')
+    assert.equal(await page.locator('h1').textContent(), habitats[stop].name)
+    assert.ok(await page.locator('#play').isEnabled())
+  }
+  assert.equal(
+    await page.evaluate(
+      () =>
+        performance.getEntriesByType('resource').filter((r) => /\.(glb|bin|webp|gltf)$/.test(r.name)).length
+    ),
+    initialRequests,
+    'navigation requested more assets'
+  )
+  console.log('All models preloaded and eight rapid switches completed without asset requests')
   assert.equal(await view.textContent(), 'Visitor')
   await page.click('#camera')
   await page.locator('#cameraList button').nth(3).click()
@@ -80,11 +101,35 @@ try {
     await page.keyboard.press('1')
     await page.tap('#feed')
     const options = page.locator('#foods button')
-    assert.deepEqual(await options.allTextContents(), h.food)
+    assert.deepEqual(await options.allTextContents(), [...(h.live || []), ...h.food])
+    if (i === 0 || i === 1) {
+      const toggle = page.locator('#mealEffects')
+      assert.equal(await toggle.isChecked(), i === 0)
+      await toggle.tap()
+      assert.equal(await toggle.isChecked(), i !== 0)
+    }
     const rect = await page.locator('#foods').boundingBox()
     assert.ok(rect.x >= 0 && rect.x + rect.width <= 390, h.name + ' menu offscreen')
     await options.first().tap()
     await page.waitForSelector('#feed:disabled', { timeout: 5000 })
+    if (h.live) {
+      await page.waitForFunction(
+        () =>
+          ['Watching', 'Tracking', 'Stalking', 'Chasing'].includes(
+            document.getElementById('species').textContent
+          ),
+        null,
+        { timeout: 15000 }
+      )
+      await page.waitForFunction(
+        () =>
+          ['Chasing', 'Striking', 'Pouncing', 'Lunging'].includes(
+            document.getElementById('species').textContent
+          ),
+        null,
+        { timeout: 30000 }
+      )
+    }
     await page.waitForFunction(() => document.querySelector('#species').textContent === 'Feeding', null, {
       timeout: 45000,
     })
@@ -93,7 +138,13 @@ try {
     assert.equal(await view.textContent(), 'Visitor')
     console.log(h.name, 'loaded and playable')
   }
-  assert.equal(models.size, 6)
+  await page.tap('#next')
+  await page.keyboard.press('h')
+  assert.equal(await view.textContent(), 'Follow')
+  await page.keyboard.down('w')
+  await page.waitForFunction(() => document.querySelector('#camera span').textContent === 'Visitor')
+  await page.keyboard.up('w')
+  assert.equal(models.size, 8)
   assert.deepEqual(errors, [])
   console.log('Tour passed', url)
 } finally {

@@ -1,7 +1,9 @@
+import { release, pursue } from './hunt.js'
 // Local coordinates in metres. Positive X runs along the path, -Z into each exhibit.
 export const habitats = [
   {
     id: 'crocodile',
+    live: ['Live fish', 'Live chicken'],
     name: 'Saltwater crocodile',
     latin: 'Crocodylus porosus',
     place: 'Mangrove estuary',
@@ -16,6 +18,7 @@ export const habitats = [
   },
   {
     id: 'tiger',
+    live: ['Deer', 'Live chicken'],
     name: 'Bengal tiger',
     latin: 'Panthera tigris tigris',
     place: 'Bamboo forest',
@@ -29,6 +32,7 @@ export const habitats = [
   },
   {
     id: 'lion',
+    live: ['Deer', 'Live chicken'],
     name: 'African lion',
     latin: 'Panthera leo',
     place: 'Golden savanna',
@@ -69,6 +73,7 @@ export const habitats = [
   },
   {
     id: 'shark',
+    live: ['Live tuna'],
     name: 'Great white shark',
     latin: 'Carcharodon carcharias',
     place: 'Open ocean',
@@ -99,6 +104,9 @@ export function nearest(x) {
 // Footprints of the planted islands include clearance for the animal's shoulders.
 export const grove = { x: -8.6, z: -15.4, r: 3.9 }
 export function ground(h, x, z) {
+  // A smaller animal poses in its rig's native units. Convert probes to
+  // enclosure metres, then return terrain height in the same rig units.
+  if (h.rigScale) return ground(h.terrain, x * h.rigScale, z * h.rigScale) / h.rigScale
   const detail = 0.021 * sin(z * 2 + x) * cos(1.7 * x) + 0.015 * sin(2.9 * z - x * 0.4)
   if (h.ocean) return -9.7 + 0.59 * sin(x * 0.43 + z * 0.12) + 0.35 * cos(z * 0.57) + detail
   const edge = Math.max(smooth((abs(x) - 16) / 7), smooth((-z - 30) / 10))
@@ -132,6 +140,7 @@ export function ground(h, x, z) {
   )
 }
 export function bounds(h) {
+  if (h.rigScale) return h.rigBounds
   if (h.ocean) return { width: 28, back: -54, front: -4.1 }
   if (h.id === 'elephant') return { width: 15.5, back: -27.5, front: -4 }
   return { width: 16, back: -27.5, front: h.id === 'crocodile' ? -3.5 : -3 }
@@ -250,7 +259,9 @@ function position(a, dt) {
   a.y = Math.max(floor, -sink - a.drift + 0.018 * sin(time * 1.68))
 }
 export function toss(a, food) {
-  if (a.meal || !a.h.food.includes(food)) return false
+  if (a.meal) return false
+  if (a.h.live?.includes(food)) return release(a, food)
+  if (!a.h.food.includes(food)) return false
   const { x, h, z, meals } = a
   const side = x > 1.4 ? -1 : 1
   const targetX = h.ocean ? side * 8 : h.wet ? 5.55 + (meals % 3) * 0.36 : side * 5.45
@@ -280,6 +291,7 @@ export function label(a) {
   if (m) {
     if (m.stage === 'flight') return 'Keeper feeding'
     if (!m.auto) return m.food + ' · ' + hypot(a.x - m.x, a.z - m.z).toFixed(1) + ' m'
+    if (m.live) return m.phase
     if (m.stalk && hypot(a.x - m.x, a.z - m.z) > a.h.reach + 1.9) return 'Stalking'
     return a.h.id === 'elephant' || a.h.id === 'hippo' ? 'Approaching' : 'Chasing'
   }
@@ -333,31 +345,41 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
     if (m.stage === 'hunt') {
       a.manual -= dt
       if (!playing || a.manual <= 0) m.auto = true
-      const dist = hypot(m.x - x, m.z - z)
-      let err = abs(angle(atan2(m.z - z, m.x - x) - yaw))
-      if (m.auto) {
-        err = steerTo(m.x, m.z, h.ocean ? 1.45 : elephant ? 0.94 : h.id === 'hippo' ? 1.27 : 1.86)
-        const gap = dist - h.reach
-        const rate = m.stalk && gap > 1.9 ? (gap > 10 ? 1.92 : 1.09) : h.sprint
-        const arc = smooth((1.6 - err) / 1.24)
-        // Brake over the last body length. Approach on a curve while turning.
-        speed = clamp(gap * (elephant ? 1.96 : 2.6), 0.14, rate) * arc
-        if (err > 1.1 && dist > h.reach + 1.6) speed = Math.max(speed, h.pace * 0.29)
-        if (h.ocean) a.depth = damp(a.depth, 1.98, 2, dt)
-      }
-      const ready = err < 0.39 && dist < h.reach + (elephant ? 0.3 : 0.41)
-      if (err < 0.45 && dist < h.reach + 1.24) mouth = 1
-      if (ready && (m.auto || held || a.action > 0)) {
-        m.stage = 'eat'
-        m.age = 0
-        speed = turn = 0
+      if (m.live) {
+        const aim = (tx, tz, rate) => ({ error: steerTo(tx, tz, rate), turn })
+        const hunt = pursue(a, m, dt, aim, speed, turn, held || a.action > 0)
+        speed = hunt.speed
+        turn = hunt.turn
+        gaze = clamp(hunt.bearing, -1, 1)
+        if (hunt.snap) mouth = 1
+      } else {
+        const dist = hypot(m.x - x, m.z - z)
+        let err = abs(angle(atan2(m.z - z, m.x - x) - yaw))
+        if (m.auto) {
+          err = steerTo(m.x, m.z, h.ocean ? 1.45 : elephant ? 0.94 : h.id === 'hippo' ? 1.27 : 1.86)
+          const gap = dist - h.reach
+          const rate = m.stalk && gap > 1.9 ? (gap > 10 ? 1.92 : 1.09) : h.sprint
+          const arc = smooth((1.6 - err) / 1.24)
+          // Brake over the last body length. Approach on a curve while turning.
+          speed = clamp(gap * (elephant ? 1.96 : 2.6), 0.14, rate) * arc
+          if (err > 1.1 && dist > h.reach + 1.6) speed = Math.max(speed, h.pace * 0.29)
+          if (h.ocean) a.depth = damp(a.depth, 1.98, 2, dt)
+        }
+        const ready = err < 0.39 && dist < h.reach + (elephant ? 0.3 : 0.41)
+        if (err < 0.45 && dist < h.reach + 1.24) mouth = 1
+        if (ready && (m.auto || held || a.action > 0)) {
+          m.stage = 'eat'
+          m.age = 0
+          speed = turn = 0
+        }
       }
     }
     if (m.stage === 'eat') {
-      const u = clamp(m.age / (h.id === 'elephant' ? 6 : 3))
+      const u = clamp(m.age / (m.live ? (h.ocean ? 3.6 : h.wet ? 4.12 : 5.2) : h.id === 'elephant' ? 6 : 3))
       a.eat = u
-      speed = h.ocean ? h.pace * 0.54 : 0
-      turn = 0
+      speed = h.ocean ? (m.live ? 2.18 - 0.56 * sin(u * PI) : h.pace * 0.54) : 0
+      turn = h.ocean && m.live ? 0.34 * sin(u * PI) * (m.x > 0 ? -1 : 1) : 0
+      if (m.live) m.strike = 1 - smooth(u * 6)
       mouth = 1 - smooth((u - 0.04) * 10) + 0.29 * Math.max(0, sin(u * PI * 7)) * smooth((1 - u) * 4)
       if (h.id === 'crocodile' && a.swim > 0.45 && u > 0.1 && u < 0.8) a.roll = smooth((u - 0.1) / 0.7)
       else a.roll = 0

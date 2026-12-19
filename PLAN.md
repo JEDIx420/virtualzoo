@@ -17,3 +17,11 @@ The first release tested game states, but its tests did not measure foot contact
 3. Build a continuous visitor gallery with handrails, supported glass, structural beams, gates, planted margins, and habitat-specific shelters. Keep the visitor collision boundary aligned to the gallery. Landscape a full depth tank with smaller species and schooling behavior.
 4. Provide a visible chooser on both sides of the glass, including a wide view. Use the visitor's actual location when returning to the path. Exercise play, feeding, walking and camera modes on desktop and phone layouts for all six stops.
 5. Verify the public Pages build and document the scope of the tests, source assets and remaining approximations.
+
+## Third release • living groups and hunting
+
+1. Record the existing browser build. Review the fixed food targets, straight approaches, shallow water and views looking away from the animal. Compare the timing with [a saltwater crocodile feeding](https://commons.wikimedia.org/wiki/File:Feeding_a_saltwater_crocodile_(Crocodylus_porosus).webm), [a walking tigress](https://commons.wikimedia.org/wiki/File:A_walk_with_the_Tigress.webm), [a lioness feeding](https://commons.wikimedia.org/wiki/File:Lion_kill,_Madikwe_(53506050026).webm) and [a great white turning near the surface](https://commons.wikimedia.org/wiki/File:Cage_diving_with_a_great_white_shark.webm). These videos are movement references only.
+2. Keep each player-controlled adult. Add independently posed companions, maneless lionesses, a hippo mother with calves and a mixed-size elephant herd. Keep one great white.
+3. Offer live prey alongside the existing prepared meals for predators. Model alert distance, changes of direction, fatigue, interception, contact, feeding and recovery. Keep plant foods for the herbivores. Make the blood effects optional.
+4. Extend the visible world beyond the boardwalk with actual terrain and vegetation. Render depth, ripples, wakes and disturbance in the pools and improve the shark's swimming and pursuit.
+5. Load all groups and prey, prepare each scene on the GPU and block inputs until ready. Test the hunts at multiple time steps, switch exhibits quickly in Chrome, inspect views from both sides of the glass, then repeat the walkthrough on GitHub Pages.

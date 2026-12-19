@@ -156,7 +156,7 @@ export function mealDisplay(scene) {
   return (a, rig) => {
     const { meal: m, h, eat: u } = a
     if (current) current.visible = false
-    if (!m) return
+    if (!m || m.live) return
     if (!models.has(m.food)) {
       const o = item(m.food)
       models.set(m.food, o)

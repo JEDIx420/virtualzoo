@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { makeBotany, plant } from './botany.js'
 import { ground, smooth } from './simulation.js'
 const { PI, sin, cos, abs } = Math
 const tau = 2 * PI
@@ -12,7 +13,7 @@ export function grow(data, random) {
     colors = [],
     ix = [],
     uv = []
-  for (let i = 0; i < 43; i++) {
+  for (let i = 0; i < 21; i++) {
     const a = random(0, tau),
       d = random(0.08, 0.45)
     const x = cos(a) * d,
@@ -23,7 +24,7 @@ export function grow(data, random) {
       value = random(0.42, 1.06)
     for (let j = 0; j < 4; j++) {
       const f = j / 3,
-        w = (1 - f ** 1.9) * 0.016
+        w = (1 - f ** 1.9) * 0.02
       for (let s of [-1, 1]) {
         const off = lean * f * f
         p.push(x + off * cos(a) + s * w * cos(b), length * f - 0.028, z + off * sin(a) + s * w * sin(b))
@@ -59,7 +60,8 @@ export function grow(data, random) {
     `
       )
   }
-  for (let m of [data.mats.fern, data.mats.grass, data.mats.leaves]) {
+  makeBotany(data, random, breeze)
+  for (let m of [data.mats.fern, data.mats.grass]) {
     m.onBeforeCompile = (shader) => {
       shader.uniforms.clockWind = breeze
       shader.vertexShader =
@@ -141,13 +143,21 @@ export function plants(parent, h, i, data, batch, random) {
   const { add, finish } = batch(parent, data)
   const rnd = random(749 + i * 337)
   const dry = i === 2 || i === 3
-  const color = dry ? 0xe2ba73 : 0xadd77d
+  const color = dry ? 0xffce75 : 0xd3ecbc
   const height = (x, z) => ground(h, x, z)
   const tree = (x, z, r, s = 1) => {
     const a = rnd(0, tau),
       y = z > 0 ? 0.11 : height(x, z) - 0.19
-    for (let m of ['tree', 'leaves', 'branches'])
-      add(m, x, y, z, r, r * s, r, a, m === 'leaves' ? color : 0xffffff)
+    const kind = dry
+      ? 'acacia'
+      : h.wet && z > -25 && abs(x) < 14
+        ? 'mangrove'
+        : h.wet && a < 2.9
+          ? 'palm'
+          : 'tree'
+    const w = r * (dry ? 0.89 : 0.84)
+    const tint = new T.Color(color).multiplyScalar(0.87 + 0.28 * sin(a))
+    plant(add, kind, x, y, z, w, r * s, w, a, tint)
   }
   const boulder = (x, z, r, yScale = 0.72, light = dry ? 0xf8d4af : 0xe4e7cf) => {
     add(
@@ -166,13 +176,15 @@ export function plants(parent, h, i, data, batch, random) {
   const shrub = (x, z, s) => {
     const y = height(x, z)
     if (y < -0.18) return
-    const m = dry ? 'blades' : rnd() < 0.32 ? 'young' : 'fern'
-    add(m, x, y - 0.027, z, s, s * rnd(0.99, 1.37), s, rnd(0, tau), dry ? 0xe9ce8a : 0xceffad)
+    const choice = dry ? 0 : rnd()
+    const m = dry ? 'blades' : choice < 0.14 ? 'fern' : choice < 0.35 ? 'young' : 'bush'
+    const r = m === 'bush' ? 0.65 * s : s
+    add(m, x, y - 0.027, z, r, r * rnd(0.99, 1.37), r, rnd(0, tau), dry ? 0xb39944 : 0xa7cf8a)
   }
   for (let j = 0; j < 17; j++) {
     const x = -22 + j * 2.77,
       z = rnd(-42, -39)
-    if (j % 2 || !dry) tree(x, z, rnd(2.8, 4.55), dry ? 0.85 : 1.29)
+    if (dry ? j % 3 === 1 : j % 4 !== 2) tree(x, z, rnd(2.4, 4.35), dry ? 0.85 : 1.29)
   }
   for (const side of [-1, 1]) {
     for (let j = 0; j < 6; j++) {
@@ -181,15 +193,15 @@ export function plants(parent, h, i, data, batch, random) {
       if (!dry || j % 3 === 1) tree(x, z, rnd(2.1, 3.42), dry ? 0.91 : 1.27)
     }
   }
-  for (let j = 0; j < 116; j++) {
-    const x = j < 53 ? rnd(-23, 23) : (j % 2 ? -1 : 1) * rnd(19.3, 22.4)
-    const z = j < 53 ? rnd(-41, -33) : rnd(-34, -3.4)
+  for (let j = 0; j < 74; j++) {
+    const x = j < 32 ? rnd(-23, 23) : (j % 2 ? -1 : 1) * rnd(19.3, 22.4)
+    const z = j < 32 ? rnd(-41, -33) : rnd(-34, -3.4)
     if (i === 0 || i === 3 ? x < -5 && x > -14 && z < -32 : x > 6 && x < 14 && z < -32) continue
     const r = rnd(0.55, 3.1)
     if (j % 3 === 1) boulder(x, z, r, rnd(0.44, 1.21))
     else
       add(
-        'boulder',
+        'stone',
         x,
         height(x, z) - 0.23,
         z,
@@ -200,7 +212,7 @@ export function plants(parent, h, i, data, batch, random) {
         dry ? 0xffdbba : 0xd1dcb7
       )
   }
-  for (let j = 0; j < 510; j++) {
+  for (let j = 0; j < 340; j++) {
     const x = rnd(-22.9, 22.9),
       z = rnd(-39, -1.51)
     if (abs(x) > 16.8 || z < -31.6) shrub(x, z, rnd(0.83, 3.36))
@@ -224,14 +236,6 @@ export function plants(parent, h, i, data, batch, random) {
     add('blades', x, y - 0.021, z, r, tall * r, r, rnd(0, tau), c)
     if (!dry && j % 4 === 0 && abs(x) > 5.9) shrub(x, z, r * 1.26)
   }
-  // Botanical strip along the back of the visitor gallery.
-  for (let j = 0; j < 125; j++) {
-    const x = rnd(-24, 24),
-      z = rnd(7.3, 10.8)
-    add('fern', x, 0.18, z, 1.95, rnd(2.5, 4.2), 2, rnd(-PI, PI), 0xdff1b6)
-    if (j % 28 === 0) tree(x, 10, 2.5)
-  }
-
   if (i === 0 || i === 4) {
     // Island roots, reeds, cut stone weirs and cascade pool.
     const cx = i === 0 ? 5.8 : -3.6,
@@ -288,16 +292,22 @@ export function plants(parent, h, i, data, batch, random) {
     waterfall(parent, cx, 0.01, cz + 0.35, 3.9, i === 0 ? 4.56 : 3.52)
     for (let j = 0; j < 16; j++)
       add('stone', cx + rnd(-3.61, 3.61), -0.23, cz + rnd(0.4, 1.8), 0.86, 0.83, 0.79, rnd(0, tau))
-    for (let j = 0; j < 4; j++) {
+    for (let j = 0; j < 3; j++) {
       const x = -9.1 + rnd(-1.41, 1.31),
         z = -15.2 + rnd(-1.29, 1.29)
-      tree(x, z, rnd(1.47, 2.63), 1.24)
+      tree(x, z, rnd(1.43, 2.07), 1.12)
       for (let k = 0; k < 9; k++) shrub(x + rnd(-2, 2), z + rnd(-1.41, 1.41), rnd(0.81, 1.87))
     }
     add('log', -7.1, 0.16, -14.15, 1.61, 2.53, 1.9, 0.75)
-    for (let j = 0; j < 17; j++) {
+    for (let j = 0; j < 24; j++) {
       const x = i === 0 ? rnd(9, 12.6) : rnd(-13, -10.2)
       shrub(x, rnd(-24, -18), rnd(1.75, 2.96))
+    }
+    for (let j = 0; j < 13; j++) {
+      const x = rnd(-12, -6.5),
+        z = rnd(-17.5, -13.9)
+      const r = rnd(0.35, 0.83)
+      plant(add, 'ginger', x, height(x, z) - 0.12, z, r, r * 1.19, r, rnd(0, tau), 0xdae49c)
     }
   }
   if (i === 1) {
@@ -317,6 +327,12 @@ export function plants(parent, h, i, data, batch, random) {
           r = rnd(0.8, 1.67)
         add('cane', x, height(x, z) + 3.61 * r, z, 0.97, r, 1, rnd(0, tau), 0xffffff, rnd(-0.22, 0.22))
         shrub(x, z, r * 1.7)
+        if (k % 2 === 0)
+          for (let n = 0; n < 4; n++) {
+            const f = 0.45 + n * 0.14,
+              y = height(x, z) + 8 * r * f
+            plant(add, 'bamboo', x, y, z, 1.64, 1.42, 1.64, rnd(0, tau), 0xbddb88)
+          }
       }
     }
   }
@@ -364,6 +380,14 @@ export function plants(parent, h, i, data, batch, random) {
     for (let k = 0; k < 9; k++) shrub(j * rnd(4.37, 7.96), rnd(-6.4, -1.42), rnd(0.97, 2.18))
     add('log', j * 18.4, height(j * 18.4, -8.5), -8.5, 2, 2.1, 2.2, j * 1.42)
   }
+  if (!dry)
+    for (const side of [-1, 1])
+      for (let k = 0; k < 29; k++) {
+        const x = side * rnd(16.9, 21.4),
+          z = rnd(-32, -3),
+          r = rnd(0.75, 1.61)
+        plant(add, 'ginger', x, height(x, z) - 0.12, z, r, r * 1.22, r, rnd(0, tau), 0xcddb8f)
+      }
   // Exposed patches on the bank collect small stones. Use the same patch
   // field as the grass so that the scrub fades into shorter blades.
   for (let j = 0; j < 480; j++) {

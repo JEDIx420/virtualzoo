@@ -31,7 +31,23 @@ export function materials({ geo, mats, textures }) {
   mats.metal = new T.MeshStandardMaterial({ color: 0x203531, roughness: 0.4, metalness: 0.5 })
   mats.bolt = mats.line = new T.MeshStandardMaterial({ color: 0xbbafa0, roughness: 0.37, metalness: 0.76 })
   mats.trim = new T.MeshStandardMaterial({ color: 0xc79853, roughness: 0.42, metalness: 0.5 })
+  mats.collar = mats.trim
   mats.lamp = new T.MeshBasicMaterial({ color: 0xffe5b5 })
+  geo.lantern = new T.CylinderGeometry(0.099, 0.099, 0.285, 18)
+  geo.cap = new T.LatheGeometry(
+    [
+      [0.001, 0],
+      [0.13, 0],
+      [0.13, 0.02],
+      [0.105, 0.03],
+      [0.075, 0.053],
+      [0.001, 0.053],
+    ].map(([x, y]) => new T.Vector2(x, y)),
+    18
+  )
+  geo.collar = new T.TorusGeometry(0.102, 0.006, 4, 18).rotateX(PI / 2)
+  mats.cap = mats.metal
+  mats.lantern = new T.MeshStandardMaterial({ color: 0xe5d7a9, emissive: 0xac702d, roughness: 0.31 })
   mats.marine = new T.MeshBasicMaterial({ color: 0x88dddd })
   mats.wire = new T.MeshStandardMaterial({ color: 0x343b36, roughness: 0.68 })
   // Clear laminated viewing panels use Fresnel reflections, with blue-green
@@ -154,8 +170,15 @@ export function gallery(parent, h, i, data, batch) {
       add('metal', x, H - 0.12, 3.1, 0.22, 0.31, 6.51)
       add(marine ? 'marine' : 'lamp', x, H - 0.284, 3.11, 0.092, 0.021, 2.56)
       if (!marine) {
-        add('metal', x, 2.75, 5.87, 0.29, 0.54, 0.28)
-        add('lamp', x, 2.77, 5.72, 0.17, 0.31, 0.03)
+        add('metal', x, 2.75, 5.85, 0.235, 0.52, 0.135)
+        add('lantern', x, 2.75, 5.704, 1)
+        for (const side of [-1, 1]) {
+          add('cap', x, 2.75 + side * 0.14, 5.704, 1, 1, 1, 0, 0xffffff, side < 0 ? PI : 0)
+          add('metal', x + side * 0.062, 2.75, 5.622, 0.011, 0.31, 0.014)
+          add('collar', x, 2.75 + 0.094 * side, 5.704, 1)
+        }
+        add('bolt', x, 2.97, 5.773, 0.027, 0.027, 0.019)
+        add('bolt', x, 2.53, 5.773, 0.027, 0.027, 0.019)
       }
     }
   }
