@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
-import { rigAquatic } from '../src/aquatics.js'
+import { createAquatic, rigAquatic } from '../src/aquatics.js'
 import { habitats, newAnimal, step, toss, ground } from '../src/simulation.js'
 
 async function load(id) {
@@ -124,3 +124,75 @@ test('great white alternates gliding, banked turns and vertical travel without s
   }
   assert.ok(high - low > 3 && bank > 0.23 && flex > 0.1 && a.waypoint >= 8)
 })
+
+test('hammerhead has a broad rigid hammer, independent jaws, and alternating rolled glides', async () => {
+  const rig = await createAquatic('hammerhead')
+  const skin = rig.root.getObjectByName('Great hammerhead')
+  const body = rig.root.getObjectByName('Body')
+  const head = rig.root.getObjectByName('Skull')
+  const attributes = skin.geometry.attributes
+  const vertex = new Vector3()
+  let left = 0,
+    right = 0
+  for (let i = 0; i < attributes.position.count; i++) {
+    vertex.fromBufferAttribute(attributes.position, i)
+    if (vertex.x > 1.8) {
+      if (vertex.z < attributes.position.getZ(left)) left = i
+      if (vertex.z > attributes.position.getZ(right)) right = i
+    }
+    const weights = attributes.skinWeight
+    assert.ok(Math.abs(1 - weights.getX(i) - weights.getY(i) - weights.getZ(i)) < 1e-6)
+  }
+  assert.notEqual(head, rig.root.getObjectByName('Jaw'))
+  assert.ok(attributes.position.getZ(right) - attributes.position.getZ(left) > 1.15)
+  const a = newAnimal(habitats.find((h) => h.id === 'hammerhead'))
+  const dt = 1 / 60
+  let low = 0,
+    high = 0
+  for (let i = 0; i < 25 / dt; i++) {
+    a.time += dt
+    a.speed = a.h.pace
+    pose(rig, a, dt)
+    low = Math.min(low, body.rotation.x)
+    high = Math.max(high, body.rotation.x)
+    if (i % 20 === 0) {
+      const tip = (j) => skin.applyBoneTransform(j, new Vector3().fromBufferAttribute(attributes.position, j))
+      const width = tip(left).distanceTo(tip(right))
+      assert.ok(width > 1.21 && width < 1.26, 'cephalofoil flexed during the roll')
+    }
+  }
+  assert.ok(low < -0.78 && high > 0.78)
+})
+
+for (const h of habitats.filter((h) => h.ocean)) {
+  test(h.name + ' aligns the feeding point before closing its jaws and swims through the catch', async () => {
+    const rig = h.id === 'hammerhead' ? await createAquatic(h.id) : await load(h.id)
+    const jaw = rig.root.getObjectByName('Jaw')
+    const grip = new Vector3()
+    for (const dt of [1 / 40, 1 / 60, 1 / 90]) {
+      const a = newAnimal(h)
+      for (let run = 0; run < 4; run++) {
+        assert.equal(toss(a, h.live[0]), true)
+        const meal = a.meal
+        let start
+        let opened,
+          closed = false
+        for (let i = 0; a.meal && i < 30 / dt; i++) {
+          step(a, dt, true)
+          pose(rig, a, dt)
+          if (meal.stage !== 'eat') continue
+          if (!start) {
+            start = a.distance
+            opened = jaw.rotation.z
+            const error = rig.feedPoint.getWorldPosition(grip).distanceTo(new Vector3(meal.x, meal.y, meal.z))
+            assert.ok(error < 0.42, 'jaw missed prey by ' + error + ' m')
+            assert.ok(opened < -0.24, 'mouth closed before prey reached jaws')
+          }
+          if (jaw.rotation.z > opened + 0.23) closed = true
+          assert.ok(a.speed > 1, 'feeding shark stopped')
+        }
+        assert.ok(!a.meal && closed && a.distance - start > 4, 'no sustained feeding pass')
+      }
+    }
+  })
+}

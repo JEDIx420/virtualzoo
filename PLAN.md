@@ -25,3 +25,11 @@ The first release tested game states, but its tests did not measure foot contact
 3. Offer live prey alongside the existing prepared meals for predators. Model alert distance, changes of direction, fatigue, interception, contact, feeding and recovery. Keep plant foods for the herbivores. Make the blood effects optional.
 4. Extend the visible world beyond the boardwalk with actual terrain and vegetation. Render depth, ripples, wakes and disturbance in the pools and improve the shark's swimming and pursuit.
 5. Load all groups and prey, prepare each scene on the GPU and block inputs until ready. Test the hunts at multiple time steps, switch exhibits quickly in Chrome, inspect views from both sides of the glass, then repeat the walkthrough on GitHub Pages.
+
+## Fourth release • competing hunters and the coral shelf
+
+1. Replay the existing lion, tiger, crocodile and great white catches. Measure muzzle travel, body separation and prey motion at capture. Use [Stander’s study of individual roles in lion hunts](https://the-eis.com/elibrary/search/9415) to inform complementary flanking and interception paths.
+2. Let prey respond to all nearby hunters. Resolve one catch by reach and bearing. Drive the winning rig, prey, effects and camera from that decision. Separate competing crocodiles and allow the other lions to approach a catch.
+3. Brake cats before contact, estimate the visible edge of the deer from its heading and model the fall from a shared grip point. Test both sides of the body and multiple approach angles with the loaded rigs.
+4. Add a seventh stop beside Open Ocean. Use the [Florida Museum’s great hammerhead profile](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/great-hammerhead/) for anatomy and [research on rolled swimming](https://www.nature.com/articles/ncomms12289) for the cruising pose. Give each shark its own approach depth, pursuit and recovery. Keep the reef clear of the principal feeding lane.
+5. Exercise repeated hunts and manual takeovers, walk between both tanks and test all seven stops on the built site and GitHub Pages. Review footage for obscured contact and camera jumps.

@@ -50,7 +50,12 @@ const displayMeal = mealDisplay(scene)
 const motion = { keys: {}, dx: 0, dy: 0, held: false }
 async function load(i) {
   const h = habitats[i]
-  const create = [createAquatic, createCat, createCat, createMegafauna, createMegafauna, createAquatic][i]
+  const create =
+    h.ocean || h.id === 'crocodile'
+      ? createAquatic
+      : h.id === 'lion' || h.id === 'tiger'
+        ? createCat
+        : createMegafauna
   const rig = await create(h.id)
   if (h.ocean) immerseShark(rig.root)
   if (!rig.contacts) {
@@ -61,6 +66,7 @@ async function load(i) {
   }
   rig.group = await createGroup(h, rig)
   const a = animals[i]
+  a.hunters = rig.group.members
   rig.update(0, a)
   rig.group.update(0, a)
   rig.root.position.set(h.x + a.x, a.y, a.z)
@@ -97,7 +103,9 @@ function jump(i) {
   mode = 0
   Object.assign(a, newAnimal(h), { meals: a.meals })
   tracking = true
-  const z = camera.aspect < 0.94 ? ([0, 3, 5].includes(i) ? 3.06 : 2.28) : 2.08
+  followed = null
+  chaseRange = 0
+  const z = camera.aspect < 0.94 ? (h.ocean || i === 0 || i === 3 ? 3.06 : 2.28) : 2.08
   visitor = {
     x: h.x,
     z,
@@ -128,7 +136,7 @@ function resetFocus() {
   focus.set(a.h.x + a.x, a.y + a.h.height, a.z)
   azimuth = playing ? 1.46 : 1.14
   elevation = a.h.ocean ? 0.06 : 0.29
-  distance = [6.4, 4.45, 4.55, 8.7, 6.3, 7.65][index]
+  distance = [6.4, 4.45, 4.55, 8.7, 6.3, 7.65, 6.6][index]
   ui.view(mode)
 }
 function changeCamera(choice) {
@@ -182,8 +190,73 @@ function walk(dt, drive, side, run) {
   }
   if (nearest(v.x) !== index) select(nearest(v.x))
 }
+// One prey and one feeding rig, regardless of which animal won. Preserve
+// the enclosure clock so prey motion does not jump to a companion's idle phase.
+function subject(lead, member) {
+  if (!member || lead === member) return lead
+  return { ...member, h: lead.h, time: lead.time, meal: lead.meal, eat: lead.eat, roll: lead.roll }
+}
+let followed,
+  chaseRange = 0
+function huntSubject(lead) {
+  const m = lead.meal
+  if (!tracking || !m?.live || !lead.hunters.length || (!m.auto && !m.winner)) {
+    followed = null
+    return lead
+  }
+  if (m.winner || m.stage === 'eat') return subject(lead, m.winner)
+  // Follow a close interception. Hysteresis prevents alternating between
+  // two nearly equidistant hunters at consecutive frames.
+  const gap = (b) => hypot(m.x - b.x, m.z - b.z) - lead.h.reach * (b.scale || 1)
+  if (!followed || !lead.hunters.includes(followed)) followed = lead
+  let best = gap(followed)
+  for (const hunter of [lead, ...lead.hunters]) {
+    const d = gap(hunter)
+    if (d < 4.3 && d + 1.2 < best) {
+      followed = hunter
+      best = d
+    }
+  }
+  return subject(lead, followed)
+}
+// Score possible sightlines to the bite, sampling each intervening
+// cat from haunch to muzzle. Prefer the present side to avoid whipping
+// across the kill when two hunters arrive together.
+function catchView(a, heading, side) {
+  const lead = animals[index],
+    m = a.meal
+  const blockers = [lead, ...lead.hunters].filter((b) => b.rig !== a.rig)
+  function obstruction(yaw) {
+    let block = 0
+    for (const b of blockers) {
+      for (const along of [-0.48, 0, 0.45, 0.88]) {
+        const dx = b.x - m.x + cos(b.yaw) * along,
+          dz = b.z - m.z + sin(b.yaw) * along
+        const depth = dx * cos(yaw) + dz * sin(yaw)
+        if (depth < 0.12 || depth > 3.5) continue
+        const offset = Math.abs(dx * sin(yaw) - dz * cos(yaw))
+        block = max(block, clamp((0.99 - offset) / 0.67) * clamp((3.5 - depth) / 1.65))
+      }
+    }
+    return block
+  }
+  let best = Infinity,
+    yaw
+  for (const offset of [1.55, 1.15, 0.86, 1.91, 0.57, 2.23]) {
+    const candidate = heading + side * offset
+    const score =
+      2.9 * obstruction(candidate) +
+      Math.abs(angle(candidate - azimuth)) * 0.35 +
+      Math.abs(offset - 1.46) * 0.62
+    if (score < best) {
+      best = score
+      yaw = candidate
+    }
+  }
+  return { yaw, elevation: 0.4 + 0.54 * obstruction(azimuth) }
+}
 function view(dt) {
-  const a = animals[index],
+  const a = huntSubject(animals[index]),
     h = a.h,
     v = visitor
   const hunting = a.meal?.live && a.meal.stage === 'hunt' && tracking
@@ -234,17 +307,35 @@ function view(dt) {
     const heading = m.stage === 'eat' ? a.yaw : atan2(m.z - a.z, m.x - a.x)
     // Resist rapid camera reversals as prey jink. Keep the strike in profile.
     const side = (m.cameraSide ??= sin(azimuth - heading) > 0 ? 1 : -1)
-    const wanted = heading + side * (m.live ? 1.6 : 1.79)
+    const close = m.live && !h.ocean && !h.wet && (m.stage === 'eat' || hypot(m.x - a.x, m.z - a.z) < 2.8)
+    const clear = close ? catchView(a, heading, side) : null
+    const wanted = clear?.yaw ?? heading + side * (m.live ? 1.6 : 1.79)
     azimuth += clamp(angle(wanted - azimuth) * (1 - Math.exp(-2 * dt)), -dt * 1.57, dt * 1.57)
-    elevation = damp(elevation, h.ocean ? 0.137 : a.meal.stage === 'eat' ? 0.31 : 0.48, 3, dt)
+    elevation = damp(
+      elevation,
+      clear?.elevation ?? (h.ocean ? 0.137 : a.meal.stage === 'eat' ? 0.31 : 0.48),
+      clear ? 5 : 3,
+      dt
+    )
   }
-  const offset = h.id === 'crocodile' ? -0.39 : 0
-  const target = cameraTarget.set(h.x + a.x + offset * cos(a.yaw), a.y + h.height, a.z + offset * sin(a.yaw))
+  const holding = a.meal?.live && a.meal.stage === 'eat' && tracking
+  const offset = holding
+    ? h.ocean
+      ? 0.71
+      : (a.scale || 1) * h.reach * 0.59
+    : h.id === 'crocodile'
+      ? -0.39
+      : 0
+  const target = cameraTarget.set(
+    h.x + a.x + offset * cos(a.yaw),
+    a.y + h.height * (a.scale || 1) - (holding && !h.ocean ? 0.15 : 0),
+    a.z + offset * sin(a.yaw)
+  )
   if (mode === 2) {
-    const ahead = [1.03, 0.67, 0.71, 1.27, 0.87, 1.13][index]
+    const ahead = [1.03, 0.67, 0.71, 1.27, 0.87, 1.13, 1.01][index]
     target.x = h.x + a.x + ahead * cos(a.yaw)
     target.z = a.z + ahead * sin(a.yaw)
-    target.y += [-0.09, 0.028, 0.01, 0.24, 0.06, -0.12][index]
+    target.y += [-0.09, 0.028, 0.01, 0.24, 0.06, -0.12, -0.084][index]
   }
   if (playing && !mode && !feeding) target.y -= 0.14
   if (mode === 3) {
@@ -257,8 +348,32 @@ function view(dt) {
     target.x += (h.x + a.meal.x - target.x) * weight
     target.z += (a.meal.z - target.z) * weight
   }
+  let spread = feeding && a.meal.stage !== 'eat' ? hypot(a.meal.x - a.x, a.meal.z - a.z) : 0
+  // Frame the pack while it spreads out, easing back to the muzzle as
+  // the strike lands. Ignore distant bystanders outside the chase.
+  if (feeding && hunting && !h.ocean) {
+    const lead = animals[index],
+      m = a.meal
+    let left = m.x,
+      right = m.x,
+      back = m.z,
+      front = m.z
+    for (const hunter of [lead, ...lead.hunters]) {
+      if (hypot(m.x - hunter.x, m.z - hunter.z) > 13 && hunter.rig !== a.rig) continue
+      left = Math.min(left, hunter.x)
+      right = max(right, hunter.x)
+      back = Math.min(back, hunter.z)
+      front = max(front, hunter.z)
+    }
+    const weight = 0.78 * (1 - m.strike)
+    target.x += weight * (h.x + (left + right) * 0.5 - target.x)
+    target.z += weight * ((back + front) * 0.5 - target.z)
+    spread = max(spread, hypot(right - left, front - back) * (1 - m.strike * 0.58))
+  }
+  if (h.ocean && hunting && (mode === 1 || feeding)) target.y += (a.meal.y - a.y) * 0.41
   focus.lerp(target, 1 - Math.exp(-7 * dt))
-  const pursuit = feeding && a.meal.stage !== 'eat' ? hypot(a.meal.x - a.x, a.meal.z - a.z) : 0
+  chaseRange = a.meal?.live ? damp(chaseRange, spread, 4.5, dt) : spread
+  const pursuit = chaseRange
   const wide = mode === 3,
     high = mode === 4
   const aspect = max(1, 0.84 / camera.aspect)
@@ -271,7 +386,7 @@ function view(dt) {
         ? 11
         : 27
       : mode === 2
-        ? distance * [0.62, 0.68, 0.68, 0.73, 0.67, 0.62][index]
+        ? distance * [0.62, 0.68, 0.68, 0.73, 0.67, 0.62, 0.62][index]
         : mode === 1
           ? distance * 1.18
           : distance + (hunting ? 0.61 : 0.42) * pursuit
@@ -324,9 +439,11 @@ function frame(ms) {
           playing && active && motion.held,
           run
         )
-        rig.update(dt / n, a)
+        const winner = a.meal?.winner
+        const actor = winner ? { ...a, meal: null, roll: 0, eat: 0, bite: 0 } : a
+        rig.update(dt / n, actor)
+        rig.group.update(dt / n, a)
       }
-      rig.group.update(dt, a)
       if (active && count !== a.meals) ui.toast('Meal finished')
     }
     rig.root.position.set(a.h.x + a.x, a.y, a.z)
@@ -334,7 +451,23 @@ function frame(ms) {
   }
   const a = animals[index]
   displayMeal(a, rigs[index])
-  displayPrey(a, rigs[index], $('blood').checked)
+  const winner = a.meal?.winner
+  displayPrey(subject(a, winner), winner?.rig || rigs[index], $('blood').checked)
+  if (a.meal?.live && a.meal.stage === 'eat' && !a.meal.announced) {
+    a.meal.announced = true
+    if (a.hunters.length) {
+      const name = winner
+        ? winner.name === 'Female'
+          ? 'Female crocodile'
+          : winner.name
+        : a.h.id === 'crocodile'
+          ? 'Bull crocodile'
+          : a.h.id === 'tiger'
+            ? 'Male tiger'
+            : 'Male lion'
+      ui.toast(name + ' caught the ' + a.meal.food.replace('Live ', '').toLowerCase())
+    }
+  }
   world.update(index, playing || mode ? a.h.x : visitor.x, a, time, playing || mode !== 0, animals, rigs)
   view(elapsed)
   ui.tick(a, label(a), playing, !!rigs[index], visitor.yaw, !playing && hypot(side, drive) > 0.1, camera)
@@ -368,7 +501,8 @@ async function init() {
   // Resolve the whole park before enabling any navigation. The loading
   // overlay covers the real framebuffer, so shaders use the final colour space.
   let done = 0
-  const loaded = () => progress(4 + ++done * 7, 'Loading habitats and wildlife')
+  const loaded = () =>
+    progress(4 + Math.floor((++done * 56) / (habitats.length + 2)), 'Loading habitats and wildlife')
   await Promise.all([
     buildWorld(scene).then((w) => {
       world = w
@@ -389,7 +523,7 @@ async function init() {
   // shadow maps and reflection targets before the first visit.
   for (const [i, h] of habitats.entries()) {
     displayPrey.warm(i === 0)
-    progress(66 + 5 * i, 'Preparing ' + h.place.toLowerCase())
+    progress(66 + Math.floor((28 * i) / habitats.length), 'Preparing ' + h.place.toLowerCase())
     await repaint()
     for (const [j, rig] of rigs.entries()) rig.root.visible = rig.group.root.visible = i === j
     const a = animals[i]
@@ -402,6 +536,7 @@ async function init() {
   for (const [i, x] of [
     [0, 22],
     [4, 211],
+    [5, 285],
   ]) {
     await repaint()
     world.update(i, x, animals[i], 0, false, animals, rigs)

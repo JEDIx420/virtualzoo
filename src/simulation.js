@@ -1,4 +1,4 @@
-import { release, pursue } from './hunt.js'
+import { release, pursue, keepClear } from './hunt.js'
 // Local coordinates in metres. Positive X runs along the path, -Z into each exhibit.
 export const habitats = [
   {
@@ -86,13 +86,34 @@ export const habitats = [
     ocean: true,
     food: ['Tuna', 'Mackerel'],
   },
+  {
+    id: 'hammerhead',
+    live: ['Live tuna'],
+    name: 'Great hammerhead',
+    latin: 'Sphyrna mokarran',
+    place: 'Coral shelf',
+    x: 324,
+    z: -6.55,
+    height: 0,
+    reach: 1.86,
+    pace: 1.85,
+    sprint: 4.75,
+    ocean: true,
+    reef: true,
+    food: ['Mackerel', 'Tuna'],
+  },
 ]
 export const clamp = (a, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, a))
 export const smooth = (t) => clamp(t) ** 2 * (3 - 2 * clamp(t))
 export const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-dt * k))
 const { sin, cos, abs, hypot, atan2, PI } = Math
-export const trail = { left: -23.35, right: 287.35, near: 0.93, far: 5.3 }
+export const trail = {
+  left: -23.35,
+  right: habitats.at(-1).x + extent(habitats.at(-1)).width / 2 - 0.65,
+  near: 0.93,
+  far: 5.3,
+}
 export function extent(h) {
   return h.ocean ? { width: 72, depth: 70 } : { width: 48, depth: 44 }
 }
@@ -197,6 +218,16 @@ const routes = {
     [-4.1, -5, 1],
     [-1, -5.2, 3],
   ],
+  hammerhead: [
+    [4.8, -4.8, 1.38],
+    [11.8, -7.6, 0.45],
+    [14.1, -13.6, -1.74],
+    [7.4, -23.2, -3.46],
+    [-7.1, -21.7, -3.82],
+    [-16.5, -14, -1.9],
+    [-12.3, -8.7, 0.5],
+    [-6.4, -7.6, 1.96],
+  ],
   shark: [
     [9, -6.2, 1.35],
     [15.6, -9, 0.24],
@@ -217,10 +248,10 @@ export function newAnimal(h) {
     gaze: 0,
     pitch: 0,
     drift: 0,
-    x: h.ocean ? -1.5 : -0.5,
+    x: h.reef ? -2.3 : h.ocean ? -1.5 : -0.5,
     z: h.z,
     y: 0,
-    yaw: h.ocean ? 0.05 : h.id === 'crocodile' ? 0.27 : h.id === 'tiger' ? 0.39 : 0.29,
+    yaw: h.reef ? 0.67 : h.ocean ? 0.05 : h.id === 'crocodile' ? 0.27 : h.id === 'tiger' ? 0.39 : 0.29,
     turn: 0,
     speed: 0,
     swim: 0,
@@ -379,9 +410,30 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
       a.eat = u
       speed = h.ocean ? (m.live ? 2.18 - 0.56 * sin(u * PI) : h.pace * 0.54) : 0
       turn = h.ocean && m.live ? 0.34 * sin(u * PI) * (m.x > 0 ? -1 : 1) : 0
-      if (m.live) m.strike = 1 - smooth(u * 6)
+      if (m.live) {
+        m.strike = 1 - smooth(u * 6)
+        if (h.ocean) {
+          const side = m.x > 0 ? -1 : 1
+          // Carry momentum past the bite, glide out and bank back to open water.
+          speed = h.pace + (h.sprint * 0.56 - h.pace) * (1 - smooth(u * 2.2))
+          turn = side * 0.59 * sin(PI * u)
+          const through = h.id === 'hammerhead' ? -0.41 : 0.56
+          a.depth += dt * (through * cos(u * PI) - 0.15 * sin(PI * u))
+        }
+        if (m.winner) {
+          // Watch from outside the space needed for the takedown or roll.
+          const err = steerTo(m.x, m.z, 1.04)
+          const space = h.wet ? 3.65 : 2.24
+          const clearance = Math.min(
+            hypot(m.x - x, m.z - z) - space,
+            hypot(m.winner.x - x, m.winner.z - z) - space
+          )
+          speed = clamp(clearance * 0.73, -0.46, h.pace) * smooth(1.32 - err) * smooth((1 - u) * 5)
+        }
+      }
       mouth = 1 - smooth((u - 0.04) * 10) + 0.29 * Math.max(0, sin(u * PI * 7)) * smooth((1 - u) * 4)
-      if (h.id === 'crocodile' && a.swim > 0.45 && u > 0.1 && u < 0.8) a.roll = smooth((u - 0.1) / 0.7)
+      if (h.id === 'crocodile' && (m.winner || a).swim > 0.45 && u > 0.1 && u < 0.8)
+        a.roll = smooth((u - 0.1) / 0.7)
       else a.roll = 0
       if (u >= 1) {
         a.eat = 0
@@ -448,6 +500,8 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
   }
   a.gaze = damp(a.gaze, gaze + steer * 0.37, 4, dt)
   a.turn = damp(a.turn, turn, h.ocean ? 4.35 : elephant ? 5 : 7.8, dt)
+  const planted = m?.live && !m.winner && m.stage === 'eat' && !h.ocean
+  if (planted) a.turn = 0
   a.yaw = angle(a.yaw + a.turn * dt)
   const oldSpeed = a.speed
   const target = damp(a.speed, speed, m?.stage === 'eat' ? 8 : inertia, dt)
@@ -461,8 +515,22 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
           ? 9.2
           : 7.6
   a.speed += clamp(target - a.speed, -Math.max(maxAccel, abs(oldSpeed) * 6) * dt, maxAccel * dt)
-  a.x = clamp(x + cos(a.yaw) * a.speed * dt, -b.width, b.width)
-  a.z = clamp(z + sin(a.yaw) * a.speed * dt, b.back, b.front)
+  if (planted) a.speed = 0
+  a.x += cos(a.yaw) * a.speed * dt
+  a.z += sin(a.yaw) * a.speed * dt
+  if (m?.live && m.stage === 'hunt') keepClear(a, m)
+  if (m?.winner) {
+    // Permit backing away but do not coast through the winner.
+    const dx = a.x - m.winner.x,
+      dz = a.z - m.winner.z,
+      d = hypot(dx, dz)
+    if (d < (h.wet ? 3.58 : 1.87) && (a.x - x) * dx + (a.z - z) * dz < 0) {
+      a.x = x
+      a.z = z
+    }
+  }
+  a.x = clamp(a.x, -b.width, b.width)
+  a.z = clamp(a.z, b.back, b.front)
   if (h.wet) {
     const dx = a.x - grove.x,
       dz = a.z - grove.z,

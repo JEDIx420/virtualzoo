@@ -184,8 +184,13 @@ export function makeAudio() {
       if (sea || h.wet) splash(now, impact, sea ? 0.39 : 0.95)
       else sound(now, 0.22, impact, 0.41, [610, 142, 98], 0.75)
     }
-    if (h.wet && a.swim > 0.55 && ((a.roll && !lastRoll) || (now > nextWake && Math.abs(a.speed) > 0.65))) {
-      splash(now, pan(a.x, a.z), a.roll ? 1.1 : 0.16)
+    const hunter = meal?.winner || a
+    if (
+      h.wet &&
+      hunter.swim > 0.55 &&
+      ((a.roll && !lastRoll) || (now > nextWake && Math.abs(hunter.speed) > 0.65))
+    ) {
+      splash(now, pan(hunter.x, hunter.z), a.roll ? 1.1 : 0.16)
       nextWake = now + random(0.56, 1.25)
     }
     lastRoll = !!a.roll

@@ -30,7 +30,7 @@ try {
   assert.equal(await page.locator('#progress').getAttribute('value'), '100')
   const view = page.locator('#camera span')
   let stop = 0
-  for (const change of [1, 1, -1, 1, 1, 1, 1, 1]) {
+  for (const change of [1, 1, -1, 1, 1, 1, 1, 1, 1]) {
     stop = (stop + change + habitats.length) % habitats.length
     await page.click(change > 0 ? '#next' : '#prev')
     assert.equal(await page.locator('h1').textContent(), habitats[stop].name)
@@ -44,7 +44,7 @@ try {
     initialRequests,
     'navigation requested more assets'
   )
-  console.log('All models preloaded and eight rapid switches completed without asset requests')
+  console.log('All models preloaded and nine rapid switches completed without asset requests')
   assert.equal(await view.textContent(), 'Visitor')
   await page.click('#camera')
   await page.locator('#cameraList button').nth(3).click()
@@ -83,6 +83,24 @@ try {
     await page.keyboard.up(key)
     await page.keyboard.up('Shift')
   }
+  // Walk through the former end wall to the new reef and back.
+  await page.click('#map')
+  await page.locator('#stops button').nth(5).click()
+  for (const [key, index] of [
+    ['d', 6],
+    ['a', 5],
+  ]) {
+    await page.keyboard.down('Shift')
+    await page.keyboard.down(key)
+    await page.waitForFunction(
+      (name) => document.querySelector('h1').textContent === name,
+      habitats[index].name
+    )
+    await page.keyboard.up(key)
+    await page.keyboard.up('Shift')
+    assert.equal(await page.locator('#count').textContent(), '0' + (index + 1) + ' / 07')
+  }
+  console.log('Walked between the two aquariums in both directions')
   await page.setViewportSize({ width: 390, height: 844 })
   for (const [i, h] of habitats.entries()) {
     await page.tap('#map')
@@ -133,6 +151,9 @@ try {
     await page.waitForFunction(() => document.querySelector('#species').textContent === 'Feeding', null, {
       timeout: 45000,
     })
+    if (h.live && !h.ocean) {
+      await page.waitForFunction(() => document.getElementById('toast').textContent.includes('caught the'))
+    }
     await page.waitForSelector('#feed:enabled', { timeout: 30000 })
     await page.tap('#leave')
     assert.equal(await view.textContent(), 'Visitor')

@@ -10,6 +10,10 @@ We adapted the generic crocodile mesh for the estuary, separated the upper and l
 
 We added a 19-joint skeleton, skin weights and extra rows of teeth, simplified the geometry, resized the textures and compressed the GLB. The game animates the tail, steering, banking, pectoral fins, gills and jaws.
 
+### Great hammerhead
+
+Virtual Zoo generates the hammerhead mesh, surface colours, skeleton and skin weights in src/hammerhead.js. Its animation uses the swimming controller in src/aquatics.js. The reef colonies in src/ocean.js are built procedurally.
+
 ### Bengal tiger and African lion
 
 [Bengal Tiger](https://grab3d.com/models/animals/tiger/) and [Lion](https://grab3d.com/models/animals/lion/) by [Grab3D](https://grab3d.com), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).

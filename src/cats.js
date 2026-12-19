@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { clamp, damp, smooth, ground } from './simulation.js'
 
+import { takedown } from './takedown.js'
 import { gait } from './catGait.js'
 import { coat } from './catCoat.js'
 
@@ -85,6 +86,53 @@ function muzzle({ Head, Jaw }, tiger) {
   }
 }
 
+// Pin the upper canines to the near edge of the hide. Solve from the
+// chest down the neck chain in the unscaled cat's own frame, after
+// gait and breathing. The lower jaw can still close around the bite.
+function gripSolver({ Spine, Chest, Neck, Head, Jaw }) {
+  const canine = new T.Vector3(0.295, Jaw.position.y - 0.049, Jaw.position.z)
+  const target = new T.Vector3(),
+    aim = new T.Vector3(),
+    muzzle = new T.Vector3(),
+    base = Neck.position.clone()
+  const inverse = new T.Quaternion(),
+    rotation = new T.Quaternion()
+  const jawAngle = new T.Euler()
+  return function pin(a, contact) {
+    const { weight, fall, mx, my, mz } = contact
+    if (!weight) return
+    const t = a.eat
+    const unit = a.h.rigScale || 1
+    const pull = smooth((t - 0.205) / 0.13) * (1 - smooth((t - 0.645) / 0.1))
+    const tug = pull * sin(t * 33.5) * (0.57 + 0.43 * sin(t * 19))
+    // A closed bite, two short pulls, then a release. Keep the work in
+    // the neck and jaw rather than shifting the planted paws.
+    const bite = 0.525 - 0.315 * smooth(t / 0.049) + 0.069 * tug
+    Jaw.rotation.z += (-bite - Jaw.rotation.z) * weight
+    jawAngle.set(0.067 * tug, -0.045 * tug, 0.05 + 0.18 * fall - 0.034 * tug)
+    rotation.setFromEuler(jawAngle)
+    Head.quaternion.slerp(rotation, weight)
+    target.set(mx / unit - a.x, my / unit - a.y, mz / unit - a.z)
+    target.applyAxisAngle(Spine.up, a.yaw)
+    target.x -= 0.012 * tug
+    target.y += 0.014 * tug
+    target
+      .sub(Spine.position)
+      .sub(Chest.position)
+      .applyQuaternion(inverse.copy(Chest.quaternion).invert())
+      .divide(Chest.scale)
+    muzzle.copy(canine).applyQuaternion(Head.quaternion).add(Head.position)
+    const length = muzzle.length()
+    aim.subVectors(target, base).normalize()
+    rotation.setFromUnitVectors(muzzle.normalize(), aim)
+    Neck.quaternion.slerp(rotation, weight)
+    // Distribute forward reach between the shoulders and soft neck.
+    // A bound also keeps the head stable on an unusually steep bank.
+    target.addScaledVector(aim, -length).sub(base).clampLength(0, 0.236).add(base)
+    Neck.position.lerp(target, weight)
+  }
+}
+
 export async function createCat(id) {
   const { scene } = await loader.loadAsync('./animals/' + id + '.glb')
   return rigCat(id, scene)
@@ -103,6 +151,7 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
   const { Spine, Chest, Hip, Neck, Head, Jaw } = bones
   const revealTeeth = muzzle(bones, id === 'tiger')
   const feet = gait(bones)
+  const pin = gripSolver(bones)
   const tiger = id === 'tiger'
   const updateCoat = coat(root, tiger, lioness)
   const chestRest = Chest.position.clone(),
@@ -135,13 +184,13 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
     const live = meal?.live
     const stalking = live && meal.stalk && !eat ? tension : 0
     const launch = live ? meal.strike : 0
-    const brace = live && meal.food === 'Deer' ? smooth(eat * 11) * (1 - smooth((eat - 0.76) / 0.2)) : 0
+    const grip = live && meal.food === 'Deer' ? takedown(a) : null
+    const brace = grip ? grip.fall * grip.weight : 0
     const lean = smooth(eat * 10)
     const swallow = smooth((eat - 0.46) * 4.3)
-    const reach = Math.max(
-      lean * (1 - 0.37 * smooth((eat - 0.26) * 6.3)) * (1 - swallow),
-      brace * (0.86 + 0.074 * sin(eat * 31))
-    )
+    const reach = grip
+      ? brace * (0.86 + 0.034 * sin(eat * 31))
+      : lean * (1 - 0.37 * smooth((eat - 0.26) * 6.3)) * (1 - swallow)
     const slopeAt = (x) => (a.h ? ground(a.h, a.x + x * cos(a.yaw), a.z + x * sin(a.yaw)) - a.y : 0)
     const pitch = clamp(slopeAt(0.56) - slopeAt(-0.55), -0.25, 0.25)
     slope = damp(slope, pitch, 8, dt)
@@ -166,7 +215,7 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
     const front =
       0.098 * launch -
       0.074 * stalking -
-      0.035 * brace +
+      0.061 * brace +
       0.488 * slope +
       inhale -
       0.145 * reach -
@@ -192,7 +241,11 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
     g.spineBob = spineBob
     Spine.position.y = spineY + spineBob
     Chest.scale.set(1, 1 + 0.009 * breath, 1 + 0.024 * breath)
-    Chest.position.set(chestRest.x - 0.045 * gather + 0.032 * reach, chestRest.y + front - spineBob, sway)
+    Chest.position.set(
+      chestRest.x - 0.045 * gather + 0.032 * reach + 0.065 * brace,
+      chestRest.y + front - spineBob,
+      sway
+    )
     Hip.position.set(hipRest.x + 0.07 * gather, hipRest.y + back - spineBob, -sway * 0.81)
     Chest.rotation.set(
       -0.73 * sway,
@@ -207,9 +260,11 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
       0.085 * chew * sin(eat * tau * 3.7) + 0.078 * brace * sin(eat * 42) * smooth(cos(eat * 16) + 0.4)
     const sniff =
       0.061 * sin(2.1 * t) * still + 0.044 * sin(t * 6.5) * still * smooth((cos(0.92 * t) - 0.6) * 3)
+    Neck.position.z = neckRest.z
     Neck.position.x =
       neckRest.x + 0.093 * launch + 0.034 * stalking + 0.257 * reach + 0.055 * tension + tug * 0.38
     Neck.position.y = neckRest.y - 0.04 * reach + reach * clamp(slopeAt(1.11) - slope * 0.52, -0.13, 0.13)
+    Neck.rotation.x = 0
     Neck.rotation.z =
       0.089 * launch -
       0.115 * stalking +
@@ -231,6 +286,7 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
       0.108 * sin(PI * swallow)
     Head.rotation.x = 0.054 * sin(0.95 * t) + 0.062 * turn + 0.037 * chew * sin(t * 6.13)
     Jaw.rotation.z = -0.52 * bite - 0.13 * chew * (0.5 + 0.5 * sin(eat * PI * 13.6))
+    if (grip) pin(a, grip)
     revealTeeth(-Jaw.rotation.z)
     updateCoat(t, turn, motion, reach)
 

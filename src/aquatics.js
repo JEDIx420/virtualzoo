@@ -2,6 +2,7 @@ import * as T from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { hammerheadModel } from './hammerhead.js'
 import { crocodileSteps } from './crocodileIK.js'
 import { ground, damp, smooth } from './simulation.js'
 
@@ -13,6 +14,7 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 // The GLBs contain the bind poses and skin weights. Drive the skeleton from
 // actual distance and steering so a change of speed never restarts a cycle.
 export async function createAquatic(id) {
+  if (id === 'hammerhead') return rigAquatic(id, hammerheadModel())
   const { scene } = await loader.loadAsync(`${import.meta.env.BASE_URL}animals/${id}.glb`)
   return rigAquatic(id, scene)
 }
@@ -33,16 +35,17 @@ export function rigAquatic(id, scene, keepTemplate = true) {
     }
   })
   const croc = id === 'crocodile'
-  const scale = croc ? 5.6 / 4.5 : 5.4 / 5
+  const hammer = id === 'hammerhead'
+  const scale = croc ? 5.6 / 4.5 : hammer ? 1 : 5.4 / 5
   scene.scale.setScalar(scale)
-  scene.position.set(croc ? -0.46 : 0, croc ? -0.012 : -0.82 * scale, 0)
+  scene.position.set(croc ? -0.46 : 0, croc ? -0.012 : hammer ? 0 : -0.82 * scale, 0)
   root.add(scene)
   // The neck lies on the jaw hinge's parent chain. Its marker follows the
   // midpoint of the bite through a roll without pitching with either jaw.
   const feedPoint = new T.Object3D()
-  feedPoint.position.set(croc ? 0.93 : 0.94, croc ? -0.028 : -0.21, 0)
+  feedPoint.position.set(croc ? 0.93 : hammer ? 0.7 : 0.98, croc ? -0.028 : hammer ? -0.129 : -0.21, 0)
   bones.Neck.add(feedPoint)
-  const update = croc ? crocodile(bones, root) : greatWhite(bones)
+  const update = croc ? crocodile(bones, root) : sharkSwim(bones, hammer, feedPoint)
   update(0, { time: 0, speed: 0, turn: 0, swim: 0, bite: 0, eat: 0, roll: 0 })
   return { root, template, update, feedPoint }
 }
@@ -233,7 +236,7 @@ function crocodile(bones, root) {
   }
 }
 
-function greatWhite(bones) {
+function sharkSwim(bones, hammer, feedPoint) {
   const { Body, Chest, Neck, Skull, Jaw, FinL, FinR, GillL, GillR } = bones
   const tail = Array.from({ length: 10 }, (_, i) => bones['Tail' + i])
   let phase = 0,
@@ -241,21 +244,48 @@ function greatWhite(bones) {
     flex = 0,
     amplitude = 0,
     power = 0,
-    lastTime = 0
+    lastTime = 0,
+    dorsum = 0,
+    lock = 0,
+    trim = 0,
+    aim = 0
   const arc = new Float32Array(10)
-  return (dt, { time: t, speed, turn, bite, eat, pitch = 0, acceleration = 0, gaze = 0, meal }) => {
+  const gillBase = GillR.position.z
+  return (dt, a) => {
+    const { time: t, speed, turn, bite, eat, pitch = 0, acceleration = 0, gaze = 0, meal } = a
     if (t < lastTime) {
       arc.fill(0)
-      power = bank = flex = 0
+      power = bank = flex = phase = amplitude = dorsum = aim = lock = trim = 0
     }
     lastTime = t
-    // Stronger caudal strokes start at the peduncle. Bank and stabilise
-    // with asymmetrical pectoral fins before gliding out of the turn.
     const strike = meal?.live ? meal.strike : 0
+    const feeding = meal?.stage === 'eat'
+    // Approach with the jaw at prey depth. Shifting the body pitch before
+    // contact avoids pitching the head through the fish as the shark rises.
+    if (meal?.stage === 'hunt' || (feeding && meal.age === 0)) {
+      const range = Math.hypot(meal.x - a.x, meal.z - a.z)
+      const dy = meal.y - a.y + (hammer ? 0.17 : 0.27)
+      trim = damp(trim, clamp(Math.atan2(dy, max(0.45, range - (hammer ? 0.34 : 0.43))), -0.29, 0.29), 28, dt)
+      const bearing = Math.atan2(meal.z - a.z, meal.x - a.x) - a.yaw
+      // Track the actual bearing through a jink. Fade the steering wave
+      // along the front vertebrae while leaving thrust in the tail.
+      const headTurn = Math.atan2(sin(bearing), cos(bearing))
+      lock = damp(lock, smooth((5.1 - range) / 2.45) * smooth((1.73 - abs(headTurn)) / 1.08), 13, dt)
+      aim = damp(aim, clamp(headTurn, -0.29, 0.29), 35, dt)
+    } else {
+      lock = damp(lock, 0, 4.7, dt)
+    }
+    // The hammerhead periodically glides banked, using its large dorsal
+    // fin for lift. Level the cephalofoil when homing on a target.
+    const roll =
+      hammer && !meal ? Math.tanh(2.1 * sin(t * 0.28 + 0.36 * sin(t * 0.13))) * smooth((t - 1.5) / 2.8) : 0
+    dorsum = damp(dorsum, roll * (1 - smooth(abs(turn) / 0.73)), meal ? 2.25 : 0.8, dt)
     power = damp(power, clamp(acceleration * 0.19 + abs(turn) * 0.34 + strike * 0.7, 0, 1), 5.6, dt)
     const surge = smooth(0.5 + 0.5 * cos(0.81 * t + 0.74 * sin(0.64 * t)))
-    const shake = meal?.live ? sin(43 * eat) * smooth(eat * 14) * (1 - smooth((eat - 0.38) * 4)) : 0
-    const activity = min(1, abs(speed) / 5.6)
+    const shake = meal?.live
+      ? sin(38 * eat + 2.1 * cos(12 * eat)) * smooth((eat - 0.054) * 14) * (1 - smooth((eat - 0.39) * 3.6))
+      : 0
+    const activity = min(1, abs(speed) / (hammer ? 4.75 : 5.6))
     const coast = smooth(0.5 + 0.5 * cos(t * 0.99 + 0.4 * sin(0.68 * t))) * (1 - activity)
     amplitude = damp(
       amplitude,
@@ -263,27 +293,39 @@ function greatWhite(bones) {
       4,
       dt
     )
-    phase += dt * (1.55 + 0.94 * abs(speed) + 1.08 * power) * (1 - 0.31 * coast)
+    phase += dt * (1.55 + (hammer ? 1.17 : 0.94) * abs(speed) + 1.08 * power) * (1 - 0.31 * coast)
     bank = damp(bank, clamp(-0.52 * turn - 0.067 * gaze, -0.69, 0.69), 3.3, dt)
     flex = damp(flex, turn, 5.7, dt)
     const glide = sin(phase) * 0.061 * amplitude
     const swallow = sin(PI * eat)
+    const sweep = hammer ? 0.097 * sin(0.83 * phase - 0.73) * (1 - lock) * (1 - smooth(abs(turn))) : 0
+    const pitchTarget = pitch + 0.022 * cos(t * 0.82) + 0.044 * swallow
+    const free = 1 - lock
+    const target = lock * aim * (hammer ? 1.12 : 1)
     Body.rotation.set(
-      bank + 0.026 * sin(phase * 0.57),
-      glide + 0.13 * flex,
-      pitch + 0.022 * cos(t * 0.82) + swallow * 0.038 + 0.086 * strike,
+      bank * (1 - 0.74 * lock) + dorsum * 0.91 + 0.026 * sin(phase * 0.57) + 0.054 * shake,
+      (glide + 0.13 * flex) * free - 0.44 * target,
+      pitchTarget + (trim - pitchTarget) * lock,
       'YXZ'
     )
-    Chest.rotation.y = -0.68 * glide - 0.16 * flex - 0.036 * gaze
-    Neck.rotation.y = 0.102 * shake - 0.14 * flex - 0.39 * glide - 0.087 * gaze
-    Skull.rotation.z = 0.105 * bite + 0.034 * strike
-    Jaw.rotation.z = 0.16 - 0.53 * bite + 0.032 * cos(t * 2.25)
-    const flare = 0.006 * (1 + sin(t * 2.25)) + 0.012 * bite
-    GillL.position.z = -0.41 - flare
-    GillR.position.z = 0.41 + flare
-    const fin = 0.042 * sin(phase * 0.5) - 0.042 * swallow + 0.46 * pitch - 0.06 * power
-    FinL.rotation.x = -fin - 0.11 * turn
-    FinR.rotation.x = fin - 0.11 * turn
+    Chest.rotation.y = (-0.68 * glide - 0.16 * flex - 0.036 * gaze) * free - 0.395 * target + 0.034 * shake
+    Neck.rotation.y =
+      sweep + 0.112 * shake - (0.14 * flex + 0.39 * glide + 0.087 * gaze) * free - 0.77 * target
+    // Clamp once at contact, then compress the throat in two smaller pulses.
+    const grip = feeding ? smooth(11 * eat) * (1 - smooth((eat - 0.43) * 4)) : 0
+    const gulp = grip * (0.5 + 0.5 * cos(PI * eat * 8))
+    const gape = clamp(bite * (1 - 0.62 * grip) + 0.102 * grip + 0.094 * gulp, 0, 1)
+    Skull.rotation.z = (hammer ? 0.045 : 0.107) * gape + 0.023 * strike
+    Jaw.rotation.z =
+      (hammer ? 0 : 0.16) - (hammer ? 0.75 : 0.57) * gape + (hammer ? 0.009 : 0.026) * cos(t * 2.25)
+    feedPoint.position.y = (hammer ? -0.094 : -0.191) - (hammer ? 0.08 : 0.068) * gape
+    feedPoint.position.x = (hammer ? 0.703 : 0.98) - (hammer ? 0.08 : 0.108) * gulp
+    const flare = (0.006 * (1 + sin(t * 2.25)) + 0.012 * gape + 0.018 * gulp) * (hammer ? 0.38 : 1)
+    GillL.position.z = -gillBase - flare
+    GillR.position.z = gillBase + flare
+    const fin = 0.042 * sin(phase * 0.5) - 0.042 * swallow + 0.41 * pitch - 0.06 * power + 0.04 * shake
+    FinL.rotation.x = -fin - 0.11 * turn + 0.12 * dorsum
+    FinR.rotation.x = fin - 0.11 * turn + 0.12 * dorsum
     for (let i = 0; i < tail.length; i++) {
       const f = i / (tail.length - 1)
       arc[i] = damp(arc[i], i ? arc[i - 1] : turn, 7 + speed * 3, dt)

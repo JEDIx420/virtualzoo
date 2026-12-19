@@ -42,7 +42,7 @@ const icons = {
 const set = (el, str) => {
   if (el.textContent !== str) el.textContent = str
 }
-const names = ['crocodile', 'tiger', 'lion', 'elephant', 'hippo', 'shark']
+const names = ['crocodile', 'tiger', 'lion', 'elephant', 'hippo', 'shark', 'hammerhead']
 function iconButton(el, icon, title) {
   el.replaceChildren(createElement(icon))
   el.title = title
@@ -119,7 +119,7 @@ export function interfaceFor(game) {
     set($('move'), play ? 'Move' : 'Walk')
     set($('drag'), play ? 'Drag to orbit' : 'Drag to look')
     set($('bite').querySelector('span'), i === 3 ? 'Reach' : 'Bite')
-    $('count').innerHTML = '<b>0' + (i + 1) + '</b> / 06'
+    $('count').innerHTML = '<b>0' + (i + 1) + '</b> / ' + String(habitats.length).padStart(2, '0')
     $('feed')
       .querySelector('svg')
       .replaceWith(createElement(icons[h.food[0]] || Fish))
@@ -186,8 +186,8 @@ export function interfaceFor(game) {
   panel.onclick = (e) => {
     if (e.target === panel) panel.close()
   }
-  $('prev').onclick = () => game.jump((current + 5) % 6)
-  $('next').onclick = () => game.jump((current + 1) % 6)
+  $('prev').onclick = () => game.jump((current + habitats.length - 1) % habitats.length)
+  $('next').onclick = () => game.jump((current + 1) % habitats.length)
   $('sound').onclick = () => {
     const on = audio.toggle()
     iconButton($('sound'), on ? Volume2 : VolumeX, on ? 'Mute sound' : 'Turn sound on')

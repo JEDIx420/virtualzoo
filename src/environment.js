@@ -261,7 +261,7 @@ function landscape(parent, h, i, assets) {
     p.setY(j, y)
     uv.setXY(j, x / 3.7, z / 3.7)
     const edge = Math.max(smooth((Math.abs(x) - 14.4) / 7.3), smooth((-z - 24.5) / 13))
-    const c = new T.Color([0xfce7c5, 0xd6d9b0, 0xffce8c, 0xf0d7ad, 0xcfc9a0, 0x5fc8cc][i])
+    const c = new T.Color([0xfce7c5, 0xd6d9b0, 0xffce8c, 0xf0d7ad, 0xcfc9a0, 0x5fc8cc, 0xd6dfbe][i])
     c.lerp(new T.Color(h.ocean ? 0x196483 : 0x737547), edge * 0.78)
     c.multiplyScalar(0.95 + 0.07 * sin(x * 1.4 + z * 2.8) * cos(z * 1.87))
     if (h.wet) c.lerp(new T.Color(0x397971), smooth((0.14 - y) * 2.6))
@@ -269,7 +269,7 @@ function landscape(parent, h, i, assets) {
   }
   g.setAttribute('color', new T.Float32BufferAttribute(col, 3))
   g.computeVertexNormals()
-  const id = floors[[0, 1, 2, 3, 4, 0][i]]
+  const id = floors[h.ocean ? 0 : i]
   const mat = new T.MeshStandardMaterial({
     map: textures[id + '_Diffuse'],
     normalMap: textures[id + '_nor_gl'],
@@ -300,7 +300,6 @@ export async function buildWorld(scene) {
   scene.add(water)
   const air = new T.FogExp2(0xb0c9c6, 0.0136),
     mist = new T.FogExp2(0x015b77, 0.071)
-  let oceanTick
   const decks = []
   const exhibits = habitats.map((h, i) => {
     const parent = new T.Group()
@@ -313,7 +312,7 @@ export async function buildWorld(scene) {
       parent.add(tank)
       parent.userData.tank = tank
       const { add, finish } = batch(tank, data)
-      oceanTick = ocean(tank, add, finish)
+      parent.userData.oceanTick = ocean(tank, add, finish, h.reef)
     }
     const deck = new T.Group()
     deck.position.x = h.x
@@ -355,10 +354,10 @@ export async function buildWorld(scene) {
       scene.background = h.ocean ? waterColor : air.color
       scene.environmentIntensity = h.ocean ? 0.25 : 0.36
       scene.fog = h.ocean ? mist : air
-      sun.color.set(h.ocean ? 0x9bedff : 0xffe6bd)
-      sun.intensity = h.ocean ? 2.42 : 3.46
+      sun.color.set(h.reef ? 0xbfffee : h.ocean ? 0x9bedff : 0xffe6bd)
+      sun.intensity = h.reef ? 2.84 : h.ocean ? 2.42 : 3.46
       sky.color.set(h.ocean ? 0x90faff : 0xe2f6ff)
-      sky.groundColor.set(h.ocean ? 0x23759f : 0xddcaa2)
+      sky.groundColor.set(h.reef ? 0x50a395 : h.ocean ? 0x23759f : 0xddcaa2)
 
       water.visible = !!h.wet
       last = i
@@ -372,7 +371,12 @@ export async function buildWorld(scene) {
     for (let j = 0; j < exhibits.length; j++) {
       const p = exhibits[j],
         dx = Math.abs(habitats[j].x - x)
-      p.visible = inside || h.ocean ? j === i : dx < (j === 5 ? 45 : 35)
+      const marine = habitats[j].ocean
+      p.visible = inside ? j === i : marine ? dx < 45 : !h.ocean && dx < 35
+      if (marine) {
+        p.userData.tank.visible = p.visible && (h.ocean || x > 212)
+        if (p.userData.tank.visible) p.userData.oceanTick(time, animals[j])
+      }
       decks[j].visible = h.ocean && inside ? j === i : dx < 106
       if (p.userData.pond) p.userData.pond.visible = i !== j
       const b = animals[j]
@@ -391,9 +395,7 @@ export async function buildWorld(scene) {
         })
       }
     }
-    exhibits[5].userData.tank.visible = h.ocean || x > 212
     if (water.visible) water.tick(a, time, rigs[i]?.group?.members || [])
-    if (exhibits[5].userData.tank.visible) oceanTick(time, a)
   }
   // Upload all the maps, including off-axis signs and foliage, while the
   // entry screen is still up. The regular warmup views compile the shaders.

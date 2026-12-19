@@ -847,7 +847,7 @@ a {
     height: 82px;
   }
   #toast {
-    top: 30%;
+    top: 15%;
   }
 }
 @media (max-width: 760px) {

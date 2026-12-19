@@ -183,8 +183,9 @@ export function estuary() {
       u.wake.value[n].set(b.x, b.z, Math.cos(b.yaw), Math.sin(b.yaw))
       u.motion.value[n++].set(wet, Math.abs(b.speed), scale, thrash)
     }
-    add(a, a.swim, hippo ? 1.48 : 1, a.roll ? 1.9 * Math.sin(Math.PI * a.roll) : a.meal?.strike || 0)
-    for (const b of others) add(b, b.swim, b.scale * (hippo ? 1.48 : 1))
+    const disturbance = (b) => (b.roll ? 1.9 * Math.sin(Math.PI * b.roll) : b.strike || b.meal?.strike || 0)
+    add(a, a.swim, hippo ? 1.48 : 1, a.meal?.winner ? 0 : disturbance(a))
+    for (const b of others) add(b, b.swim, b.scale * (hippo ? 1.48 : 1), disturbance(b))
     const m = a.meal
     if (m?.zone === 'pool' && m.stage === 'hunt') add(m, 0.74, 0.31)
     u.count.value = n

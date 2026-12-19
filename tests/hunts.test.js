@@ -1,3 +1,4 @@
+import { contactDistance } from '../src/hunt.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { habitats, ground, bounds, step, toss, newAnimal, angle, label } from '../src/simulation.js'
@@ -40,7 +41,9 @@ for (const h of habitats) {
               if (m.zone === 'bank' || m.zone === 'range') assert.equal(ground(h, m.x, m.z), m.y)
               if (m.stage === 'eat') {
                 const range = Math.hypot(m.x - a.x, m.z - a.z)
-                assert.ok(range < h.reach + 0.35)
+                const reach = contactDistance(h, a, m)
+                assert.ok(range < reach + (h.ocean ? 0.3 : h.wet ? 0.16 : 0.051))
+                if (!h.ocean && !h.wet) assert.ok(range >= reach - 0.001)
                 assert.ok(Math.abs(angle(Math.atan2(m.z - a.z, m.x - a.x) - a.yaw)) < 0.51)
                 if (h.ocean) assert.ok(Math.abs(a.y - m.y) < 0.86)
                 grabbed = true
@@ -74,4 +77,22 @@ test('steering pauses the automatic hunt and recovers from the far corners', () 
         assert.equal(a.meals, 1, h.id + food + side)
       }
     }
+})
+
+test('sharks recover after a missed pass during successive live releases', () => {
+  for (const h of habitats.filter((h) => h.ocean)) {
+    let retries = 0
+    for (const rate of [40, 60, 90]) {
+      const a = newAnimal(h)
+      for (let i = 0; i < 40; i++) {
+        toss(a, h.live[0])
+        const m = a.meal
+        for (let tick = 0; a.meal && tick < rate * 32; tick++) step(a, 1 / rate, true)
+        if (m.passUntil) retries++
+        assert.equal(a.meal, null, h.id + ' stalled at release ' + i + ' at ' + rate + ' Hz')
+        assert.equal(a.meals, i + 1)
+      }
+    }
+    assert.ok(retries > 0, 'the sequence should include at least one recovery')
+  }
 })

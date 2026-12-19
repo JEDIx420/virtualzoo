@@ -6,6 +6,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { rigAquatic } from '../src/aquatics.js'
 import { rigCat } from '../src/cats.js'
 import { rigMegafauna } from '../src/megafauna.js'
+import { contactDistance } from '../src/hunt.js'
 import { createGroup } from '../src/groups.js'
 import { bounds, ground, grove, habitats, newAnimal, step, toss } from '../src/simulation.js'
 
@@ -31,6 +32,7 @@ const expected = {
   elephant: ['Cow', 'Calf', 'Juvenile'],
   hippo: ['Mother', 'Calf', 'Calf', 'Calf'],
   shark: [],
+  hammerhead: [],
 }
 const skinFor = (rig) => rig.root.getObjectByProperty('isSkinnedMesh', true)
 for (const h of habitats)
@@ -112,3 +114,111 @@ for (const h of habitats)
       initial
     )
   })
+
+// Run the same fixed substeps as main.js. Every hunt should engage the
+// other animals even if the visitor never takes control of the adult.
+for (const h of habitats.filter((h) => h.live && !h.ocean)) {
+  test(h.id + ' group tracks and intercepts each kind of live prey', async () => {
+    const { members, update } = await createGroup(h, await leader(h.id))
+    for (const food of h.live) {
+      const a = newAnimal(h)
+      a.hunters = members
+      update(0, a)
+      assert.ok(toss(a, food))
+      const prey = a.meal
+      const dt = 1 / 60
+      const moved = members.map(() => 0)
+      let closing = 0
+      let spread = 0
+      let bothRunning = 0
+      let postBite
+      for (let frame = 0; a.meal && frame < 25 / dt; frame++) {
+        step(a, dt, true)
+        update(dt, a)
+        const eating = prey.stage === 'eat'
+        for (const m of members) {
+          assert.ok(
+            Math.hypot(m.x - m.oldX, m.z - m.oldZ) < dt * h.sprint * 2,
+            'Sudden displacement at contact'
+          )
+          assert.ok(Math.hypot(m.x - a.x, m.z - a.z) > 0.8, 'Hunter overlaps lead body')
+        }
+        if (!eating) {
+          for (const m of members) {
+            assert.equal(m.pose.meal.live, true)
+            assert.ok(Math.abs(m.pose.meal.x * m.scale - prey.x) < 1e-6)
+            const d = Math.hypot(prey.x - m.x, prey.z - m.z)
+            assert.ok(d > contactDistance(h, m, prey) - 0.05, 'Prey intersects a hunter')
+            moved[m.index] = Math.max(moved[m.index], m.speed)
+            if (
+              m.speed > h.pace &&
+              (prey.x - m.x) * Math.cos(m.yaw) + (prey.z - m.z) * Math.sin(m.yaw) > d * 0.75
+            )
+              closing++
+          }
+          if (h.id === 'lion') {
+            const [left, right] = members
+            assert.ok(left.flank === -right.flank && left.flank !== 0)
+            assert.notEqual(left.cutoff, right.cutoff)
+            const side = (m) => (m.z - prey.z) * Math.cos(left.axis) - (m.x - prey.x) * Math.sin(left.axis)
+            spread = Math.max(spread, Math.abs(side(left) - side(right)))
+            if (members.every((m) => m.speed > h.pace * 1.4)) bothRunning++
+          }
+        } else if (!postBite) {
+          const hunter = prey.winner || a
+          postBite = [hunter.x, hunter.z, hunter.yaw]
+          const gap = Math.hypot(prey.x - hunter.x, prey.z - hunter.z) - contactDistance(h, hunter, prey)
+          assert.ok(Math.abs(gap) < (h.wet ? 0.15 : 0.051), 'Bite at jaw distance')
+        } else if (a.meal) {
+          const hunter = prey.winner || a
+          assert.deepEqual([hunter.x, hunter.z, hunter.yaw], postBite)
+          for (const m of members) assert.equal(m.pose.eat, prey.winner === m ? a.eat : 0)
+        }
+      }
+      assert.ok(postBite && a.meal === null, 'One complete capture')
+      assert.ok(
+        moved.every((peak) => peak > h.pace * 1.3),
+        'Each hunter accelerates'
+      )
+      assert.ok(closing > 3, 'Pursuit before bite')
+      if (h.id === 'lion')
+        assert.ok(spread > 3.2 && bothRunning > 10, 'Lionesses spread into separate lanes and run together')
+      for (const m of members) assert.equal(m.pose.meal, null)
+    }
+  })
+
+  test(h.id + ' companions can claim a catch and the others give way', async () => {
+    const { members, update, root } = await createGroup(h, await leader(h.id))
+    for (const hunter of members) {
+      const a = newAnimal(h)
+      a.hunters = members
+      update(0, a)
+      toss(a, h.live[0])
+      const prey = a.meal
+      // Place a companion in ambush with the adult approaching from afar.
+      hunter.yaw = 0
+      hunter.x = prey.x - contactDistance(h, hunter, prey) - 0.02
+      hunter.z = prey.z
+      let maxBite = 0,
+        maxRoll = 0,
+        maxStrike = 0
+      const dt = 1 / 60
+      for (let i = 0; a.meal && i < 18 / dt; i++) {
+        step(a, dt, true, 0, -0.22)
+        update(dt, a)
+        maxBite = Math.max(maxBite, hunter.pose.bite)
+        maxRoll = Math.max(maxRoll, hunter.pose.roll)
+        maxStrike = Math.max(maxStrike, hunter.strike)
+        if (prey.stage === 'eat' && a.meal) {
+          assert.ok(prey.winner === hunter, 'Ambusher secures the bite')
+          assert.equal(hunter.pose.eat, a.eat)
+          assert.ok(members.every((m) => m === hunter || !m.pose.meal))
+        }
+      }
+      assert.ok(a.meals === 1 && maxBite > 0.61 && maxStrike > 0.8)
+      if (h.wet) assert.ok(maxRoll > 0.99, 'Female crocodile performs the roll')
+      root.updateMatrixWorld(true)
+      assert.ok(hunter.rig.feedPoint.matrixWorld.elements.every(Number.isFinite))
+    }
+  })
+}

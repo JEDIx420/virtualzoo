@@ -2,6 +2,7 @@ import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { angle, clamp, damp, ground, smooth } from './simulation.js'
+import { takedown } from './takedown.js'
 import { pelagic, immerseShark } from './ocean.js'
 
 const { sin, cos, PI, min, max, abs, hypot } = Math
@@ -26,15 +27,17 @@ function foot(b, deer, front, side) {
     third = pad.clone().sub(hock)
   const lengths = [first, second, third].map((v) => hypot(v.x, v.y))
   const [l1, l2, l3] = lengths
+  const lateral = new Map([upper, lower, cannon, ankle].filter(Boolean).map((j) => [j, j.position.z]))
   const rest = [first, second, third].map((v) => Math.atan2(v.y, v.x))
   const walkOffset = (side < 0 ? 0.5 : 0) + (front ? 0 : 0.22)
   const boundOffset = (side < 0 ? 0.117 : 0) + (front ? 0.397 : 0)
   let phaseOffset = walkOffset
   const set = (joint, x, y, rotation, bodyY) => {
-    joint.position.set(x, y - bodyY - center.y, joint.position.z)
+    joint.position.set(x, y - bodyY - center.y, lateral.get(joint))
+    joint.rotation.x = 0
     joint.rotation.z = rotation
   }
-  return (a, m, motion, dt, scale, bodyY, down) => {
+  return (a, m, motion, dt, scale, bodyY, down, contact) => {
     const { run, walk, cycle, stride } = motion
     phaseOffset = damp(phaseOffset, walkOffset + (boundOffset - walkOffset) * run, deer ? 8 : 0, dt)
     const phase = (cycle + phaseOffset) % 1
@@ -74,13 +77,20 @@ function foot(b, deer, front, side) {
     // continuing to run in the air when the torso comes to rest.
     const tuck = down * (side === 1 ? 0.91 : 0.65)
     if (tuck > 0) {
-      const r = -(deer ? 0.72 : 1.1) * tuck * fore
+      // Let the two upper hooves sag towards the bank rather than
+      // leaving all four legs suspended in parallel after the fall.
+      const upperSide = contact && side !== contact.side
+      const sag = upperSide ? -contact.side * 0.34 * down ** 2 : 0
+      const r = -(deer ? (upperSide ? 0.58 : 0.33) : 1.1) * tuck * fore
       for (const joint of deer ? [upper, lower, cannon, ankle] : [upper, lower, cannon]) {
         const p = joint.position,
           dx = p.x - x0,
           dy = p.y - y0 + bodyY + center.y
         p.x = x0 + dx * cos(r) - dy * sin(r)
-        p.y = y0 - bodyY - center.y + dx * sin(r) + dy * cos(r)
+        const drop = dx * sin(r) + dy * cos(r)
+        p.y = y0 - bodyY - center.y + drop * cos(sag)
+        p.z += drop * sin(sag)
+        joint.rotation.x = sag
         joint.rotation.z += r
       }
     }
@@ -110,9 +120,11 @@ function land(root, deer) {
   const neck = Neck.position.clone()
   const home = Torso.position.y
   const motion = { cycle: 0, walk: 0, run: 0, stride: 0 }
-  function update(a, m, dt, down, turn) {
+  let escapeTurn = 0
+  function update(a, m, dt, down, turn, contact) {
     const t = a.time
-    const speed = (abs(m.speed) * (1 - down)) / scale
+    const braking = deer && m.stage === 'eat' ? smooth(a.eat / 0.091) : down
+    const speed = (abs(m.speed) * (1 - braking)) / scale
     const walk = (motion.walk = smooth(speed / (deer ? 0.6 : 0.31)))
     const run = (motion.run = damp(
       motion.run,
@@ -128,22 +140,41 @@ function land(root, deer) {
     const bodyY = deer
       ? walk * (-0.014 * step * (1 - run) + run * (0.066 * launch + 0.013))
       : walk * (0.009 - 0.017 * step) * (0.5 + 0.5 * run)
-    const alert = sin(t * 1.78) + 0.52 * sin(t * 4.19)
+    const alert = (sin(t * 1.78) + 0.52 * sin(t * 4.19)) * (1 - down)
     Torso.position.y = home + bodyY
-    for (const solve of legs) solve(a, m, motion, dt, scale, bodyY, down)
+    for (const solve of legs) solve(a, m, motion, dt, scale, bodyY, down, contact)
     const recoil = sin(t * 23) * down * (1 - down)
     if (deer) {
+      // A blocked escape prompts the deer to swing its muzzle clear.
+      // Keep the antlers outboard as weight transfers onto one shoulder.
+      let steer = 0
+      const avoid = (cat) => {
+        const dx = m.x - cat.x,
+          dz = m.z - cat.z
+        const yaw = angle(m.yaw - Math.atan2(dz, dx))
+        const threat = smooth((abs(yaw) - 1.45) / 1.18) * smooth((3.05 - hypot(dx, dz)) / 1.43)
+        if (threat > abs(steer)) steer = (yaw < 0 ? -1 : 1) * threat
+      }
+      avoid(a)
+      if (!contact) a.hunters?.forEach(avoid)
+      escapeTurn = dt ? damp(escapeTurn, steer, 13, dt) : steer
+      const clear = escapeTurn * (contact ? 1 - smooth(a.eat / 0.142) : 1)
+      const lift = contact ? contact.side * down : 0
       Hip.rotation.set(0, 0.051 * turn, 0.073 * walk * sin(p - 1.4))
-      Chest.rotation.set(-0.037 * turn, -0.05 * turn, -0.113 * walk * launch * run)
+      Chest.rotation.set(-0.037 * turn, -0.05 * turn + 0.22 * clear, -0.113 * walk * launch * run)
+      // The scanned neck leans off centre. Recenter it as the shoulder
+      // settles so either cheek can come to rest near the ground.
+      Neck.position.z = neck.z - 0.071 * down
       Neck.rotation.set(
-        -0.057 * turn,
-        -0.14 * turn,
-        0.036 * alert - 0.39 * run + 0.1 * walk * launch - 0.39 * down
+        -0.057 * turn - 0.56 * lift,
+        -0.14 * turn + 0.95 * clear,
+        0.036 * alert - 0.39 * run + 0.1 * walk * launch - 0.85 * down,
+        'YXZ'
       )
       Head.rotation.set(
-        0.042 * alert,
-        -0.15 * turn + 0.105 * alert * (1 - walk),
-        0.19 * run - 0.05 * walk * launch - 0.18 * down + 0.25 * recoil
+        0.042 * alert - 0.39 * lift,
+        -0.15 * turn + 0.105 * alert * (1 - walk) + 0.32 * clear,
+        0.19 * run - 0.05 * walk * launch + 0.19 * down + 0.25 * recoil
       )
       Tail.rotation.set(0, 0.18 * sin(t * 4.1) + 0.16 * turn, -0.57 * run - 0.16 * walk * sin(p))
     } else {
@@ -481,9 +512,7 @@ export function preyDisplay(scene, chicken, deer) {
     turn = 0,
     stamp = 0,
     current
-  const settled = V()
-  let rested = false,
-    toward = 0
+  let toward = 0
   function display(a, rig, bloodEnabled = true) {
     const m = a.meal
     const animal = m?.live ? assets.get(m.food) : null
@@ -493,7 +522,6 @@ export function preyDisplay(scene, chicken, deer) {
       lastYaw = m?.yaw || 0
       stamp = a.time
       turn = 0
-      rested = false
       toward = 0
       previous = m
     }
@@ -509,12 +537,13 @@ export function preyDisplay(scene, chicken, deer) {
       fin = m.food === 'Live fish' || m.food === 'Live tuna'
     const eat = m.stage === 'eat',
       u = eat ? a.eat : 0
-    const down = smooth(u / (deer ? 0.21 : 0.126))
+    const contact = eat && deer ? takedown(a) : null
+    const down = contact ? contact.fall : smooth(u / 0.126)
     turn = damp(turn, clamp(angle(m.yaw - lastYaw) / max(0.001, dt), -2, 2), 6, dt)
     lastYaw = m.yaw
-    animal.update(a, m, dt, down, turn)
+    animal.update(a, m, dt, down, turn, contact)
     const fade = smooth((u - (deer ? 0.76 : 0.47)) / 0.23)
-    const chew = 1 - (deer ? 0.05 : fin ? 0.65 : 0.46) * smooth((u - 0.17) / 0.44)
+    const chew = 1 - (deer ? 0 : fin ? 0.65 : 0.46) * smooth((u - 0.17) / 0.44)
     pose.visible = fade < 1
     pose.position.set(a.h.x + m.x, m.y, m.z)
     pose.rotation.set(0, -m.yaw, 0, 'YXZ')
@@ -524,38 +553,35 @@ export function preyDisplay(scene, chicken, deer) {
       pose.rotation.z = 0.062 * sin(a.time * 3)
     }
     if (eat) {
-      rig.feedPoint.getWorldPosition(mouth)
-      const close = smooth(u / (deer ? 0.143 : 0.091))
-      const roll = deer ? 1.49 : fin ? 0.85 : 1.37
-      if (!toward) toward = sin(a.yaw - m.yaw) > 0 ? 1 : -1
-      const release = deer ? smooth((u - 0.25) / 0.2) : 0
-      q.setFromEuler(
-        new T.Euler(
-          roll + a.roll * tau,
-          -a.yaw + toward * (fin ? 0.84 : 1.46),
-          0.08 * sin(a.time * 9) * (1 - release),
-          'YXZ'
+      if (contact) {
+        // Rotate about the torso. The imported origin is at hoof level,
+        // well outside the body once it rests on its flank.
+        const { cx, cy, cz, roll, yaw, pitch, mx, my, mz } = contact
+        pose.rotation.set(roll, -yaw, pitch, 'YZX')
+        offset.set(0, 0.78 * scale, 0).applyQuaternion(pose.quaternion)
+        pose.position.set(a.h.x + cx, cy, cz).sub(offset)
+        mouth.set(a.h.x + mx, my, mz)
+      } else {
+        rig.feedPoint.getWorldPosition(mouth)
+        const close = smooth(u / 0.091)
+        const roll = fin ? 0.85 : 1.37
+        if (!toward) toward = sin(a.yaw - m.yaw) > 0 ? 1 : -1
+        q.setFromEuler(
+          new T.Euler(
+            roll + a.roll * tau,
+            -a.yaw + toward * (fin ? 0.84 : 1.46),
+            0.08 * sin(a.time * 9),
+            'YXZ'
+          )
         )
-      )
-      pose.quaternion.slerp(q, down)
-      offset
-        .set(...grip)
-        .multiplyScalar(chew * scale)
-        .applyQuaternion(pose.quaternion)
-      grab.copy(mouth)
-      if (deer) {
-        // An adult deer falls sideways onto the terrain. Once the jaws
-        // release, the carcass and wound must stay where it landed.
-        if (!rested && u >= 0.25) {
-          settled.copy(mouth)
-          rested = true
-        }
-        if (rested) grab.lerp(settled, release)
-        const bed = ground(a.h, grab.x - a.h.x, grab.z)
-        grab.y = max(bed + 0.165, min(mouth.y, bed + 0.74 - 0.56 * down))
+        pose.quaternion.slerp(q, down)
+        offset
+          .set(...grip)
+          .multiplyScalar(chew * scale)
+          .applyQuaternion(pose.quaternion)
+        pose.position.lerp(grab.copy(mouth).sub(offset), close)
+        mouth.copy(pose.position).add(offset)
       }
-      pose.position.lerp(grab.sub(offset), close)
-      mouth.copy(pose.position).add(offset)
       if (bloodEnabled) effects.step(a, mouth, smooth(u / 0.042) * (1 - smooth((u - 0.57) / 0.42)))
       else effects.clear()
     } else effects.clear()

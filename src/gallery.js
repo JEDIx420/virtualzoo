@@ -263,7 +263,7 @@ export function gallery(parent, h, i, data, batch) {
     )
     board(parent, x + s * 0.046, 3.08, 3.15, 2, 0.625, h.name, h.place, '↑     ' + number, (s * PI) / 2)
   }
-  if (i === 0 || marine) {
+  if (i === 0 || i === habitats.length - 1) {
     const x = i === 0 ? start : end
     add('stoneWall', x, 2.27, 3.18, 6.46, 5.6, 0.52, PI / 2)
     add('panel', x + (i ? -0.28 : 0.28), 2.47, 3.2, 4.6, 4, 0.13, PI / 2)
@@ -275,7 +275,7 @@ export function gallery(parent, h, i, data, batch) {
       3,
       0.94,
       'Virtual Zoo',
-      i ? 'Return along the boardwalk' : 'Explore six habitats along this trail',
+      i ? 'Return along the boardwalk' : 'Explore seven habitats along this trail',
       'WILDLIFE GALLERY',
       i ? -PI / 2 : PI / 2
     )

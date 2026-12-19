@@ -61,7 +61,8 @@ const waterLight = `
     p.y+=seaTime*.004;
     float rays=texture2D(seaTex,p).g*.62+texture2D(seaTex,p*3.0).g*.28
                   +texture2D(seaTex,p*8.0).g*.1;
-    return a*(.78+.62*rays*rays)+vec3(.043,.18,.22)*glint*glint;
+    vec3 light=a*(.78+.62*rays*rays)+vec3(.043,.18,.22)*glint*glint;
+    return light*mix(vec3(1.),vec3(1.45,1.66,1.06),smoothstep(284.,292.,cameraPosition.x));
   }
   float movingLight(vec3 p) {
     vec2 q=(p.xz+p.y*vec2(-.49,.56))*.064;
@@ -168,7 +169,7 @@ function backdrop(tank) {
   box.renderOrder = 5
   tank.add(box)
 }
-export function ocean(parent, add, finish) {
+export function ocean(parent, add, finish, reef = false) {
   if (!uniforms.seaTex.value) uniforms.seaTex.value = waveMap()
   backdrop(parent)
   innerFrame(parent)
@@ -177,9 +178,9 @@ export function ocean(parent, add, finish) {
     floor.material.color.multiplyScalar(2.65)
     immerse(floor.material)
   }
-  landscape(parent, add, finish)
+  landscape(parent, add, finish, reef)
   particles(parent)
-  const rand = seeded(963)
+  const rand = seeded(reef ? 722 : 963)
   const schools = [
     {
       type: 'yellowtail',
@@ -241,7 +242,16 @@ export function ocean(parent, add, finish) {
       dir: -1,
       spread: 8.3,
     },
-  ].map((spec) => shoal(parent, rand, spec))
+  ].map((spec, i) => {
+    if (reef) {
+      spec.height = [-2.5, 3.3, -0.55, 4.5, -2.2][i]
+      spec.start += 1.25
+      spec.dir *= -1
+      spec.radius *= 0.91
+      spec.center -= 1
+    }
+    return shoal(parent, rand, spec)
+  })
   let last
   return (t, a) => {
     if (t === last) return
@@ -249,7 +259,7 @@ export function ocean(parent, add, finish) {
     last = t
     for (const move of schools) move(t, dt, a?.h?.ocean ? a : null)
     uniforms.seaTime.value = t
-    if (a?.h?.ocean) uniforms.seaHunter.value.set(a.x, a.y, a.z)
+    if (!reef && a?.h?.ocean) uniforms.seaHunter.value.set(a.x, a.y, a.z)
   }
 }
 
@@ -657,11 +667,119 @@ function fan(rng) {
   return g.build()
 }
 
-function landscape(tank, stone, finish) {
-  const rng = seeded(237)
+// Layered corals grow over the edges of the rockwork. A curled, pale
+// growing margin wraps onto a darker underside on each plate.
+function plates(rng) {
+  const g = meshData()
+  for (let k = 0; k < 6; k++) {
+    const phi = k * 2.4
+    const w = rng(0.48, 0.89) * (1 - k * 0.048)
+    const x = 0.48 * cos(phi),
+      z = 0.48 * sin(phi)
+    const n = 19,
+      rings = [
+        [0.03, -0.58, 0.32],
+        [0.18, -0.17, 0.51],
+        [0.78, 0.048, 0.58],
+        [1, 0.13, 1.14],
+        [0.92, 0.125, 1],
+        [0.62, 0.028, 0.74],
+        [0.01, 0, 0.57],
+      ]
+    let start
+    for (let row = 0; row < rings.length; row++) {
+      const [radius, height, light] = rings[row]
+      for (let j = 0; j < n; j++) {
+        const a = (tau * j) / n
+        const r = w * radius * (1 + 0.094 * sin(5 * a + phi) + 0.058 * sin(8 * a - phi))
+        const y = 0.26 + k * 0.174 + height + r * (0.088 * sin(a * 6 + phi) + 0.12 * sin(a + phi))
+        const v = g.point(
+          x + r * cos(a),
+          y,
+          z + 0.83 * r * sin(a),
+          row === 3 ? 0xffe9be : 0xffbc8e,
+          light * rng(0.84, 1.15)
+        )
+        if (!row && !j) start = v
+        if (row > 0) {
+          const q = start + row * n + ((j + 1) % n)
+          g.tri(v - n, v, q, q, q - n, v - n)
+        }
+      }
+    }
+  }
+  return g.build()
+}
+function coralGarden(tank, stone, rng) {
+  const ledges = [],
+    branches = []
+  // Keep the central feeding lane and the depth of the hammerhead's
+  // pectoral fins clear. Larger outcrops frame the far edge and sides.
+  const ridges = [
+    [-6, -15],
+    [10, -16],
+    [-18, -10],
+    [18, -9],
+    [-1, -26],
+    [12, -32],
+    [-14, -29],
+    [-23, -44],
+    [15, -48],
+  ]
+  for (const [x, z] of ridges) {
+    for (let k = 0; k < 10; k++) {
+      const a = k * 2.4,
+        r = sqrt(k) * 1.53
+      const cx = x + cos(a) * r,
+        cz = z + sin(a) * r
+      const high = cz < -30 || Math.abs(cx) > 25
+      const height = (high ? 9.2 : 3.28) * rng(0.69, 1.08) * (1 - 0.049 * k)
+      const base = -9.13
+      const w = rng(1.15, 2.34)
+      stone('crag', cx, base, cz, w, height, w, rng(0, tau), 0xf9ddba)
+      const crown = base + height * 0.78
+      for (let i = 0; i < 3; i++) {
+        const b = i * 2.1 + a
+        const scale = rng(0.58, 1.1)
+        const u = cx + 0.55 * w * cos(b),
+          v = cz + 0.55 * w * sin(b)
+        ledges.push([u, crown - 0.63, v, scale, b])
+        branches.push([u + 0.28, crown - 0.12, v - 0.32, scale * rng(0.86, 1.73), b - 1.22])
+      }
+    }
+  }
+  return () => {
+    const o = new T.Object3D()
+    function colonies(geo, poses, colors) {
+      const mat = immerse(
+        new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.82 })
+      )
+      // Batch one outcrop at a time so the renderer can skip colonies
+      // behind the lens instead of submitting the entire reef every frame.
+      for (let offset = 0; offset < poses.length; offset += 30) {
+        const patch = poses.slice(offset, offset + 30)
+        const mesh = new T.InstancedMesh(geo, mat, patch.length)
+        patch.forEach(([x, y, z, s, b], i) => {
+          o.position.set(x, y, z)
+          o.rotation.set(rng(-0.25, 0.25), b, rng(-0.28, 0.28))
+          o.scale.setScalar(s)
+          o.updateMatrix()
+          mesh.setMatrixAt(i, o.matrix)
+          mesh.setColorAt(i, new T.Color(colors[i % colors.length]).multiplyScalar(rng(1.35, 2.67)))
+        })
+        tank.add(mesh)
+      }
+    }
+    colonies(plates(rng), ledges, [0xf8a468, 0xff8972, 0xe7db95, 0x87b4af, 0xde8177])
+    colonies(fan(rng), branches, [0xffedcb, 0xffaa54, 0xee4b62, 0xd8bbff])
+  }
+}
+function landscape(tank, stone, finish, reef) {
+  const rng = seeded(reef ? 6262 : 237)
   const fronds = [],
     fans = []
   function patch(x, y, z, h, wide, count) {
+    if (reef) return
     for (let j = 0; j < count; j++) {
       const a = j * 2.399,
         d = wide * sqrt(j / count),
@@ -711,7 +829,8 @@ function landscape(tank, stone, finish) {
     [4, -44, 0.95],
     [-11, -51, 1.26],
   ]
-  for (const [x, z, h] of ridges) {
+  const garden = reef && coralGarden(tank, stone, rng)
+  for (const [x, z, h] of reef ? [] : ridges) {
     stone('crag', x, -8.75, z, 3.6, 3.84, 3.9, rng(0, tau), 0x90b5bb)
     for (let j = 0; j < 7; j++) {
       const a = j * 2.4,
@@ -735,6 +854,7 @@ function landscape(tank, stone, finish) {
     node.material = immerse(node.material.clone())
     node.castShadow = false
   }
+  if (garden) return garden()
   const flow = `
     vec3 delta=(instanceMatrix*vec4(position,1.)).xyz;
     float u=seaTime*.75+.17*delta.y+.73*delta.x+.29*delta.z;

@@ -38,7 +38,7 @@ function advance(a, seconds, ...controls) {
 test('each exhibit is reachable from the walking route', () => {
   assert.deepEqual(
     habitats.map((h) => h.id),
-    ['crocodile', 'tiger', 'lion', 'elephant', 'hippo', 'shark']
+    ['crocodile', 'tiger', 'lion', 'elephant', 'hippo', 'shark', 'hammerhead']
   )
   for (const [i, h] of habitats.entries()) {
     assert.equal(nearest(h.x), i)
