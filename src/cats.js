@@ -3,58 +3,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { clamp, damp, smooth, ground } from './simulation.js'
 
-const { sin, cos, PI, atan2, hypot } = Math
+import { gait } from './catGait.js'
+import { coat } from './catCoat.js'
+
+const { sin, cos, PI } = Math
 const tau = 2 * PI
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-
-// Each paw follows a constant-speed contact phase and a smooth airborne return.
-// The upper limb, knee and hock follow the paw, with opposite elbow and stifle flex.
-function legRig(bones, fore, side) {
-  const label = (fore ? 'Fore' : 'Hind') + (side < 0 ? 'L' : 'R')
-  const joints = [0, 1, 2, 3].map((i) => bones[label + i])
-  const rest = joints.map((j) => j.position.clone())
-  const paw = rest[3]
-  const angles = rest.slice(1).map((p, i) => atan2(p.x - rest[i].x, rest[i].y - p.y))
-  const dx = fore ? 0.535 : -0.49
-
-  return function moveLeg(a, phase, rate, motion, run, bob, crouch, spineBob) {
-    const { speed, turn, h } = a
-    const stance = 0.6 - 0.25 * run
-    const u = (phase + (side < 0 ? 0.5 : 0) + (fore ? 0 : 0.19 + 0.29 * run)) % 1
-    const lifting = clamp((u - stance) / (1 - stance))
-    const swing = sin(PI * lifting) ** 2
-    const timeOffset = (u < stance ? stance / 2 - u : (smooth(lifting) - 0.5) * stance) / rate
-    const x = clamp((speed - turn * paw.z) * timeOffset, -0.47, 0.47) + (dx - paw.x) * motion
-    const z = clamp(turn * paw.x * timeOffset, -0.085, 0.085)
-    let y = (0.105 + 0.09 * run) * swing * motion
-    if (h) {
-      const c = cos(a.yaw),
-        s = sin(a.yaw)
-      const px = a.x + (paw.x + x) * c - (paw.z + z) * s
-      const pz = a.z + (paw.x + x) * s + (paw.z + z) * c
-      y += clamp(ground(h, px, pz) - a.y, -0.09, 0.09)
-    }
-
-    const bend = (fore ? -1 : 1) * (swing * motion * 0.052 + crouch * 0.082)
-    const reach = 0.22 + 0.14 * run
-    const [upper, knee, hock, foot] = joints
-    upper.position.set(rest[0].x + x * reach, rest[0].y + bob, rest[0].z)
-    knee.position.set(rest[1].x + x * 0.51 + bend, rest[1].y + bob * 0.64 + y * 0.43, rest[1].z + z * 0.46)
-    hock.position.set(
-      rest[2].x + x * 0.83 + 0.15 * bend,
-      rest[2].y + bob * 0.16 + y * 0.78,
-      rest[2].z + z * 0.83
-    )
-    foot.position.set(paw.x + x, paw.y + y, paw.z + z)
-    for (const joint of joints) joint.position.y -= spineBob
-    foot.rotation.z = -0.27 * sin(lifting * tau) * motion
-    for (let i = 0; i < 3; i++) {
-      const p = joints[i].position,
-        q = joints[i + 1].position
-      joints[i].rotation.z = atan2(q.x - p.x, p.y - q.y) - angles[i]
-    }
-  }
-}
 
 // The visible upper and lower teeth follow different parts of the rig.
 function muzzle({ Head, Jaw }, tiger) {
@@ -142,8 +96,9 @@ export async function createCat(id) {
   })
   const { Spine, Chest, Hip, Neck, Head, Jaw } = bones
   const revealTeeth = muzzle(bones, id === 'tiger')
-  const frontLegs = [-1, 1].map((side) => legRig(bones, true, side))
-  const hindLegs = [-1, 1].map((side) => legRig(bones, false, side))
+  const feet = gait(bones)
+  const tiger = id === 'tiger'
+  const updateCoat = coat(root, tiger)
   const chestRest = Chest.position.clone(),
     hipRest = Hip.position.clone()
   const neckRest = Neck.position.clone(),
@@ -153,57 +108,128 @@ export async function createCat(id) {
   mouth.position.set(0.133, -0.035, -0.003)
   Jaw.add(mouth)
 
-  let phase = 0,
-    motion = 0
+  // Keep the head steady while the shoulders and pelvis bear weight in turn.
+  // A short glance leads a turn. The neck and then the spine catch up later.
+  let glance = 0,
+    neckTurn = 0,
+    tension = 0,
+    tip = 0,
+    previous = -1,
+    slope = 0
   function update(dt, a) {
-    const { time: t, turn, speed, bite, eat } = a
-    const pace = hypot(speed, 0.56 * turn)
-    const run = smooth((pace - 1.4) / 2.6)
-    const rate = Math.max(0.6, pace / (1.08 + run * 1.14))
-    motion = damp(motion, smooth(pace / 0.52), 18, dt)
-    phase = (phase + dt * rate * motion) % 1
-    const step = phase * tau
-    const chew = smooth(eat * 7) * smooth((1 - eat) * 5)
-    const hunt = smooth(eat * 10) * smooth((1 - eat) * 4)
-    const crouch = 0.18 * hunt + 0.029 * motion
-    const bounce = (0.023 + run * 0.034) * motion
-    const breathing = 0.008 * sin(t * (id === 'tiger' ? 2.44 : 2.08))
-    const front = breathing - crouch - bounce * cos(2 * step - 0.68)
-    const back = -0.17 * crouch + bounce * cos(2 * step + 0.61)
-    const look = 0.24 * sin(0.77 * t) + 0.065 * sin(1.96 * t)
-    const sway = 0.024 * motion * sin(step)
-
-    // Keep the spine's vertical translation out of the independent leg targets.
-    const spineBob = (front + back) * 0.4
+    const { time: t, turn, bite, eat, meal } = a
+    if (t < previous) {
+      glance = neckTurn = tension = tip = slope = 0
+    }
+    previous = t
+    const g = feet.advance(a, dt)
+    const { motion, run, phase } = g
+    const step = phase * tau,
+      still = 1 - motion
+    const lean = smooth(eat * 10)
+    const swallow = smooth((eat - 0.46) * 4.3)
+    const reach = lean * (1 - 0.37 * smooth((eat - 0.26) * 6.3)) * (1 - swallow)
+    const slopeAt = (x) => (a.h ? ground(a.h, a.x + x * cos(a.yaw), a.z + x * sin(a.yaw)) - a.y : 0)
+    const pitch = clamp(slopeAt(0.56) - slopeAt(-0.55), -0.25, 0.25)
+    slope = damp(slope, pitch, 8, dt)
+    const chew = smooth((eat - 0.13) * 7) * smooth((0.9 - eat) * 6)
+    const anticipating = meal && !eat ? 1 : 0
+    tension = damp(tension, anticipating, anticipating ? 4 : 7, dt)
+    const breath = sin(t * (tiger ? 1.91 : 1.67) + 0.45 * sin(t * 0.52))
+    const sigh = 0.5 + 0.5 * cos(t * 0.86)
+    const inhale = 0.006 * breath * (0.7 + 0.6 * sigh)
+    const scan = t * (tiger ? 0.67 : 0.49) + (tiger ? 0 : 2.9)
+    const idle = smooth((sin(scan - 0.89) + 0.9) * 3) * (0.31 + 0.18 * sin(scan * 1.5)) - 0.147
+    const rotate = clamp(a.gaze ?? 0, -1, 1)
+    const desired =
+      clamp(idle * still * (1 - tension) + rotate * 0.66 + 0.24 * turn, -0.78, 0.78) * (1 - reach)
+    glance = damp(glance, desired, 6, dt)
+    neckTurn = damp(neckTurn, glance, 3.5, dt)
+    const push = clamp((a.acceleration ?? 0) / 12, -1, 1)
+    // Walking ripples from the rear to the front. In a bound the spine
+    // gathers as the hind legs pass under the body, then extends in flight.
+    const load = Math.cos(step * 2 - 0.26)
+    const gather = run * motion * cos(step + 0.81)
+    const front =
+      0.488 * slope +
+      inhale -
+      0.145 * reach -
+      0.072 * tension -
+      0.025 * motion -
+      0.067 * run +
+      motion * (-0.024 * load * (1 - run) - 0.063 * run * cos(step + 1.95)) +
+      0.021 * push
+    const back =
+      -0.43 * slope +
+      0.003 * breath -
+      0.025 * reach -
+      0.019 * tension -
+      0.026 * motion -
+      0.061 * run +
+      motion * (-0.022 * cos(2 * step + 1.42) * (1 - run) - 0.07 * run * cos(step - 0.92)) -
+      0.029 * push
+    const sway = 0.042 * motion * sin(step + 0.23) * (1 - run * 0.69) + 0.009 * still * sin(t * 0.79)
+    const spineBob = (front + back) * 0.43 + 0.034 * gather
+    g.spineBob = spineBob
     Spine.position.y = spineY + spineBob
-    Chest.position.set(chestRest.x, chestRest.y + front - spineBob, sway)
-    Hip.position.set(hipRest.x, hipRest.y + back - spineBob, -sway)
-    Chest.rotation.y = -0.06 * turn - sway
-    Hip.rotation.y = 0.05 * turn + sway
-    for (const leg of frontLegs) leg(a, phase, rate, motion, run, front, hunt, spineBob)
-    for (const leg of hindLegs) leg(a, phase, rate, motion, run, back, 0.16 * hunt, spineBob)
+    Chest.scale.set(1, 1 + 0.009 * breath, 1 + 0.024 * breath)
+    Chest.position.set(chestRest.x - 0.045 * gather + 0.032 * reach, chestRest.y + front - spineBob, sway)
+    Hip.position.set(hipRest.x + 0.07 * gather, hipRest.y + back - spineBob, -sway * 0.81)
+    Chest.rotation.set(
+      -0.73 * sway,
+      -0.082 * turn - 0.84 * sway - 0.067 * neckTurn,
+      0.06 * gather - 0.095 * reach
+    )
+    Hip.rotation.set(0.69 * sway, 0.072 * turn + sway, -0.09 * gather)
+    feet.solve(a, dt, front, back)
 
-    // Head and jaw articulate independently. Reach down, hold, chew, then rise.
-    Neck.position.x = neckRest.x + 0.29 * hunt
-    Neck.position.y = neckRest.y - 0.069 * hunt
-    Neck.rotation.z = -0.79 * hunt - 0.09 * run + breathing + 0.022 * motion * sin(2 * step)
-    Neck.rotation.y = -0.09 * turn
-    Head.rotation.y = -0.081 + look * (1 - motion) * (1 - hunt) - 0.052 * turn
-    Head.rotation.z = -0.22 * hunt + 0.029 * sin(t * 1.71) + 0.106 * bite + 0.045 * chew * sin(t * 12)
-    Head.rotation.x = 0.036 * sin(0.95 * t) + 0.032 * turn
-    Jaw.rotation.z = -0.55 * bite - 0.13 * chew * (0.5 + 0.5 * sin(t * 13))
-
+    // During a pounce, lead with the muzzle before curling the neck down.
+    const tug = 0.085 * chew * sin(eat * tau * 3.7)
+    const sniff =
+      0.061 * sin(2.1 * t) * still + 0.044 * sin(t * 6.5) * still * smooth((cos(0.92 * t) - 0.6) * 3)
+    Neck.position.x = neckRest.x + 0.257 * reach + 0.055 * tension + tug * 0.38
+    Neck.position.y = neckRest.y - 0.04 * reach + reach * clamp(slopeAt(1.11) - slope * 0.52, -0.13, 0.13)
+    Neck.rotation.z =
+      0.56 * slope -
+      0.674 * reach -
+      0.157 * tension -
+      0.078 * run +
+      inhale +
+      0.031 * motion * sin(step * 2) -
+      0.65 * (front - 0.488 * slope + 0.145 * reach + 0.072 * tension + 0.025 * motion + 0.067 * run)
+    Neck.rotation.y = -0.39 * neckTurn
+    Head.rotation.y = (tiger ? -0.19 : -0.127) - 0.76 * glance + 0.17 * neckTurn + tug
+    Head.rotation.z =
+      -0.25 * reach +
+      sniff * (1 - reach) +
+      0.09 * bite +
+      tug * 0.72 +
+      0.084 * tension +
+      0.108 * sin(PI * swallow)
+    Head.rotation.x = 0.054 * sin(0.95 * t) + 0.062 * turn + 0.037 * chew * sin(t * 6.13)
+    Jaw.rotation.z = -0.52 * bite - 0.13 * chew * (0.5 + 0.5 * sin(eat * PI * 13.6))
     revealTeeth(-Jaw.rotation.z)
+    updateCoat(t, turn, motion, reach)
 
-    // A travelling wave, delayed from hip to tip, lets the tail follow a turn.
+    // A weighted, delayed tail wave trails a turn. An isolated twitch of
+    // the tip occasionally interrupts the slower arc while standing still.
+    tip = damp(tip, turn, 3.6, dt)
+    const flick = smooth((cos(t * 1.26) - 0.53) * 2.3) * sin(t * 8.47) * still
     for (let i = 0; i < tail.length; i++) {
-      const wave = t * 1.51 - i * 0.51
+      const wave = t * (tiger ? 1.53 : 1.34) - i * 0.46
       const segment = tail[i]
-      segment.rotation.x = 0.11 * sin(wave) + 0.049 * motion * sin(step - i * 0.51)
-      segment.rotation.y = 0.094 * cos(wave) + 0.053 * turn
-      segment.rotation.z = (id === 'tiger' ? -0.048 : 0) - 0.12 * run - 0.025 * motion - 0.019 * sin(wave)
+      segment.rotation.x = 0.15 * sin(wave) + 0.068 * motion * sin(step - i * 0.51)
+      segment.rotation.y =
+        0.132 * cos(wave) + 0.063 * tip + 0.11 * flick * (i / 6) ** 3 + 0.09 * motion * sin(step - i * 0.39)
+      segment.rotation.z =
+        (tiger ? -0.079 : -0.012) -
+        0.115 * run -
+        0.039 * motion -
+        0.019 * sin(wave) -
+        0.03 * reach -
+        (i < 3 ? Math.max(0, slope) * 0.38 : 0)
     }
   }
   update(0, { time: 0, speed: 0, turn: 0, bite: 0, eat: 0 })
-  return { root, update, feedPoint: mouth }
+  return { root, update, feedPoint: mouth, contacts: feet.contacts }
 }

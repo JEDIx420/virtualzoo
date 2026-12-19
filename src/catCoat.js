@@ -1,0 +1,228 @@
+import * as T from 'three'
+
+const { sin, cos, max } = Math
+// The skin is quantised in the GLBs. Reconstruct bind-space metres so the
+// stripe variation, lid closure, and ear deformation follow the skeleton.
+function bindTransform(mesh) {
+  const transform = mesh.skeleton.boneInverses[0].clone()
+  transform.elements[13] += 0.735
+  return transform
+}
+
+// Fine tapered tufts soften the silhouette. A tuft inherits its source
+// vertex's skin, UV and normal, so it cannot swim as a leg flexes.
+function guardHairs(mesh, bind, tiger) {
+  const src = mesh.geometry.attributes
+  const num = src.position.count,
+    capacity = num * 3
+  const out = new T.BufferGeometry()
+  const attrs = {
+    position: new T.BufferAttribute(new Float32Array(capacity * 3), 3),
+    normal: new T.BufferAttribute(new Int8Array(capacity * 3), 3, true),
+    skinIndex: new T.BufferAttribute(new Uint8Array(capacity * 4), 4),
+    skinWeight: new T.BufferAttribute(new Uint8Array(capacity * 4), 4, true),
+    uv: new T.BufferAttribute(new Float32Array(capacity * 2), 2),
+  }
+  for (const key in attrs) out.setAttribute(key, attrs[key])
+  let seed = 4021,
+    v = 0
+  const rng = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+  const p = new T.Vector3(),
+    n = p.clone(),
+    tangent = p.clone(),
+    perpendicular = p.clone()
+  const axis = p.clone(),
+    position = p.clone()
+  for (let i = 0; i < num; i++) {
+    p.fromBufferAttribute(src.position, i)
+    position.copy(p).applyMatrix4(bind)
+    const { x, y, z } = position
+    const mane = x > 0.56 && x < 0.941 && y > 0.55 && Math.abs(z) > 0.092
+    if (y < 0.06 || x > 0.978 || (!mane && rng() > (tiger ? 0.68 : 0.4))) continue
+    n.fromBufferAttribute(src.normal, i).normalize()
+    const length =
+      (0.55 + 0.54 * rng()) *
+      (mane ? (tiger ? 0.017 : 0.033) : tiger ? 0.0095 : 0.009) *
+      (tiger && y > 1.108 ? 0.34 : 1)
+    const width = 0.00044 + rng() * (mane ? 0.00083 : 0.00074)
+    axis.set(y < 0.5 ? -0.08 : -0.6, y < 0.55 ? -1 : -(mane ? 1 : 0.53), rng() * 0.28 - 0.14)
+    tangent.copy(axis).addScaledVector(n, -axis.dot(n)).normalize()
+    perpendicular.crossVectors(tangent, n).normalize()
+    const scatter = (rng() - 0.5) * 0.47
+    const height = 0.16 + rng() * 0.42
+    for (let j = 0; j < 3; j++) {
+      position.copy(p)
+      if (j < 2) position.addScaledVector(perpendicular, j ? -width : width).addScaledVector(n, -0.0002)
+      else
+        position
+          .addScaledVector(tangent, length)
+          .addScaledVector(n, length * height)
+          .addScaledVector(perpendicular, length * scatter)
+      attrs.position.setXYZ(v, position.x, position.y, position.z)
+      attrs.normal.setXYZ(v, n.x, n.y, n.z)
+      attrs.uv.setXY(v, src.uv.getX(i), src.uv.getY(i))
+      for (let k = 0; k < 4; k++) {
+        attrs.skinIndex.setComponent(v, k, src.skinIndex.getComponent(i, k))
+        attrs.skinWeight.setComponent(v, k, src.skinWeight.getComponent(i, k))
+      }
+      v++
+    }
+  }
+  out.setDrawRange(0, v)
+  const mat = mesh.material.clone()
+  mat.normalMap = null
+  mat.side = T.DoubleSide
+  const fur = new T.SkinnedMesh(out, mat)
+  fur.bind(mesh.skeleton, mesh.bindMatrix)
+  fur.receiveShadow = true
+  fur.boundingSphere = new T.Sphere(new T.Vector3(0, 0.65, 0), 2)
+  mesh.parent.add(fur)
+  return mat
+}
+
+export function coat(root, tiger) {
+  let mesh
+  root.traverse((m) => {
+    if (m.isSkinnedMesh && m.material.map) mesh = m
+  })
+  const rest = bindTransform(mesh)
+  const eyes = tiger
+    ? [
+        [1.062, 1.043, 0.044],
+        [1.027, 1.04, -0.09],
+      ]
+    : [
+        [1.034, 1.094, 0.052],
+        [1.01, 1.094, -0.085],
+      ]
+  const face = new T.Vector3()
+  const uniforms = {
+    coatBind: { value: rest },
+    eyeA: { value: new T.Vector3(...eyes[0]) },
+    eyeB: { value: new T.Vector3(...eyes[1]) },
+    faceMotion: { value: face },
+  }
+  const declarations = `
+    uniform mat4 coatBind;
+    uniform vec3 eyeA,eyeB,faceMotion;
+    varying vec3 coatP;
+    vec3 eyeOffset(vec3 p) {
+      return p-(p.z>-.022?eyeA:eyeB);
+    }
+  `
+  const finish = (material, hair = false) => {
+    material.metalness = 0
+    material.roughnessMap = null
+    material.roughness = 0.94
+    material.normalScale?.setScalar(tiger ? 0.73 : 0.88)
+    material.customProgramCacheKey = () => 'catCoat-' + tiger + '-' + hair
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, uniforms)
+      shader.vertexShader =
+        declarations +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `
+        #include <begin_vertex>
+        coatP=(coatBind*vec4(position,1.)).xyz;
+        vec3 off=eyeOffset(coatP);
+        float lid=(1.-smoothstep(.019,.043,length(off*vec3(1.,1.22,.91))))*faceMotion.x;
+        transformed.y-=(off.y+.002)*lid*.91;
+        float ear=length((coatP-vec3(${tiger ? '.90' : '0.87'},${tiger ? '1.20' : '1.27'},coatP.z>0.?.135:-.142))*vec3(1.,.83,1.));
+        float earWeight=1.-smoothstep(.027,.096,ear);
+        float flex=earWeight*(coatP.z>0.?faceMotion.y:faceMotion.z);
+        transformed.xyz+=vec3(-.028,-.014,.021*sign(coatP.z))*flex;
+        ${
+          tiger
+            ? `
+          float fore=smoothstep(.19,.34,coatP.x)*(1.-smoothstep(.37,.70,coatP.y))*smoothstep(.075,.17,coatP.y);
+          transformed.z-=fore*(coatP.z-.12*sign(coatP.z))*.235;
+          transformed.x-=fore*(coatP.x-.527)*.195;
+        `
+            : ''
+        }
+      `
+        )
+      if (hair)
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <normal_fragment_begin>',
+          '#include <normal_fragment_begin>\n normal *= faceDirection;'
+        )
+      shader.fragmentShader =
+        declarations +
+        `
+        float furHash(vec3 p) {
+          vec3 q=fract(p*.1031);
+          q+=dot(q,q.yzx+33.33);
+          return fract((q.x+q.y)*q.z);
+        }
+        float furNoise(vec3 p){
+          vec3 i=floor(p),d=fract(p);
+          d=d*d*(3.-2.*d);
+          vec4 s=vec4(0.,1.,0.,1.);
+          return mix(mix(mix(furHash(i),furHash(i+s.yxx),d.x),mix(furHash(i+s.xyx),furHash(i+s.yyx),d.x),d.y),
+                     mix(mix(furHash(i+s.xxy),furHash(i+s.yxy),d.x),mix(furHash(i+s.xyy),furHash(i+1.),d.x),d.y),d.z);
+        }
+      ` +
+        shader.fragmentShader
+          .replace(
+            '#include <map_fragment>',
+            `
+        #include <map_fragment>
+        vec3 p=coatP;
+        vec3 off=eyeOffset(p);
+        float eye=1.-smoothstep(.012,.022,length(off*vec3(1.,1.55,.92)));
+        vec3 fur=diffuseColor.rgb;
+        float tufts=furNoise(p*vec3(31.,49.,41.));
+        float strands=furNoise(vec3(p.x*.42-p.y,p.y*.44+p.x,p.z)*vec3(66.,361.,247.));
+        ${
+          tiger
+            ? `
+          // Soft, umber undercoat between the black guard hairs.
+          float ochre=smoothstep(.012,.31,fur.r-fur.b);
+          vec3 sienna=fur*vec3(.42,.72,.98)+vec3(.015,.025,.031)*fur.r;
+          fur=mix(fur*.82,sienna,ochre);
+          float fore=smoothstep(.24,.39,p.x)*(1.-smoothstep(.43,.67,p.y))*smoothstep(.16,.31,p.y);
+          float wave=p.y+.27*(p.x-.51)+.091*sin(p.x*6.4-p.z*1.75)+.018*(tufts-.5)+.005*strands;
+          float stripe=smoothstep(.64,.99,cos(wave*73.+sin(wave*31.)*.84))*fore;
+          fur*=1.-stripe*.78*(1.-smoothstep(.54,.65,p.x));
+        `
+            : `
+          fur*=vec3(.81,.84,.89);
+        `
+        }
+        // Darkening where the coat turns under the body or meets the soil.
+        float belly=(1.-smoothstep(.28,.75,p.y))*(1.-smoothstep(.18,.42,abs(p.x)));
+        float soil=(1.-smoothstep(.01,.28,p.y));
+        fur*=1.-.29*belly-.24*soil;
+        fur*=.76+.22*tufts+.27*strands;
+        fur+=vec3(.005,.0037,.0026)*(.5+tufts);
+        diffuseColor.rgb=mix(fur,fur*vec3(.41,.34,.28),eye);
+      `
+          )
+          .replace(
+            '#include <opaque_fragment>',
+            `
+        float edge=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+        outgoingLight+=edge*sqrt(diffuseColor.rgb)*vec3(.092,.076,.054);
+        // A small corneal catchlight and the closing line of the eyelid.
+        float glint=1.-smoothstep(.0004,.0025,length(off.yz-vec2(.004,.0035)));
+        outgoingLight=mix(outgoingLight+glint*eye*.82,vec3(.021,.012,.005),eye*faceMotion.x);
+        #include <opaque_fragment>
+      `
+          )
+    }
+  }
+  finish(guardHairs(mesh, rest, tiger), true)
+  finish(mesh.material)
+  return (t, turn, motion, reach) => {
+    const blinkTime = t * (tiger ? 1.74 : 1.47) + 0.53 * sin(t * 0.71) + (tiger ? 1.85 : 0.29)
+    const blink = max(0, cos(blinkTime)) ** 93
+    const ear = (d) => max(0, cos(2.06 * t + d + 0.6 * sin(1.49 * t))) ** 18 * (0.84 + 0.15 * sin(25 * t))
+    face.set(
+      blink,
+      ear(1.2) + 0.21 * turn + 0.25 * reach + 0.12 * motion,
+      ear(-1.7) - 0.21 * turn + 0.25 * reach + 0.12 * motion
+    )
+  }
+}

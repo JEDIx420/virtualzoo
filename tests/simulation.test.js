@@ -1,6 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { act, bounds, ground, habitats, label, nearest, newAnimal, step, toss } from '../src/simulation.js'
+import {
+  act,
+  bounds,
+  extent,
+  ground,
+  grove,
+  habitats,
+  trail,
+  label,
+  nearest,
+  newAnimal,
+  step,
+  toss,
+} from '../src/simulation.js'
 
 // Exercise both the usual 60 Hz update and the largest physics substep used by main.js.
 const dt = 1 / 60
@@ -30,7 +43,8 @@ test('each exhibit is reachable from the walking route', () => {
   for (const [i, h] of habitats.entries()) {
     assert.equal(nearest(h.x), i)
     if (i === 0) continue
-    const mid = (habitats[i - 1].x + h.x) / 2
+    const mid = h.x - extent(h).width / 2
+    assert.equal(mid, habitats[i - 1].x + extent(habitats[i - 1]).width / 2)
     assert.equal(nearest(mid - 0.01), i - 1)
     assert.equal(nearest(mid + 0.01), i)
   }
@@ -191,3 +205,22 @@ test('animals recover from manual feeding near enclosure corners', () => {
     }
   }
 })
+
+test('visitor trail stays between the standoff rail, seating and end walls', () => {
+  assert.ok(trail.near > 0.55 + 0.28 && trail.far < 5.68 - 0.28)
+  const end = habitats.at(-1)
+  assert.ok(trail.left > -extent(habitats[0]).width / 2 + 0.5)
+  assert.ok(trail.right < end.x + extent(end).width / 2 - 0.5)
+})
+for (const h of habitats.filter((h) => h.wet))
+  test(h.id + ' detours around the planted island and still catches food', () => {
+    const a = Object.assign(newAnimal(h), { x: -15, z: -18.4, yaw: 0.4 })
+    advance(a, 3, true, 1, 0, false, true)
+    assert.ok(Math.hypot(a.x - grove.x, a.z - grove.z) >= grove.r - 1e-6)
+    toss(a, h.food[0])
+    for (let i = 0; i < 60 * 28; i++) {
+      step(a, dt, true)
+      assert.ok(Math.hypot(a.x - grove.x, a.z - grove.z) >= grove.r - 1e-6)
+    }
+    assert.equal(a.meals, 1)
+  })

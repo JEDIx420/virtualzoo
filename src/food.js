@@ -1,8 +1,101 @@
 import * as T from 'three'
+import { pelagic } from './ocean.js'
 import { smooth, clamp } from './simulation.js'
 
 const sphere = new T.SphereGeometry(1, 20, 14)
 const target = new T.Vector3()
+// Loft the keeper's provisions through cross-sections along the long axis.
+// The offsets taper the ends, curve the shank and flatten the cut of mutton.
+function portion(id) {
+  const chicken = id === 'Chicken',
+    melon = id === 'Melon'
+  const points = chicken
+    ? [
+        [-0.218, 0.004, 0.024],
+        [-0.208, 0.033, 0.024],
+        [-0.183, 0.032, 0.02],
+        [-0.169, 0.019, 0.017],
+        [-0.152, 0.026, 0.01],
+        [-0.114, 0.048, -0.003],
+        [-0.072, 0.056, -0.012],
+        [-0.014, 0.084, -0.009],
+        [0.038, 0.093, 0],
+        [0.092, 0.087, 0.004],
+        [0.138, 0.066, 0],
+        [0.168, 0.028, -0.012],
+        [0.169, 0, -0.016],
+      ]
+    : melon
+      ? Array.from({ length: 35 }, (_, i) => [
+          -0.23 * Math.cos((i * Math.PI) / 34),
+          0.184 * Math.sin((i * Math.PI) / 34),
+          0,
+        ])
+      : [
+          [-0.21, 0.01, 0],
+          [-0.201, 0.051, 0],
+          [-0.16, 0.087, -0.02],
+          [-0.12, 0.093, -0.027],
+          [-0.07, 0.098, -0.02],
+          [-0.035, 0.089, 0.005],
+          [0.03, 0.106, 0.016],
+          [0.112, 0.129, 0.023],
+          [0.164, 0.12, 0.01],
+          [0.188, 0.076, 0.015],
+          [0.197, 0.032, 0],
+          [0.2, 0, 0],
+        ]
+  const xyz = [],
+    colors = [],
+    indices = [],
+    n = melon ? 96 : 48
+  const { cos, sin, PI } = Math
+  for (let i = 0; i < points.length; i++) {
+    const [x, r, y] = points[i]
+    for (let k = 0; k < n; k++) {
+      const a = (2 * PI * k) / n
+      const fleck = sin(41 * a + 17 * i) * sin(89 * a - 39 * i)
+      const rib = sin(3 * a + i * 0.31) * 0.083 + cos(5 * a + i * 0.16) * 0.057
+      const w = r * (melon ? 1 : 1 + rib + 0.047 * fleck)
+      const t = i / points.length
+      const c = new T.Color()
+      if (melon) {
+        const lines = cos(a * 10 + 0.29 * sin(194 * x) + sin(68 * x) * 0.6 + 0.67 * fleck)
+        c.set(0x164425).lerp(new T.Color(0x91aa39), smooth((lines + 0.41) * 1.2))
+      } else if (chicken) {
+        const skin = cos(2 * a + 0.6 * i) + fleck * 0.54
+        c.set(i < 4 ? 0xdac6a7 : 0x9c5040)
+        if (i >= 4) c.lerp(new T.Color(0xe8b488), smooth(0.52 + skin * 0.68))
+      } else {
+        const fat = sin(a * 4 + t * 6.2) + 0.29 * sin(9 * a - t * 11) + 0.2 * fleck
+        c.set(0x8b2424).lerp(new T.Color(0xe3b387), smooth((fat - 0.86) * 3.4))
+      }
+      c.multiplyScalar(0.86 + 0.14 * fleck + 0.16 * cos(a))
+      colors.push(c.r, c.g, c.b)
+      xyz.push(
+        x,
+        y + w * cos(a) * (chicken || melon ? 1 : 0.76),
+        w * sin(a) * (chicken ? 0.84 : melon ? 1 : 1.19)
+      )
+      if (!i) continue
+      const j = i * n + k,
+        m = i * n + ((k + 1) % n)
+      indices.push(j - n, m - n, j, j, m - n, m)
+    }
+  }
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(xyz, 3))
+  g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  g.setIndex(indices)
+  g.computeVertexNormals()
+  const mesh = new T.Mesh(
+    g,
+    new T.MeshStandardMaterial({ vertexColors: true, roughness: melon ? 0.53 : 0.36 })
+  )
+  mesh.castShadow = mesh.receiveShadow = true
+  return mesh
+}
+
 function item(id) {
   const group = new T.Group()
   function part(color, x, y, z, l, h, w, r = 0) {
@@ -14,25 +107,21 @@ function item(id) {
     group.add(m)
   }
   if (['Fish', 'Tuna', 'Mackerel'].includes(id)) {
-    part(0xd2e0d3, 0, 0, 0, 0.34, 0.103, 0.079)
-    part(0x456277, 0, 0.047, 0, 0.32, 0.079, 0.069)
-    for (const s of [-1, 1]) {
-      part(0x334c52, -0.34, 0.065 * s, 0, 0.116, 0.035, 0.017, -s * 0.85)
-      part(0x131d21, 0.216, 0.023, s * 0.062, 0.016, 0.016, 0.012)
-    }
-    part(0x60757a, -0.044, 0.124, 0, 0.095, 0.035, 0.008, -0.51)
-  } else if (id === 'Mutton' || id === 'Chicken') {
-    const meat = id === 'Mutton' ? 0xb24639 : 0xe9b291
-    part(0xffebc4, -0.14, 0, 0, 0.21, 0.046, 0.046)
-    for (const s of [-1, 1]) part(0xffebc4, -0.33, s * 0.031, 0, 0.047, 0.044, 0.06)
-    part(meat, 0.042, 0, 0, 0.243, 0.149, 0.148)
-    part(meat, 0.128, 0, 0, 0.177, 0.172, 0.167)
-  } else if (id === 'Melon') {
-    part(0x80a522, 0, 0, 0, 0.225, 0.19, 0.19)
-    for (let j = 0; j < 8; j++) {
-      const a = (j * Math.PI) / 4
-      part(0x4d731c, 0, 0.16 * Math.sin(a), 0.16 * Math.cos(a), 0.157, 0.034, 0.034)
-    }
+    const shape = pelagic(id === 'Fish' ? 'sardine' : 'bonito')
+    const fish = new T.Mesh(
+      shape,
+      new T.MeshStandardMaterial({
+        side: T.DoubleSide,
+        vertexColors: true,
+        roughness: 0.34,
+        metalness: 0.13,
+      })
+    )
+    fish.scale.setScalar(id === 'Tuna' ? 0.95 : 0.72)
+    fish.castShadow = true
+    group.add(fish)
+  } else if (['Mutton', 'Chicken', 'Melon'].includes(id)) {
+    group.add(portion(id))
   } else if (id === 'Apples') {
     for (let j = 0; j < 5; j++)
       part(
@@ -79,14 +168,19 @@ export function mealDisplay(scene) {
     const alpha = 1 - smooth((u - (elephant ? 0.51 : rig.feedPoint ? 0.44 : 0.09)) / 0.1)
     current.visible = alpha > 0
     if (!current.visible) return
-    current.scale.setScalar(alpha)
+    const cat = h.id === 'tiger' || h.id === 'lion'
+    const grip = smooth((u - lift) / 0.14)
+    current.scale.setScalar(alpha * (1 - grip * (cat ? 0.38 : h.ocean ? 0.29 : 0.13)))
     const v = m.stage === 'flight' ? clamp(m.age / 1.35) : 1
     current.position.set(
       h.x + m.x * v,
-      1.48 * (1 - v) + m.y * v + 4.4 * v * (1 - v) + 0.02 * Math.sin(a.time * 4),
-      m.z * v
+      (h.ocean ? 6.43 : 3.68) * (1 - v) +
+        m.y * v +
+        (h.ocean ? -1 : 2.25) * v * (1 - v) +
+        (h.ocean || h.wet ? 0.02 * Math.sin(a.time * 4) : 0),
+      -0.74 * (1 - v) + m.z * v
     )
-    current.rotation.set(0, 0.46, v * Math.PI * 2)
+    current.rotation.set(0, 0.46 + grip * (-a.yaw + 1.1), v * Math.PI * 2 - 0.38 * grip, 'YXZ')
     if (a.roll) current.rotation.set(0, -a.yaw + 1.55, a.roll * Math.PI * 2, 'YXZ')
     if (u > lift) {
       if (rig.feedPoint) rig.feedPoint.getWorldPosition(target)

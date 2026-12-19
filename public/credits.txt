@@ -34,6 +34,18 @@ The following Poly Haven assets are provided under CC0 1.0 (https://polyhaven.co
 We converted and compressed their textures, selected and simplified mesh variants,
 and used them to construct the habitats. The panoramas were tone mapped for real-time use.
 
+Large Sandstone Blocks 01 — Rob Tuytel
+https://polyhaven.com/a/large_sandstone_blocks_01
+
+Brown Planks 09 — Rob Tuytel
+https://polyhaven.com/a/brown_planks_09
+
+Rough Wood — Rob Tuytel
+https://polyhaven.com/a/rough_wood
+
+Rock Face 03 — Dario Barresi, Rico Cilliers
+https://polyhaven.com/a/rock_face_03
+
 Island Tree 02 — Rob Tuytel, Rico Cilliers
 https://polyhaven.com/a/island_tree_02
 

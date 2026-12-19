@@ -1,7 +1,10 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { habitats, ground, smooth } from './simulation.js'
-import { estuary, ocean } from './water.js'
+import { habitats, ground, smooth, extent } from './simulation.js'
+import { ocean } from './ocean.js'
+import { gallery, materials } from './gallery.js'
+import { plants, grow, wind } from './habitat.js'
+import { estuary } from './water.js'
 
 const { sin, cos, PI } = Math
 const cube = new T.BoxGeometry()
@@ -12,12 +15,6 @@ function mesh(parent, g, mat, x = 0, y = 0, z = 0) {
   m.position.set(x, y, z)
   m.receiveShadow = true
   parent.add(m)
-  return m
-}
-function block(parent, mat, x, y, z, w, h, d) {
-  const m = mesh(parent, cube, mat, x, y, z)
-  m.scale.set(w, h, d)
-  m.castShadow = true
   return m
 }
 function rng(seed) {
@@ -50,6 +47,10 @@ async function assets() {
     'grass_ground',
     'brown_mud_rocks_01',
     'brown_planks_07',
+    'rough_wood',
+    'brown_planks_09',
+    'rock_face_03',
+    'large_sandstone_blocks_01',
   ]
   for (const id of floors) files.push(id + '_Diffuse', id + '_nor_gl')
   await Promise.all([
@@ -101,13 +102,6 @@ async function assets() {
   mats.soil.map = mats.soil.map.clone()
   mats.soil.map.repeat.set(7.5, 2)
   mats.concrete = new T.MeshStandardMaterial({ color: 0x243036, roughness: 0.78 })
-  mats.glass = new T.MeshPhysicalMaterial({
-    color: 0x87bcca,
-    transparent: true,
-    opacity: 0.048,
-    roughness: 0.24,
-    depthWrite: false,
-  })
   return { textures, geo, mats, floors }
 }
 
@@ -130,15 +124,16 @@ function batch(parent, { geo, mats }) {
         m.setColorAt(i, c)
       })
       m.receiveShadow = true
-      m.castShadow = name !== 'tuft' && name !== 'grass'
+      m.castShadow = !['tuft', 'grass', 'blades', 'window', 'line', 'bolt', 'lamp', 'marine'].includes(name)
       parent.add(m)
     }
   }
   return { add, finish }
 }
 // Short-range occlusion under each torso complements the directional shadow.
-function groundShade(material, i, parent) {
+function groundShade(material, i, parent, textures) {
   const pose = new T.Vector4(0, 0, 1, 0)
+  const pads = Array.from({ length: 4 }, () => new T.Vector4(0, 0, 0, [0.19, 0.15, 0.16, 0.35, 0.24][i]))
   const half = [
     [2.16, 0.67],
     [1.14, 0.53],
@@ -148,8 +143,22 @@ function groundShade(material, i, parent) {
     [4, 1.3],
   ][i]
   parent.userData.pose = pose
+  parent.userData.pads = pads
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.auxGround = {
+      value:
+        textures[
+          i === 1 || i === 0
+            ? 'grass_ground_Diffuse'
+            : i === 4
+              ? 'coast_sand_02_Diffuse'
+              : i === 3
+                ? 'dry_ground_01_Diffuse'
+                : 'brown_mud_rocks_01_Diffuse'
+        ],
+    }
     shader.uniforms.pose = { value: pose }
+    shader.uniforms.pads = { value: pads }
     shader.uniforms.radius = { value: new T.Vector2(...half) }
     shader.vertexShader =
       'varying vec2 groundPoint;\n' +
@@ -158,16 +167,36 @@ function groundShade(material, i, parent) {
         '#include <begin_vertex>\ngroundPoint=position.xz;'
       )
     shader.fragmentShader =
-      'varying vec2 groundPoint; uniform vec4 pose; uniform vec2 radius;\n' +
+      'uniform sampler2D auxGround;\n' +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `
+      #include <map_fragment>
+      vec2 p=groundPoint;
+      float stripe=.48*sin(.73*p.x+sin(.32*p.y))+.27*sin(p.y*.85+p.x*.39)+.29*cos(1.9*p.y-.86*p.x)+.1*sin(4.*p.x+p.y*4.7);
+      float mask=smoothstep(-.39,.93,stripe+.028*length(p));
+      vec3 aux=texture2D(auxGround,mat2(.86,.5,-.5,.86)*p*.23+stripe*.018).rgb;
+      diffuseColor.rgb=mix(diffuseColor.rgb,aux*.84,mask*.72);
+      vec3 breakup=texture2D(auxGround,p*.041+sin(p.yx*.91)*.007).rgb;
+      float cover=smoothstep(.12,.41,dot(breakup,vec3(.39,.5,.11))+.12*stripe);
+      diffuseColor.rgb*=mix(vec3(.68,.76,.62),vec3(1.12,1.03,.96),cover);
+    `
+      )
+    shader.fragmentShader =
+      'varying vec2 groundPoint; uniform vec4 pose, pads[4]; uniform vec2 radius;\n' +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
       vec2 delta=groundPoint-pose.xy;
       vec2 d=vec2(dot(delta,pose.zw),dot(delta,vec2(-pose.w,pose.z)))/radius;
       float ao=exp(-dot(d,d)*1.25);
-      float edge=length((groundPoint+vec2(0.,7.))*vec2(.087,.08));
-      outgoingLight*=1.-ao*.72;
-      outgoingLight*=1.-smoothstep(.38,1.2,edge)*.39;
+      float edge=length((groundPoint+vec2(0.,7.))*vec2(.043,.034));
+      outgoingLight*=1.-ao*.69;
+      for(int i=0;i<4;i++){
+        vec2 off=(groundPoint-pads[i].xy)/pads[i].w;
+        outgoingLight*=1.-.82*pads[i].z*exp(-dot(off,off)*1.27);
+      }
+      outgoingLight*=1.-smoothstep(.38,1.2,edge)*.28;
       #include <opaque_fragment>
     `
       )
@@ -175,9 +204,9 @@ function groundShade(material, i, parent) {
 }
 function landscape(parent, h, i, assets) {
   const { textures, floors } = assets
-  const n = h.ocean ? 52 : 24
-  const g = new T.PlaneGeometry(n, h.ocean ? 50 : 22, 112, 96).rotateX(-PI / 2)
-  g.translate(0, 0, h.ocean ? -25 : -11)
+  const { width, depth } = extent(h)
+  const g = new T.PlaneGeometry(width, depth, 164, 152).rotateX(-PI / 2)
+  g.translate(0, 0, -depth / 2)
   const p = g.attributes.position,
     uv = g.attributes.uv,
     col = []
@@ -187,7 +216,7 @@ function landscape(parent, h, i, assets) {
       y = ground(h, x, z)
     p.setY(j, y)
     uv.setXY(j, x / 3.7, z / 3.7)
-    const edge = Math.max(smooth((Math.abs(x) - 6.4) / 4.3), smooth((-z - 12.5) / 6))
+    const edge = Math.max(smooth((Math.abs(x) - 14.4) / 7.3), smooth((-z - 24.5) / 13))
     const c = new T.Color([0xfce7c5, 0xd6d9b0, 0xffce8c, 0xf0d7ad, 0xcfc9a0, 0x5fc8cc][i])
     c.lerp(new T.Color(h.ocean ? 0x196483 : 0x737547), edge * 0.78)
     c.multiplyScalar(0.95 + 0.07 * sin(x * 1.4 + z * 2.8) * cos(z * 1.87))
@@ -204,262 +233,55 @@ function landscape(parent, h, i, assets) {
     vertexColors: true,
     roughness: 0.91,
   })
-  groundShade(mat, i, parent)
+  if (!h.ocean) groundShade(mat, i, parent, textures)
   mesh(parent, g, mat)
-}
-
-function plants(parent, h, i, assets) {
-  const rnd = rng(6297 + i * 172)
-  const { add, finish } = batch(parent, assets)
-  const dry = i === 2 || i === 3
-  const tint = dry ? 0xffcf7a : 0xcdffbc
-  const tree = (x, z, scale, stretch = 1) => {
-    const rot = rnd(-PI, PI),
-      y = z > 0 ? -0.3 : ground(h, x, z) - 0.23
-    for (const name of ['tree', 'branches', 'leaves'])
-      add(name, x, y, z, scale, stretch * scale, scale, rot, name === 'leaves' ? tint : 0xffffff)
-  }
-  // Irregular rock faces, fallen timber, vegetation and overhanging canopy.
-  for (let k = 0; k < 72; k++) {
-    const x = k < 40 ? rnd(-11.2, 11.2) : rnd(10, 11.6) * (k % 2 ? -1 : 1)
-    const z = k < 40 ? rnd(-19, -15.8) : rnd(-15.8, -3.25)
-    const r = rnd(0.42, 1.66)
-    add(
-      k % 2 ? 'boulder' : 'crag',
-      x,
-      ground(h, x, z) - 0.38,
-      z,
-      r,
-      r * rnd(0.5, i === 2 ? 1.56 : i === 3 ? 0.89 : 1.25),
-      r,
-      rnd(0, 6.28),
-      dry ? 0xffcc9a : 0xd5dabd
-    )
-  }
-  for (let k = 0; k < 43; k++) {
-    const x = rnd(-11, 11),
-      z = rnd(-18.5, -0.2)
-    const edge = Math.abs(x) > 8.8 || z < -15 || z > -1.5
-    if (z < -1.32 && (edge || (h.wet && x > 3 && z < -5.7))) {
-      const s = rnd(0.26, 1.17)
-      add('stone', x, ground(h, x, z) - s * 0.1, z, s, s * rnd(0.5, 1.6), s, rnd(0, 6))
-    }
-  }
-  for (const [x, z, rot, r] of [
-    [-5.9, -11.5, 2.84, 1.66],
-    [7.7, -14, 1.14, 1.48],
-    [-7.6, -1.74, 0.33, 1.28],
-  ]) {
-    add('log', x, Math.max(-0.15, ground(h, x, z)), z, r, r * 1.4, r, rot, 0xffefd9, 0.07)
-  }
-  for (let k = 0; k < (dry ? 3 : 9); k++) tree(rnd(-10, 10), rnd(-19, -16), rnd(1.7, 3.3), dry ? 0.86 : 1.19)
-  tree(-9.75, -6.3, 3.2, dry ? 0.96 : 1.24)
-  tree(10.45, -7.7, 2.72, 1.21)
-  tree(-6.7, 7.1, 3.4)
-  tree(7.1, 7.5, 2.3)
-  for (let k = 0; k < 410; k++) {
-    const x = rnd(-11.95, 11.95),
-      z = rnd(-19.7, -0.16)
-    const y = ground(h, x, z)
-    if (y < -0.32 || (Math.abs(x) < 8.6 && z > -15.3 && z < -1.85)) continue
-    if (z > -0.95 || (z > -1.8 && Math.abs(x) < 4.4)) continue
-    const r = rnd(0.84, 2.95)
-    add(
-      dry ? 'grass' : k % 3 ? 'young' : 'fern',
-      x,
-      y - 0.035,
-      z,
-      r,
-      r * rnd(0.9, 1.51),
-      r,
-      rnd(0, 6.28),
-      tint
-    )
-  }
-  for (let k = 0; k < 800; k++) {
-    const x = rnd(-11.7, 11.7),
-      z = rnd(-18.6, -1),
-      y = ground(h, x, z)
-    if (y < -0.06) continue
-    const outside = Math.abs(x) > 6.5 || z < -8.5
-    const r = outside ? rnd(0.86, 2.85) : rnd(0.41, 1.27)
-    if (!outside && !dry && rnd() < 0.66) continue
-    add(outside ? 'grass' : 'tuft', x, y - 0.024, z, r, r * 1.14, r, rnd(0, 6.28), tint)
-  }
-  // The other side of the boardwalk is planted all along the route.
-  for (let k = 0; k < 70; k++) {
-    const x = rnd(-12, 12),
-      z = k % 4 ? rnd(5.58, 8.5) : rnd(7.45, 9.35),
-      r = k % 4 ? rnd(1.3, 2.7) : rnd(0.77, 1.58)
-    add(k % 4 ? 'fern' : 'boulder', x, k % 4 ? 0.01 : -0.52, z, r, r, r, rnd(0, 6.28), tint)
-  }
-  for (let k = 0; k < 29; k++) {
-    const x = rnd(-11.5, 11.5),
-      z = rnd(-18, -14.8)
-    add('fern', x, ground(h, x, z), z, 3, 4, 3, rnd(-PI, PI), tint)
-  }
-  // Low vegetation breaks up the far bank. A few clusters frame the window.
-  for (let j = 0; j < 104; j++) {
-    let x = rnd(-9.8, 9.8),
-      z = rnd(-16.8, -12.5)
-    if (j < 32) {
-      x = (j % 2 ? -1 : 1) * rnd(4.1, 8.5)
-      z = rnd(-7.5, -3.4)
-    }
-    const scale = rnd(0.8, 2.57),
-      y = ground(h, x, z)
-    if (y < -0.4 && z > -10) continue
-    if (h.wet && z < -11 && y < 0 && j % 3 === 0)
-      add('stone', x, -0.13, z, scale, 0.91, scale, rnd(0, 6), 0x9baf83)
-    if (dry) {
-      for (let k = 0; k < 7; k++)
-        add(
-          'grass',
-          x + rnd(-0.3, 0.3),
-          y - 0.05,
-          z + rnd(-0.13, 0.13),
-          scale,
-          scale * rnd(0.7, 1.38),
-          scale,
-          rnd(0, 6),
-          tint
-        )
-    } else
-      add(
-        j % 2 ? 'fern' : 'young',
-        x,
-        Math.max(-0.22, y) - 0.05,
-        z,
-        scale,
-        scale * 1.3,
-        scale,
-        rnd(0, 6),
-        tint
-      )
-  }
-  if (i === 1) {
-    assets.geo.bamboo = new T.CylinderGeometry(0.055, 0.092, 8, 8)
-    assets.mats.bamboo = new T.MeshStandardMaterial({
-      map: assets.textures.island_tree_02_diff_1k,
-      color: 0xb3c870,
-    })
-    for (let k = 0; k < 120; k++) {
-      const x = [9.6, -9.6, 4, -3][k % 4] + rnd(-1.55, 1.55),
-        z = Math.abs(x) < 8 ? rnd(-20, -16) : rnd(-19, -5)
-      add('bamboo', x, ground(h, x, z) + 3.3, z, 1, rnd(1, 1.55), 1, rnd(0, 6), 0xffffff, rnd(-0.24, 0.24))
-    }
-  }
-  finish()
-}
-
-function sign(parent, h, i, x, z, reverse = false) {
-  const c = document.createElement('canvas')
-  c.width = 1024
-  c.height = 320
-  const ctx = c.getContext('2d')
-  ctx.fillStyle = '#183d35'
-  ctx.fillRect(0, 0, 1024, 320)
-  ctx.strokeStyle = '#d7bc7b'
-  ctx.lineWidth = 4
-  ctx.strokeRect(13, 13, 998, 294)
-  ctx.fillStyle = '#ffdb85'
-  ctx.font = '600 42px sans-serif'
-  ctx.fillText('0' + (i + 1) + '    /    ' + h.place.toUpperCase(), 55, 94)
-  ctx.fillStyle = '#fffaed'
-  ctx.font = '77px Georgia, serif'
-  ctx.fillText(h.name, 55, 199)
-  ctx.font = 'italic 40px Georgia,serif'
-  ctx.fillText(h.latin, 55, 267)
-  const tex = new T.CanvasTexture(c)
-  tex.colorSpace = T.SRGBColorSpace
-  tex.anisotropy = 4
-  const m = mesh(parent, new T.PlaneGeometry(1.55, 0.485), new T.MeshBasicMaterial({ map: tex }), x, 1.66, z)
-  m.rotation.y = reverse ? PI : 0
-}
-
-function walkway(parent, h, i, assets) {
-  const { add, finish } = batch(parent, assets)
-  if (i !== 5) add('concrete', 0, -1.24, -0.09, 24, 2.94, 0.13)
-  const start = i === 5 ? -24 : -12,
-    end = i === 5 ? 21 : 12
-  for (let x = start; x < end; x += 3) {
-    add('deck', x + 1.5, 0.154, 2.35, 3, 0.28, 4.7)
-    add('wood', x + 1.5, 1.32, 4.59, 3, 0.105, 0.16)
-    add('wood', x, 0.68, 4.59, 0.15, 1.34, 0.15)
-    for (const y of [0.61, 0.88, 1.14]) add('iron', x + 1.5, y, 4.59, 3, 0.018, 0.018)
-    if (!h.ocean) {
-      add('iron', x + 1.5, 0.39, 0, 3, 0.19, 0.18)
-      add('glass', x + 1.5, 0.94, 0, 3, 1.1, 0.035)
-      if (Math.abs(x) >= 6) add('iron', x, 0.91, 0, 0.085, 1.16, 0.09)
-      if (x >= 6 || x < -6) add('wood', x + 1.5, 1.43, 0, 3, 0.083, 0.121)
-    }
-  }
-  if (!h.ocean) {
-    add('wood', -6.6, 0.92, 0, 0.12, 1.64, 0.12)
-    sign(parent, h, i, -6.6, 0.1)
-    add('wood', 5.7, 0.95, 4.58, 0.13, 1.69, 0.13)
-    sign(parent, h, i, 5.7, 4.48, true)
-    add('soil', 0, -0.38, 9, 24, 0.72, 9)
-    if (i === 0) add('wood', -11.9, 1, 2.3, 0.2, 1.5, 4.65)
-  } else {
-    add('concrete', 0, 4.65, 4.89, 48, 9.4, 0.4)
-    add('concrete', 0, 8.6, 2, 48, 0.6, 6)
-
-    add('concrete', -22, 4, -0.15, 4, 9, 0.4)
-    add('concrete', 21, 4, 1, 0.3, 9, 8)
-    add('concrete', 0, -4.5, 0, 48, 9.45, 0.22)
-    add('glass', 0, 4, 0, 44, 8, 0.08)
-    for (const x of [-19, -10, 10, 19]) add('iron', x, 4.2, 0.08, 0.18, 8.4, 0.23)
-    sign(parent, h, i, -21, 0.11)
-    sign(parent, h, i, 0, 4.5, true)
-  }
-  finish()
 }
 
 export async function buildWorld(scene) {
   const data = await assets()
+  materials(data)
+  grow(data, rng(169))
   const { textures } = data
   const sun = new T.DirectionalLight(0xffebc7, 2.75)
   const sky = new T.HemisphereLight(0xe3f7ff, 0xcdb792, 1.48)
   scene.add(sun, sky, sun.target)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
-  Object.assign(sun.shadow.camera, { near: 0.1, far: 61, left: -13, right: 13, top: 13, bottom: -13 })
+  Object.assign(sun.shadow.camera, { near: 0.1, far: 88, left: -19, right: 19, top: 19, bottom: -19 })
   sun.shadow.normalBias = 0.019
   sun.shadow.bias = -0.00015
   const water = estuary()
   scene.add(water)
-  const air = new T.FogExp2(0xadc0ae, 0.021),
+  const air = new T.FogExp2(0xb2c4b6, 0.0138),
     mist = new T.FogExp2(0x015b77, 0.071)
   let oceanTick
+  const decks = []
   const exhibits = habitats.map((h, i) => {
     const parent = new T.Group()
     parent.position.x = h.x
     scene.add(parent)
     landscape(parent, h, i, data)
-    if (!h.ocean) plants(parent, h, i, data)
+    if (!h.ocean) plants(parent, h, i, data, batch, rng)
     else {
-      const { add, finish } = batch(parent, data)
       const tank = new T.Group()
       parent.add(tank)
       parent.userData.tank = tank
+      const { add, finish } = batch(tank, data)
       oceanTick = ocean(tank, add, finish)
     }
     const deck = new T.Group()
     deck.position.x = h.x
     scene.add(deck)
-    walkway(deck, h, i, data)
-    if (h.ocean) {
-      const side = block(parent.userData.tank, data.mats.concrete, -23.83, 0.5, -23, 0.4, 20, 46)
-      side.castShadow = false
-    } else if (h.wet) {
+    gallery(deck, h, i, data, batch)
+    decks.push(deck)
+    if (h.wet) {
       const pond = mesh(
         parent,
-        new T.PlaneGeometry(24, 20),
+        new T.PlaneGeometry(48, 44),
         new T.MeshStandardMaterial({ color: 0x32796f, roughness: 0.18 }),
         0,
         0,
-        -10
+        -22
       )
       pond.rotation.x = -PI / 2
       parent.userData.pond = pond
@@ -467,14 +289,14 @@ export async function buildWorld(scene) {
     return parent
   })
   let last = -1
-  function update(i, x, a, time) {
+  function update(i, x, a, time, inside, animals, rigs) {
     let h = habitats[i]
     if (last !== i) {
       const skyMap = i === 2 || i === 3 ? textures.mpumalanga_veld : textures.rainforest_trail
       scene.background = h.ocean ? new T.Color(0x015b77) : skyMap
       scene.environment = skyMap
       scene.environmentIntensity = h.ocean ? 0.25 : 0.32
-      scene.backgroundIntensity = 0.93
+      scene.backgroundIntensity = i === 2 || i === 3 ? 0.69 : 0.84
       scene.backgroundBlurriness = 0.017
       scene.backgroundRotation.y = i === 1 ? 2.7 : 0.62
       scene.fog = h.ocean ? mist : air
@@ -482,19 +304,33 @@ export async function buildWorld(scene) {
       sun.intensity = h.ocean ? 2.42 : 3.46
       sky.color.set(h.ocean ? 0x90faff : 0xe2f6ff)
       sky.groundColor.set(h.ocean ? 0x23759f : 0xddcaa2)
-      sun.target.position.set(h.x, 0, -7)
-      sun.position.set(h.x + 9, 12, -1)
+
       water.visible = !!h.wet
       last = i
     }
+    wind(time)
+    const cx = inside ? h.x + a.x : x,
+      cz = inside ? Math.min(-9, a.z) : -8
+    sun.target.position.set(cx, 0, cz)
+    sun.position.set(cx + 17, 25, cz + (h.ocean ? 12 : 4))
     for (let j = 0; j < exhibits.length; j++) {
-      exhibits[j].visible = Math.abs(habitats[j].x - x) < (j === 5 ? 35 : 42)
-      if (exhibits[j].userData.pond) exhibits[j].userData.pond.visible = i !== j
+      const p = exhibits[j],
+        dx = Math.abs(habitats[j].x - x)
+      p.visible = inside || h.ocean ? j === i : dx < (j === 5 ? 49 : 42)
+      decks[j].visible = h.ocean && inside ? j === i : dx < 106
+      if (p.userData.pond) p.userData.pond.visible = i !== j
+      const b = animals[j]
+      if (p.userData.pose) {
+        p.userData.pose.set(b.x, b.z, cos(b.yaw), sin(b.yaw))
+        rigs[j]?.contacts.forEach(({ x, z, load }, k) => {
+          const pad = p.userData.pads[k]
+          pad.set(x, z, load, pad.w)
+        })
+      }
     }
-    exhibits[5].userData.tank.visible = !!h.ocean || x > 106
-    exhibits[i].userData.pose.set(a.x, a.z, cos(a.yaw), sin(a.yaw))
+    exhibits[5].userData.tank.visible = h.ocean || x > 212
     if (water.visible) water.tick(a, time)
-    if (exhibits[5].userData.tank.visible) oceanTick(time)
+    if (exhibits[5].userData.tank.visible) oceanTick(time, a)
   }
   return { exhibits, update }
 }

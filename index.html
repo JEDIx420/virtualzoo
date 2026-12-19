@@ -35,9 +35,19 @@
       </header>
       <div id="middle">
         <button id="leave" class="glass pill"><i data-lucide="arrow-left"></i>Back to trail</button>
-        <button id="camera" class="glass circle" aria-label="Switch camera" title="Switch camera (C)">
-          <i data-lucide="camera"></i>
-        </button>
+        <div id="cameraBar">
+          <button
+            id="camera"
+            class="glass pill"
+            aria-label="Choose camera"
+            aria-expanded="false"
+            aria-controls="cameraList"
+            title="Camera views (C)"
+          >
+            <i data-lucide="camera"></i><span>Visitor</span><i data-lucide="chevron-up"></i>
+          </button>
+          <div id="cameraList" hidden></div>
+        </div>
       </div>
       <div id="toast" role="status" hidden></div>
       <div id="stick"><span></span></div>
@@ -99,6 +109,7 @@
           for the next habitat. Hold Shift to move faster.
         </p>
         <p>
+          Press C to cycle through five views. Use 1–5 for a direct choice. Walking returns you to the path.
           Scroll or pinch to zoom. Use the arrows below to visit nearby habitats or open the zoo map with M.
         </p>
         <h3>Playing as an animal</h3>

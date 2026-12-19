@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
-import { ground } from './simulation.js'
+import { crocodileSteps } from './crocodileIK.js'
+import { ground, damp, smooth } from './simulation.js'
 
 const { sin, cos, PI, abs, min, max } = Math
 const TAU = PI * 2
@@ -12,6 +13,10 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 // actual distance and steering so a change of speed never restarts a cycle.
 export async function createAquatic(id) {
   const { scene } = await loader.loadAsync(`${import.meta.env.BASE_URL}animals/${id}.glb`)
+  return rigAquatic(id, scene)
+}
+
+export function rigAquatic(id, scene) {
   const root = new T.Group()
   const bones = {}
   scene.traverse((node) => {
@@ -103,26 +108,47 @@ function crocodile(bones, root) {
   const { Body, Chest, Neck, Skull, Jaw, EyeL, EyeR } = bones
   const splash = spray(root)
   const tail = Array.from({ length: 10 }, (_, i) => bones['Tail' + i])
-  const limbs = []
-  for (const s of [-1, 1])
-    for (const front of [true, false]) {
-      const name = (front ? 'Fore' : 'Hind') + (s === 1 ? 'R' : 'L')
-      limbs.push({ s, front, hip: bones[name], knee: bones[name + 'B'], foot: bones[name + 'C'] })
-    }
+  const feet = crocodileSteps(bones)
   let stride = 0,
-    wave = 0
-  return (dt, { time: t, speed, turn, swim, bite, eat, roll, x, y = -0.42, z, yaw = 0, h }) => {
+    wave = 0,
+    support = 0,
+    coil = 0,
+    jaw = 0
+  const history = new Float32Array(10)
+  return (dt, a) => {
+    const {
+      time: t,
+      speed,
+      turn,
+      swim,
+      bite,
+      eat,
+      roll,
+      x,
+      y = -0.42,
+      z,
+      yaw = 0,
+      h,
+      gaze = 0,
+      acceleration = 0,
+    } = a
     splash(eat, swim, -y)
     const v = abs(speed)
     const move = min(1, v * 1.46 + 0.46 * abs(turn))
-    const walk = move * (1 - swim)
+    support = damp(support, move, 7, dt)
+    const walk = support * (1 - swim)
     const spin = sin(roll * PI)
     const fold = max(swim, spin)
-    const breath = sin(t * 1.39) + 0.17 * sin(t * 2.78)
+    const breath = sin(t * 1.14 + 0.26 * sin(0.64 * t)) + 0.12 * sin(t * 2.31)
     const chew = sin(eat * PI)
-    stride += dt * (clamp(speed * 8.1, -13, 17) + 3.5 * abs(turn))
-    wave += dt * (1.46 + min(6, v * 2.1) + spin * 3)
-    const sway = 0.048 * sin(stride) * walk + 0.043 * sin(wave) * swim
+    const reach = smooth(eat * 12) * (1 - smooth((eat - 0.13) * 6))
+    stride += (dt * TAU * Math.hypot(speed, turn * 0.95)) / (0.585 + 0.27 * smooth((v - 0.33) / 1.52))
+    wave += dt * (1.05 + min(6.8, v * 1.83) + spin * 3)
+    const sway = 0.092 * sin(stride + 0.36) * walk + 0.056 * sin(wave) * swim
+    coil = damp(coil, turn, 4.2, dt)
+    jaw = damp(jaw, bite, bite > jaw ? 16 : 32, dt)
+    const alert = smooth(0.5 + 0.5 * sin(0.62 * t + 0.78 * sin(0.91 * t)))
+    const gape = 0.16 * alert * (1 - support) * (1 - swim) * (1 - chew)
     // Sample the banks beneath the hip, shoulder and snout. The head can
     // level independently when the animal slides off a bank into the pool.
     const dx = cos(yaw),
@@ -139,16 +165,27 @@ function crocodile(bones, root) {
     const lean = clamp((floor(0.36, -0.48) - floor(0.36, 0.48)) * 0.56, -0.09, 0.09) * (1 - swim)
     const snout = max(floor(2.15) - 0.19, -0.22 * (1 - swim))
     const nod = clamp((snout - (rise + 2 * slope)) * 0.8, -0.04, 0.29)
-    Body.position.y = 0.25 + rise / 1.244 + 0.046 * walk + 0.016 * cos(stride * 2) * walk + 0.032 * swim
-    Body.rotation.set(TAU * roll + lean + 0.032 * sin(stride) * walk, sway, slope, 'YXZ')
-    Chest.rotation.set(0.016 * breath, -sway * 1.4, 0.013 * breath + 0.025 * chew)
+    Body.position.y = 0.25 + rise / 1.244 + 0.062 * walk + 0.017 * cos(stride * 2) * walk + 0.032 * swim
+    Body.position.z = 0.037 * walk * cos(stride)
+    Body.position.x = 0.5 + 0.056 * reach
+    Body.rotation.set(
+      TAU * roll + lean + 0.053 * sin(stride) * walk,
+      sway + 0.048 * coil,
+      slope - 0.009 * clamp(acceleration, -4, 4),
+      'YXZ'
+    )
+    Chest.rotation.set(
+      0.022 * breath - 0.08 * spin,
+      -sway * 1.66 - 0.06 * coil,
+      0.013 * breath + 0.025 * chew
+    )
     Neck.rotation.set(
       0.035 * sin(t * 0.92),
-      -0.066 * turn + 0.024 * sin(t * 0.81),
-      0.123 + 0.048 * swim + 0.015 * sin(t * 1.1) + 0.042 * chew + nod
+      -0.09 * coil - 0.23 * gaze + 0.036 * sin(t * 0.73 + 0.4 * breath),
+      0.082 + 0.1 * swim + 0.085 * alert * (1 - support) + 0.022 * breath + 0.128 * chew - 0.092 * reach + nod
     )
-    Skull.rotation.z = 0.005 * breath + 0.43 * bite
-    Jaw.rotation.z = -0.012 - 0.28 * bite - 0.006 * breath
+    Skull.rotation.z = 0.005 * breath + 0.46 * jaw + gape
+    Jaw.rotation.z = -0.012 - 0.31 * jaw - 0.006 * breath - 0.19 * gape
     const blink = max(spin, Math.pow(max(0, cos(t * 1.13 + 2.7)), 208))
     EyeL.scale.y = EyeR.scale.y = 1 - 0.85 * blink
     EyeL.position.z = -0.109 + 0.015 * blink
@@ -162,8 +199,13 @@ function crocodile(bones, root) {
       pitch = slope
     for (let i = 0; i < tail.length; i++) {
       const f = i / (tail.length - 1)
-      const amp = 0.012 + 0.053 * walk + swim * (0.055 + move * 0.127)
-      tail[i].rotation.y = amp * (0.58 + 0.9 * f) * sin(wave - i * 0.54) + 0.072 * turn * (1 - 0.5 * f)
+      const amp = 0.013 + 0.088 * walk + swim * (0.073 + move * 0.112)
+      history[i] = damp(history[i], i ? history[i - 1] : turn, 6.3 + v * 3, dt)
+      tail[i].rotation.y =
+        amp *
+          (0.65 + 0.79 * f) *
+          ((1 - swim) * sin(stride * 0.5 - i * 0.38 + 0.32 * t) + swim * sin(wave - i * 0.58)) -
+        0.112 * history[i] * (1 - 0.35 * f)
       bend += tail[i].rotation.y
       tx -= 0.305 * cos(bend)
       tz += 0.305 * sin(bend)
@@ -173,44 +215,40 @@ function crocodile(bones, root) {
       pitch += tail[i].rotation.z
       ty -= 0.305 * sin(pitch)
     }
-    // Diagonal stance pairs support the body. In water the feet trail behind.
-    for (const { s, front, hip, knee, foot } of limbs) {
-      const phase = stride + (front ? 0 : PI) + (s > 0 ? PI : 0)
-      const lift = max(0, cos(phase)) * walk
-      const swing = sin(phase) * walk
-      const u = (front ? 1.28 : -0.2) + 0.2 * swing
-      const v = (front ? 0.75 : 0.84) * s
-      const gap = floor(u, v) - (rise + slope * (u - 0.16) - lean * v)
-      const adjust = clamp((gap - 0.008) / 0.46, -0.21, 0.22) * (1 - fold)
-      hip.rotation.set(
-        s * (0.096 * walk - 0.3 * lift - 0.21 * fold - adjust),
-        s * (0.49 * swing - fold * (front ? 0.7 : 0.85)),
-        0,
-        'YXZ'
-      )
-      knee.rotation.set(
-        -s * (0.16 * lift + 0.18 * fold),
-        s * (0.16 * swing - (front ? 0.69 : 0.22) * fold),
-        (front ? 1 : -1) * (0.2 * lift - 0.079 * walk)
-      )
-      foot.rotation.set(0.1 * s * lift, -s * 0.29 * swing, -0.28 * lift - 0.075 * swing)
-    }
+    feet(dt, a, fold)
   }
 }
 
 function greatWhite(bones) {
   const { Body, Chest, Neck, Skull, Jaw, FinL, FinR, GillL, GillR } = bones
   const tail = Array.from({ length: 10 }, (_, i) => bones['Tail' + i])
-  let phase = 0
-  return (dt, { time: t, speed, turn, bite, eat }) => {
+  let phase = 0,
+    bank = 0,
+    flex = 0,
+    amplitude = 0
+  const arc = new Float32Array(10)
+  return (dt, { time: t, speed, turn, bite, eat, pitch = 0, acceleration = 0, gaze = 0 }) => {
     const activity = min(1, abs(speed) / 5.6)
-    phase += dt * (1.23 + 1.15 * abs(speed))
-    const bank = -0.22 * turn
-    const glide = sin(phase) * 0.048
+    const coast = smooth(0.5 + 0.5 * cos(t * 0.99 + 0.4 * sin(0.68 * t))) * (1 - activity)
+    amplitude = damp(
+      amplitude,
+      (1 - 0.72 * coast) * (0.84 + activity * 0.68) + 0.08 * max(0, acceleration),
+      4,
+      dt
+    )
+    phase += dt * (1.23 + 1.04 * abs(speed)) * (1 - 0.31 * coast)
+    bank = damp(bank, -0.54 * turn, 3.3, dt)
+    flex = damp(flex, turn, 5.7, dt)
+    const glide = sin(phase) * 0.061 * amplitude
     const swallow = sin(PI * eat)
-    Body.rotation.set(bank + 0.021 * sin(phase), glide, 0.047 * cos(t * 0.82) + swallow * 0.038, 'YXZ')
-    Chest.rotation.y = -0.45 * glide - 0.061 * turn
-    Neck.rotation.y = -0.033 * turn - 0.38 * glide
+    Body.rotation.set(
+      bank + 0.026 * sin(phase * 0.57),
+      glide + 0.13 * flex,
+      pitch + 0.016 * cos(t * 0.82) + swallow * 0.038,
+      'YXZ'
+    )
+    Chest.rotation.y = -0.68 * glide - 0.16 * flex - 0.036 * gaze
+    Neck.rotation.y = -0.14 * flex - 0.39 * glide - 0.087 * gaze
     Skull.rotation.z = 0.07 * bite
     Jaw.rotation.z = 0.16 - 0.53 * bite + 0.032 * cos(t * 2.25)
     const flare = 0.006 * (1 + sin(t * 2.25)) + 0.012 * bite
@@ -221,8 +259,10 @@ function greatWhite(bones) {
     FinR.rotation.x = fin - 0.11 * turn
     for (let i = 0; i < tail.length; i++) {
       const f = i / (tail.length - 1)
-      const bend = (0.011 + f * f * (0.139 + activity * 0.1)) * sin(phase - i * 0.39)
-      tail[i].rotation.y = bend + 0.096 * turn * (1 - f * 0.65)
+      arc[i] = damp(arc[i], i ? arc[i - 1] : turn, 7 + speed * 3, dt)
+      const bend = (0.012 + f * f * 0.144) * amplitude * sin(phase - i * 0.47)
+      tail[i].rotation.y = bend - 0.108 * arc[i] * (1 - f * 0.32)
+      tail[i].rotation.z = 0.032 * pitch * cos(0.24 * i) + 0.006 * sin(phase * 0.56 - i * 0.35)
     }
   }
 }

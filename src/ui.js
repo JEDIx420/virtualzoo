@@ -169,7 +169,28 @@ export function interfaceFor(game) {
       document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen'
     )
   $('play').onclick = $('leave').onclick = game.switchMode
-  $('camera').onclick = game.changeCamera
+  function showCameras(open) {
+    $('cameraList').hidden = !open
+    $('camera').setAttribute('aria-expanded', String(open))
+    if (open) menu(false)
+  }
+  function view(mode) {
+    const names = [playing ? 'Orbit' : 'Visitor', 'Follow', 'Close-up', 'Far view', 'Overhead']
+    set($('camera').querySelector('span'), names[mode])
+    $('cameraList').replaceChildren()
+    names.forEach((name, i) => {
+      const option = document.createElement('button')
+      option.innerHTML = '<kbd>' + (i + 1) + '</kbd>' + name
+      option.setAttribute('aria-pressed', String(i === mode))
+      option.onclick = () => {
+        game.changeCamera(i)
+        showCameras(false)
+      }
+      $('cameraList').append(option)
+    })
+    showCameras(false)
+  }
+  $('camera').onclick = () => showCameras($('cameraList').hidden)
   $('feed').onclick = () => menu(foods.hidden)
   $('bite').onpointerdown = (e) => {
     $('bite').setPointerCapture(e.pointerId)
@@ -182,6 +203,7 @@ export function interfaceFor(game) {
   }
   addEventListener('pointerdown', (e) => {
     if (!e.target.closest('.anchor')) menu(false)
+    if (!e.target.closest('#cameraBar')) showCameras(false)
   })
   function resetStick() {
     motion.dx = motion.dy = 0
@@ -243,10 +265,12 @@ export function interfaceFor(game) {
     if (c === 'KeyM') openMap(true)
     if (c === 'Slash') openMap(false)
     if (c === 'KeyC') game.changeCamera()
+    if (/^Digit[1-5]$/.test(c)) game.changeCamera(Number(c.at(-1)) - 1)
     if (c === 'KeyE') game.switchMode()
     if (c === 'KeyF' && !$('feed').disabled) order(habitats[current].food[0])
     if (c === 'Escape') {
-      if (!foods.hidden) menu(false)
+      if (!$('cameraList').hidden) showCameras(false)
+      else if (!foods.hidden) menu(false)
       else if (playing) game.switchMode()
     }
     if (c === 'Space' && playing) {
@@ -262,6 +286,7 @@ export function interfaceFor(game) {
   addEventListener('blur', reset)
   return {
     toast,
+    view,
     location,
     get paused() {
       return panel.open

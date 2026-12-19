@@ -235,7 +235,7 @@ nav {
 #middle {
   top: calc(var(--top) + 66px);
 }
-body:not(.playing) :is(#middle, #bite),
+body:not(.playing) :is(#leave, #bite),
 .playing #play,
 .playing #compass {
   display: none;
@@ -706,7 +706,7 @@ a {
     font-size: 13px;
   }
 }
-@media (max-height: 560px) {
+@media (max-height: 560px), (min-width: 761px) and (max-height: 655px) {
   :root {
     --top: 12px;
     --g: 18px;
@@ -726,9 +726,10 @@ a {
     padding-bottom: 0;
   }
   .bar {
-    position: absolute;
-    top: calc(-100dvh + 84px);
-    left: 44%;
+    position: fixed;
+    top: var(--top);
+    left: 50%;
+    transform: translateX(-50%);
     border: 0;
     padding: 0;
   }
@@ -792,5 +793,86 @@ a {
   }
   .brand {
     font-size: 22px;
+  }
+}
+#cameraBar {
+  position: relative;
+  margin-left: auto;
+}
+#camera {
+  height: 41px;
+  font-size: 14px;
+  padding: 0 14px;
+  gap: 8px;
+}
+#camera svg:last-child {
+  width: 14px;
+  transform: rotate(180deg);
+}
+#camera[aria-expanded='true'] svg:last-child {
+  transform: none;
+}
+#cameraList {
+  position: absolute;
+  top: calc(100% + 9px);
+  right: 0;
+  width: 177px;
+  background: #122620f5;
+  border: 1px solid #fffcdd52;
+  border-radius: 18px;
+  padding: 7px;
+  backdrop-filter: blur(18px);
+  pointer-events: auto;
+  z-index: 5;
+}
+#cameraList button {
+  width: 100%;
+  padding: 9px 12px;
+  justify-content: flex-start;
+  border-radius: 11px;
+  background: none;
+  font-weight: 600;
+  font-size: 14px;
+}
+#cameraList button:hover {
+  background: #ffffff1a;
+}
+#cameraList button[aria-pressed='true'] {
+  background: #ffda7626;
+  color: var(--gold);
+}
+#middle {
+  z-index: 3;
+}
+@media (max-width: 600px) {
+  #camera {
+    height: 38px;
+    font-size: 13px;
+  }
+  #camera svg {
+    width: 17px;
+  }
+}
+@media (max-height: 480px) {
+  #cameraList {
+    max-height: calc(100dvh - 120px);
+    overflow: auto;
+  }
+  #cameraList button {
+    padding: 5px 10px;
+  }
+}
+
+@media (max-height: 560px) and (max-width: 640px) {
+  .bar {
+    display: none;
+  }
+  #caption {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .playing #species {
+    display: none;
   }
 }
