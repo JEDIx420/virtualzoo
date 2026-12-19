@@ -1,3 +1,4 @@
+import { digestBetweenTrials } from './collection.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Vector3 } from 'three'
@@ -104,6 +105,7 @@ for (const h of habitats) {
     assert.equal(toss(a, 'Hay'), false)
     let n = 0
     for (const food of [...h.food, ...h.live]) {
+      digestBetweenTrials(a)
       assert.ok(toss(a, food))
       const live = h.live.includes(food)
       assert.equal(a.meal.live, live)
@@ -176,5 +178,59 @@ test('daylight changes activity and each snake can travel and pause without jump
     }
   } finally {
     climate.hour = previous
+  }
+})
+
+test('the rabbit plants between bounds, listens, and moves its limbs independently', () => {
+  const h = habitats.find((h) => h.id === 'reticulated')
+  const a = newAnimal(h)
+  const rig = createSnake(h)
+  const rabbit = rig.root.getObjectByName('Rabbit')
+  assert.ok(toss(a, 'Live rabbit'))
+  const first = new Vector3()
+  let spring = 0,
+    land = 0,
+    raised = false,
+    pose
+  for (let i = 0; i < 108; i++) {
+    step(a, 1 / 30)
+    rig.update(1 / 30, a)
+    rabbit.updateMatrixWorld()
+    const height = new Box3().setFromObject(rabbit, true).min.y
+    assert.ok(height > -0.002, 'paws penetrated the ground')
+    if (height > 0.04 && !raised) {
+      raised = true
+      spring++
+    }
+    if (height < 0.012 && raised) {
+      raised = false
+      land++
+    }
+    if (i === 37) first.copy(rabbit.position)
+    if (i === 42) assert.ok(first.distanceTo(rabbit.position) < 0.01, 'the prey should pause between bursts')
+    if (i === 14) pose = rabbit.geometry.attributes.position.array.slice()
+  }
+  assert.ok(spring >= 5 && land >= 5)
+  assert.notDeepEqual(rabbit.geometry.attributes.position.array, pose)
+})
+
+test('grounded locomotion preserves body length and alternates belly contact', () => {
+  for (const h of habitats) {
+    const a = newAnimal(h),
+      rig = createSnake(h)
+    const body = rig.root.getObjectByName('Spine')
+    const attrib = body.geometry.attributes
+    const reference = attrib.uv.array.slice()
+    let grip = false
+    let first
+    for (let n = 0; n < 34; n++) {
+      for (let i = 0; i < 54; i++) step(a, 1 / 30)
+      rig.update(1 / 30, a)
+      const length = measure(body)
+      first ??= length
+      assert.ok(Math.abs(length - first) < 0.17, h.name + ' shortened in a bend')
+      if (attrib.uv.array.some((v, i) => Math.abs(v - reference[i]) > 0.003)) grip = true
+    }
+    assert.ok(grip, h.name + ' kept a rigid belly through the whole passage')
   }
 })

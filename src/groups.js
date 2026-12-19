@@ -5,7 +5,7 @@ import { rigAquatic } from './aquatics.js'
 import { rigCat } from './cats.js'
 import { rigMegafauna } from './megafauna.js'
 import { contactDistance } from './hunt.js'
-import { ground, bounds, grove, clamp, damp, smooth, angle } from './simulation.js'
+import { ground, bounds, grove, clamp, damp, smooth, angle, hippoWaterline, hippoPace } from './simulation.js'
 
 const { cos, sin, hypot, min, max, atan2, abs, PI } = Math
 
@@ -575,6 +575,7 @@ function steer(h, m, members, a, dt) {
     m.launch = m.wait > 0 ? 0 : min(1, m.launch + dt / windup)
     speed *= smooth(m.launch)
   }
+  if (hippo) speed = hippoPace(h, m, speed)
   m.drive = damp(m.drive, speed, live ? (!chasing || gap < 1 ? 10 : 6.9) : elephant ? 2.1 : 4, dt)
   m.x += m.drive * dt * cos(m.yaw)
   m.z += m.drive * dt * sin(m.yaw)
@@ -588,13 +589,16 @@ function pose(h, m, dt, visible = true) {
   const s = m.scale,
     hippo = h.id === 'hippo'
   const floor = ground(h, m.x, m.z)
-  const sink = (hippo ? 0.989 : 0.421) * s * (h.rigSize || 1)
-  m.swim = h.wet ? smooth((0.03 * s - floor) / (sink + 0.06 * s)) : 0
-  // Settle just below the surface while stalking and rise for the snap.
-  const stalking = h.wet && m.pose.meal?.stage === 'hunt' && m.pose.meal.stalk
-  const dive = hippo ? 0.146 * smooth((sin(m.time * 0.72) - 0.49) * 2) : stalking ? 0.076 : 0
-  m.drift = damp(m.drift, dive * s * (h.rigSize || 1), 3.5, dt)
-  m.y = h.wet ? max(floor, -sink - m.drift + 0.016 * s * sin(m.time * 1.82)) : floor
+  if (hippo) hippoWaterline(m, floor, dt, s)
+  else if (h.wet) {
+    const sink = 0.421 * s * (h.rigSize || 1)
+    m.swim = smooth((0.03 * s - floor) / (sink + 0.06 * s))
+    // Settle just below the surface while stalking and rise for the snap.
+    const stalking = m.pose.meal?.stage === 'hunt' && m.pose.meal.stalk
+    const dive = stalking ? 0.076 : 0
+    m.drift = damp(m.drift, dive * s * (h.rigSize || 1), 3.5, dt)
+    m.y = max(floor, -sink - m.drift + 0.016 * s * sin(m.time * 1.82))
+  } else m.y = floor
   const p = m.pose
   p.x = m.x / s
   p.y = m.y / s
@@ -614,7 +618,8 @@ function pose(h, m, dt, visible = true) {
     m.foraging += dt / (hippo ? 2.87 : 4.1)
     if (m.foraging >= 1) m.foraging = 0
   }
-  p.eat = m.foraging || m.eat
+  if (hippo) p.forage = forage && m.foraging ? sin(PI * m.foraging) : 0
+  p.eat = hippo ? m.eat : m.foraging || m.eat
   p.bite = m.bite
   p.roll = m.roll
   // Hidden hunters keep their own clocks and can still catch a meal.

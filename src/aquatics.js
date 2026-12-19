@@ -328,8 +328,9 @@ function crocodile(bones, root, variant, feedPoint) {
       const gain =
         smooth(1.65 - gap) * smooth((0.96 - abs(Math.atan2(across, ahead))) / 0.7) * (1 - smooth(eat / 0.11))
       if (gain > 0) {
-        // A chicken's origin is on the ground. Its torso is 26 cm above it.
-        const height = m.food === 'Live chicken' ? 0.262 / (root.scale.x * (root.parent?.scale.x || 1)) : 0
+        // Aim at the body above the prey's ground origin.
+        const chest = m.food === 'Goat' ? 0.49 : m.food === 'Live chicken' ? 0.262 : 0
+        const height = chest / (root.scale.x * (root.parent?.scale.x || 1))
         target
           .set(ahead, m.y + height - y, across)
           .sub(Body.parent.position)

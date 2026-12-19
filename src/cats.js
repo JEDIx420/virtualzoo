@@ -190,7 +190,7 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
     const live = meal?.live
     const launch = live ? meal.strike || 0 : 0
     const stalking = g.prowl * (1 - launch)
-    const grip = live && meal.food === 'Deer' ? takedown(a) : null
+    const grip = live && (meal.food === 'Deer' || meal.food === 'Goat') ? takedown(a) : null
     const brace = grip ? grip.fall * grip.weight : 0
     const lean = smooth(eat * 10)
     const swallow = smooth((eat - 0.46) * 4.3)

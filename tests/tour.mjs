@@ -67,6 +67,7 @@ try {
   await page.waitForSelector('#continue:visible,#error:visible', { timeout: 120000 })
   assert.equal(await page.locator('#error').isVisible(), false, errors.join('\n'))
   assert.equal(await page.locator('#progress').getAttribute('value'), '100')
+  assert.equal(await page.textContent('#continue'), 'Let’s go to the zoo!')
   await page.click('#continue')
   await page.waitForSelector('#loading', { state: 'hidden', timeout: 60000 })
   assert.equal(await page.locator('#sound').getAttribute('aria-pressed'), 'true')
@@ -149,7 +150,7 @@ try {
     assert.equal(await buttons.nth(1).getAttribute('aria-pressed'), 'true')
     await page.keyboard.press('ArrowRight')
     assert.ok(await stops.nth(1).evaluate((b) => b === document.activeElement))
-    console.log('Verified seven sections, wheel, drag, location and keyboard navigation')
+    console.log('Verified map sections, wheel, drag, location and keyboard navigation')
   }
   await page.click('#close')
 
@@ -321,7 +322,10 @@ try {
     }
     const rect = await page.locator('#foods').boundingBox()
     assert.ok(rect.x >= 0 && rect.x + rect.width <= 390, h.name + ' menu offscreen')
-    await options.first().tap()
+    const goat = original && h.variant === 'mugger'
+    const offered = goat ? 'Goat' : (h.live || h.food)[0]
+    const exhausts = offered === 'Deer' || goat || (await page.textContent('#ration')).startsWith('1 ')
+    await page.locator('#foods').getByRole('button', { name: offered, exact: true }).tap()
     await page.waitForSelector('#feed:disabled', { timeout: 5000 })
     if (original && h.live) {
       await page.waitForFunction(
@@ -348,14 +352,23 @@ try {
       if (h.live && !h.ocean && !h.snake) {
         await page.waitForFunction(() => document.getElementById('toast').textContent.includes('caught the'))
       }
-      await page.waitForSelector('#feed:enabled', { timeout: 30000 })
+      if (exhausts) {
+        await page.waitForSelector('#digestion:visible', { timeout: 30000 })
+        assert.ok(await page.isHidden('#feed'))
+        await page.keyboard.press('h')
+        await page.keyboard.press('f')
+        assert.ok(await page.isHidden('#feed'))
+        assert.ok(await page.isVisible('#digestion'))
+      } else await page.waitForSelector('#feed:enabled', { timeout: 30000 })
     }
     await page.tap(h.snake ? '#play' : '#leave')
     assert.equal(await view.textContent(), 'Visitor')
     console.log(h.name, 'loaded and playable')
   }
   if (habitats.length > 1) await page.tap('#next')
-  const live = habitats.findIndex((h) => h.live)
+  const live = habitats.findIndex((h) =>
+    original ? h.variant === 'gharial' : h.live && h.live[0] !== 'Deer' && h.live[0] !== 'Goat'
+  )
   if (live !== -1) {
     if (live !== 0 || habitats.length === 1) {
       await page.tap('#map')

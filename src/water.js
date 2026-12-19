@@ -5,7 +5,7 @@ import { habitats, ground, clamp } from './simulation.js'
 
 // Store depth below the two waterlines plus two independent noise channels.
 // The map is generated once from the same terrain used for walking and IK.
-function basinMap() {
+function basinMap(backwater) {
   const W = 384,
     H = 352,
     bytes = new Uint8Array(W * H * 4)
@@ -20,8 +20,9 @@ function basinMap() {
       const x = (i + 0.5) / 8 - 24,
         z = (j + 0.5) / 8 - 44,
         k = 4 * (i + j * W)
-      if (estuary) bytes[k] = clamp(-ground(estuary, x, z) / 1.6) * 255
-      if (marsh) bytes[k + 1] = clamp(-ground(marsh, x, z) / 1.6) * 255
+      if (backwater) bytes[k] = clamp((-ground(backwater, x, z) - 0.038) / 1.6) * 255
+      else if (estuary) bytes[k] = clamp(-ground(estuary, x, z) / 1.6) * 255
+      if (!backwater && marsh) bytes[k + 1] = clamp(-ground(marsh, x, z) / 1.6) * 255
       bytes[k + 2] = noise()
       bytes[k + 3] = noise()
     }
@@ -37,6 +38,7 @@ const capacity = 6
 // Linear-light scattering at the shallows and in deep water. A still bayou
 // has less wind chop than the river, but the animals' wakes are unchanged.
 const pools = {
+  anaconda: { rim: [0.12, 0.21, 0.117], deep: [0.013, 0.072, 0.05], flow: 0.58 },
   crocodile: { rim: [0.11, 0.27, 0.186], deep: [0.008, 0.097, 0.092], flow: 1, falls: 5.8 },
   hippo: { rim: [0.09, 0.2, 0.112], deep: [0.017, 0.109, 0.092], flow: 1, falls: -3.6 },
   gharial: { rim: [0.21, 0.43, 0.35], deep: [0.014, 0.17, 0.19], flow: 1.27 },
@@ -185,7 +187,10 @@ export function estuary() {
   water.material.depthWrite = false
   water.renderOrder = 1
   const u = water.material.uniforms
-  u.bed.value = basinMap()
+  const wetlands = basinMap()
+  const river = habitats.find((h) => h.id === 'anaconda')
+  const cove = river && basinMap(river)
+  u.bed.value = wetlands
   const draw = water.onBeforeRender
   const last = new T.Matrix4()
   let skip = false,
@@ -201,7 +206,9 @@ export function estuary() {
     } else skip = false
   }
   water.tick = (a, time, others = []) => {
-    water.position.set(a.h.x, 0, -22)
+    const backwater = a.h.id === 'anaconda'
+    water.position.set(a.h.x, backwater ? -0.038 : 0, -22)
+    u.bed.value = backwater ? cove : wetlands
     u.clock.value = time
     u.weather.value.set(
       climate.rain,
@@ -222,12 +229,16 @@ export function estuary() {
       u.motion.value[n++].set(wet, Math.abs(b.speed || 0), scale * (b.h?.rigSize || 1), thrash)
     }
     const disturbance = (b) => (b.roll ? 1.9 * Math.sin(Math.PI * b.roll) : b.strike || b.meal?.strike || 0)
-    add(a, a.swim, hippo ? 1.48 : 1, a.meal?.winner ? 0 : disturbance(a))
+    if (!backwater) add(a, a.swim, hippo ? 1.48 : 1, a.meal?.winner ? 0 : disturbance(a))
     for (const b of others) add(b, b.swim, b.scale * (hippo ? 1.48 : 1), disturbance(b))
     const m = a.meal
     if (m?.zone === 'pool' && m.stage === 'hunt') add(m, 0.74, 0.31)
     u.count.value = n
-    if (m?.stage === 'hunt' && !m.live) u.impact.value.set(m.x, m.z, m.age)
+    if (backwater) {
+      // Drops from the canopy occasionally disturb the otherwise still pool.
+      const cycle = Math.floor(time / 3.7)
+      u.impact.value.set(3.4 * Math.sin(cycle * 17.5), -12.6 + Math.cos(cycle * 4.2), time % 3.7)
+    } else if (m?.stage === 'hunt' && !m.live) u.impact.value.set(m.x, m.z, m.age)
     else u.impact.value.z = 20
   }
   return water

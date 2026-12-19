@@ -10,10 +10,20 @@ for (const [id, name, reach, length] of [
   test(name + ' has a weighted full-length skin, a responsive tail and an articulated bite', async () => {
     const { root, feedPoint, update } = await createAquatic(id)
     const mesh = root.getObjectByName(name)
-    const { position, skinWeight, skinIndex } = mesh.geometry.attributes
+    const { position, normal, pigmentUV, skinWeight, skinIndex } = mesh.geometry.attributes
+    for (const attribute of [normal, position, pigmentUV]) {
+      assert.equal(attribute.count, position.count)
+      assert.ok(attribute.array.every(Number.isFinite))
+    }
+    // Measure the chord outside the body on both sides. A narrow or
+    // collapsed foil here reads as a rod from the viewing window.
+    const scale = reach / 1.8
+    const fins = [[], []]
     let nose = 0,
       tail = 0
     for (let i = 0; i < position.count; i++) {
+      const z = position.getZ(i) / scale
+      if (Math.abs(Math.abs(z) - 0.51) < 0.019) fins[Number(z > 0)].push(position.getX(i) / scale)
       if (position.getX(i) > position.getX(nose)) nose = i
       if (position.getX(i) < position.getX(tail)) tail = i
       const sum = skinWeight.getX(i) + skinWeight.getY(i) + skinWeight.getZ(i) + skinWeight.getW(i)
@@ -23,6 +33,10 @@ for (const [id, name, reach, length] of [
           skinIndex.getY(i) < mesh.skeleton.bones.length &&
           skinIndex.getZ(i) < mesh.skeleton.bones.length
       )
+    }
+    for (const fin of fins) {
+      const chord = Math.max(...fin) - Math.min(...fin)
+      assert.ok(chord > (id === 'bullShark' ? 0.4 : 0.3) && chord < 0.55)
     }
     assert.ok(Math.abs(position.getX(nose) - position.getX(tail) - length) < 0.01)
     const point = new Vector3()

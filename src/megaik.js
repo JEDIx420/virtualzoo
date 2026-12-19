@@ -55,7 +55,8 @@ export function makeSupport(fore, hind, width) {
     const bank = ((fr + hr - fl - hl) * 0.25) / width
     const y = (fl + fr + hl + hr) * 0.25 - (rise * (fore + hind)) / 2
     const k = reset ? 1 : 1 - Math.exp(-12 * dt)
-    plane.pitch += k * (clamp(Math.atan(rise), -0.35, 0.35) - plane.pitch)
+    const bankLimit = a.h?.wet ? 0.48 : 0.35
+    plane.pitch += k * (clamp(Math.atan(rise), -bankLimit, bankLimit) - plane.pitch)
     plane.roll += k * (clamp(Math.atan(bank), -0.16, 0.16) - plane.roll)
     plane.y += k * (clamp(y, -0.13, 0.28) - plane.y)
     return plane
@@ -183,9 +184,10 @@ export function makeLeg(model, ankle, fore, sole, x, z, aquatic = false) {
     anchor.x = ax + pad.x * c - pad.z * s
     anchor.z = az + pad.x * s + pad.z * c
     const support = height(a, anchor.x, anchor.z)
-    const water = aquatic ? smooth((-support - 0.045) / 0.24) * a.swim : 0
+    const water = aquatic ? smooth((-support - 0.049) / 0.135) * a.swim : 0
     const weight = (1 - smooth(lift * swingEffort * 3.1)) * (1 - water)
-    pad.y = support + (float - support) * water + lift * swingEffort * clearance - (compact ? 0.005 : 0.009)
+    const raise = lift * swingEffort * clearance * (1 - 0.53 * water)
+    pad.y = support + (float - support) * water + raise - (compact ? 0.005 : 0.009)
     contact.x = anchor.x
     contact.z = anchor.z
     contact.load = weight
@@ -235,7 +237,7 @@ export function makeLeg(model, ankle, fore, sole, x, z, aquatic = false) {
     ankleRotation.premultiply(delta.slerp(rotIdentity, 1 - weight * 0.78))
     marker.copy(sole).applyQuaternion(ankleRotation)
     goal.copy(pad).sub(marker)
-    goal.y = min(goal.y, hip.y - (compact ? 0.42 : 0.95))
+    goal.y = min(goal.y, hip.y - (aquatic ? 0.29 : compact ? 0.42 : 0.95))
     solve(upper, lower, ankle, fore)
     return side * weight
   }

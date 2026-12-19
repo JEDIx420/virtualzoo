@@ -222,13 +222,15 @@ function hippoLeg(scene, fore, left) {
     left ? 0.34 : -0.34,
     true
   )
-  return (a, dt, reset, phase, freq, effort, trot, push, water) => {
-    const offset = (left ? 0.5 : 0) + (fore ? 0.54 - 0.04 * trot + 0.108 * water : 0)
+  return (a, dt, reset, phase, freq, effort, trot, water) => {
+    const offset = (left ? 0.5 - 0.084 * water : 0) + (fore ? 0.54 - 0.04 * trot + 0.102 * water : 0)
     const cycle = (phase + offset) % 1
     const pivot = (1 - water) * (1 - trot) * smooth((abs(a.turn) / freq) * 1.7)
     const duty = 0.647 - 0.213 * trot - 0.159 * pivot - water * (0.245 - 0.13 * trot)
-    const lift = 0.137 + 0.064 * trot + water * 0.044
-    const afloat = push + 0.082 - 0.115 * effort * sin(2 * PI * cycle)
+    const lift = 0.113 + 0.044 * trot + 0.033 * pivot + water * 0.018
+    // Reach back at the end of a push and fold the lower leg on recovery.
+    // A foot too far from the bed stays tucked rather than chasing the bed.
+    const afloat = 0.086 - 0.136 * effort * cos(2 * PI * (cycle - 0.28))
     return plant(a, dt, reset, cycle, duty, freq, effort, lift, afloat)
   }
 }
@@ -251,11 +253,15 @@ function hippo(scene) {
     prior = -1,
     gaze = 0,
     gape = 0,
+    liftHead = 0,
+    graze = 0,
     resting = 0,
     wet = 0,
     water = 0,
     bend = 0,
     supportTwist = 0,
+    bodyHeight = 0,
+    heave = 0,
     loading = 0,
     effort = 0
   function update(dt, a) {
@@ -266,10 +272,13 @@ function hippo(scene) {
       phase = ((a.distance || 0) / 1.07) % 1
       gaze = 0
       gape = 0
+      liftHead = 0
+      graze = 0
       resting = 0
       wet = water = swim
       bend = 0
       supportTwist = 0
+      heave = 0
       loading = 0
     }
     const floor = support(a, dt, reset)
@@ -282,54 +291,68 @@ function hippo(scene) {
     const exertion = smooth(pace / 0.36)
     effort = reset ? exertion : damp(effort, exertion, exertion > effort ? 16 : 7, dt)
     const strideLength = 1.07 + trot * 0.72 + (1 - trot) * (0.041 * sin(t * 1.27) + 0.023 * cos(0.74 * t))
-    const freq = max(0.56 + 0.19 * young, abs(turn) * 1.66, (pace / strideLength) * (1 - water * 0.29))
+    const landRate = max(0.56 + 0.19 * young, abs(turn) * 1.66, pace / strideLength)
+    const waterRate = Math.min(1.12 + 0.72 * young, landRate * 0.61)
+    const freq = landRate + (waterRate - landRate) * water
     phase = (phase + dt * freq) % 1
     const stride = 2 * PI * phase
-    const shift = (1 - 0.62 * water) * effort
+    const shift = (1 - 0.84 * water) * effort
     const bed = a.h ? a.y - ground(a.h, a.x, a.z) : 0
-    const buoyancy = water * smooth((bed - 0.07) / 0.26)
-    const punt = 0.5 + 0.5 * cos(2 * stride - 1.6)
-    const push = -buoyancy * effort * (0.022 + 0.175 * punt) * (1 - smooth(eat * 13))
-    const bob =
-      -(0.017 + 0.027 * trot) * shift * (0.72 + sin(2 * stride - 0.31)) + 0.022 * water * sin(t * 2.2)
+    const afloat = water * smooth((bed + 0.01) / 0.19)
+    // A stride loads the torso through the two supporting diagonals.
+    // Buoyancy spreads the impulse over a long glide. Unloaded legs are
+    // free to recover without driving the entire animal up and down.
+    const load = -(0.009 + 0.011 * trot) * shift * (1 + sin(2 * stride - 0.31))
+    const thrust = 0.019 * water * (1 - afloat) * effort * sin(stride - 1.27)
+    heave = damp(heave, load + thrust, 18 - 14 * water, dt)
     const breathing = sin(t * 1.49 + 0.34 * sin(t * 0.61))
     const gulp = eat ? sin(PI * smooth(eat * 1.45)) : 0
     const ready = (a.prepare || 0) * (1 - water)
     loading = damp(loading, clamp((a.acceleration || 0) * 0.008, -0.045, 0.04), 7, dt)
     bend = damp(bend, clamp(turn * 0.064, -0.092, 0.092), 5, dt)
-    scene.position.y = floor.y * (1 - 0.6 * swim)
-    scene.rotation.set(floor.roll * (1 - 0.86 * swim), 0, floor.pitch * (1 - 0.7 * swim), 'ZXY')
+    // Blend the support height in world space. Averaging only the offset
+    // would still transmit every change in slope under the root to the head.
+    const base = a.y || 0
+    const height = base + floor.y
+    bodyHeight = reset ? height : damp(bodyHeight, height, 22 - 14 * water, dt)
+    scene.position.y = bodyHeight - base
+    scene.rotation.set(floor.roll * (1 - 0.27 * water), 0, floor.pitch * (1 - 0.09 * water), 'ZXY')
     torso.position.x = rest.x + 0.026 * ready - 0.012 * shift * cos(2 * stride)
-    torso.position.y = rest.y + bob + 0.008 * breathing + push - 0.018 * ready
+    torso.position.y = rest.y + heave + 0.006 * breathing - 0.014 * ready
     torso.position.z = rest.z + 0.026 * shift * cos(stride) + 0.55 * bend + 0.025 * supportTwist
     torso.rotation.x = 0.036 * sin(stride) * shift + 0.011 * breathing - bend * clamp(speed * 0.3, -1, 1)
     torso.rotation.y = bend * 0.58 + 0.029 * shift * sin(stride + 0.5) - 0.021 * supportTwist
-    torso.rotation.z = -loading + 0.013 * cos(stride * 2) * effort - 0.025 * gulp + 0.24 * push
+    torso.rotation.z = -loading * (1 - 0.84 * water) + 0.006 * cos(stride * 2) * shift - 0.025 * gulp
     // The loaded diagonal braces the forward shoulder while the opposite
     // hip pushes off. Buoyancy gradually unloads both feet.
     let diagonal = 0
     for (let i = 0; i < legs.length; i++) {
-      const side = legs[i](a, dt, reset, phase, freq, effort, trot, push, water)
+      const side = legs[i](a, dt, reset, phase, freq, effort, trot, water)
       diagonal += (i < 2 ? 0.62 : -0.38) * side
     }
     supportTwist = damp(supportTwist, diagonal, 8, dt)
 
     resting = effort > 0.06 || a.meal || bite > 0.04 ? 0 : resting + dt
-    const graze = (a.forage || 0) * (1 - swim)
+    graze = damp(graze, (a.forage || 0) * (1 - swim), 5, dt)
     const yawn = (1 - graze) * smooth((resting - 2.2) / 1.14) * smooth((5.2 - resting) / 1.25) * (1 - swim)
     const chew = eat ? smooth((eat - 0.2) * 9) * smooth((1 - eat) * 6) : 0
     const open = eat ? 1 - smooth((eat - 0.045) / 0.14) + chew * (0.11 + 0.075 * sin(eat * 28)) : bite
     gape = damp(gape, max(yawn, open, graze * (0.095 + 0.048 * sin(7.67 * t))), open > gape ? 12 : 18, dt)
+    // A yawn can end as the animal sets off. Let the much heavier skull
+    // settle after the jaw closes, rather than snapping back in one frame.
+    liftHead = damp(liftHead, gape, eat || bite ? 14 : 5.3, dt)
     const dip = eat ? smooth(eat / 0.09) * smooth((0.5 - eat) / 0.28) : 0
     const pitch =
-      -0.73 +
+      -0.73 -
+      0.58 * scene.rotation.z * water +
       0.235 * water +
-      0.53 * gape -
+      0.53 * liftHead -
       0.24 * gulp -
       0.178 * dip -
       0.29 * graze +
-      0.022 * breathing +
-      0.031 * effort * cos(stride * 2)
+      0.013 * breathing -
+      0.74 * torso.rotation.z * (1 - gulp) +
+      0.004 * shift * cos(stride * 2 - 0.46)
     gaze = damp(gaze, clamp((a.gaze || 0) * 0.45 + turn * 0.135, -0.53, 0.53), 6.3, dt)
     neck.rotation.z = pitch * 0.63
     skull.rotation.z = pitch * 0.37

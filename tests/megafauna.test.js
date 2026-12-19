@@ -5,7 +5,8 @@ import { Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { rigMegafauna } from '../src/megafauna.js'
-import { step, toss, newAnimal, ground } from '../src/simulation.js'
+import { step, toss, newAnimal, ground, hippoWaterline } from '../src/simulation.js'
+import { createGroup } from '../src/groups.js'
 import { standardZoo } from '../src/exhibits.js'
 const { habitats } = standardZoo
 
@@ -176,3 +177,91 @@ for (const id of ['elephant', 'hippo']) {
     assert.ok(jaw.quaternion.angleTo(rest) < 0.17, 'jaw remained open')
   })
 }
+
+const river = habitats.find((h) => h.id === 'hippo')
+test('the hippo family recovers the legs without bouncing the head and torso in open water', async () => {
+  const adult = await load('hippo')
+  const { members } = await createGroup(river, adult)
+  const leader = Object.assign(newAnimal(river), { scale: 1, rig: adult })
+  for (const m of [leader, ...members]) {
+    const { rig, scale } = m
+    const head = rig.root.getObjectByName('Skull'),
+      torso = rig.root.getObjectByName('Torso')
+    const ankle = rig.root.getObjectByName('HindRAnkle')
+    for (const rate of [40, 90]) {
+      const dt = 1 / rate
+      let lastHead,
+        lastBody,
+        low = Infinity,
+        high = -Infinity
+      const pose = m.pose || m
+      for (let i = 0; i < rate * 5; i++) {
+        const t = i * dt
+        const x = 2.55 + t * 1.72,
+          z = -11
+        m.time = t
+        hippoWaterline(m, ground(river, x, z), dt, scale)
+        Object.assign(pose, {
+          x: x / scale,
+          z: z / scale,
+          y: m.y / scale,
+          time: t,
+          yaw: 0,
+          speed: 1.72 / scale,
+          turn: 0,
+          swim: m.swim,
+          drift: m.drift / scale,
+        })
+        rig.root.position.set(x, pose.y * scale, z)
+        rig.update(dt, pose)
+        if (t < 1) continue
+        const skullY = head.getWorldPosition(vec()).y / scale
+        const torsoY = torso.getWorldPosition(vec()).y / scale
+        const footY = ankle.getWorldPosition(vec()).y / scale - torsoY
+        if (lastHead != null) {
+          assert.ok(Math.abs(skullY - lastHead) < 0.23 * dt, 'stride jerked the skull')
+          assert.ok(Math.abs(torsoY - lastBody) < 0.2 * dt, 'stride jerked the torso')
+        }
+        low = Math.min(low, footY)
+        high = Math.max(high, footY)
+        lastHead = skullY
+        lastBody = torsoY
+      }
+      assert.ok(high - low > 0.12, 'legs froze in the water')
+    }
+  }
+})
+
+test('the hippo shortens its stride on the bank without driving planted hind feet into the ground', async () => {
+  for (const direction of [-1, 1]) {
+    const rig = await load('hippo')
+    const a = Object.assign(newAnimal(river), {
+      x: direction > 0 ? -4 : 5,
+      z: -5,
+      yaw: direction > 0 ? 0 : Math.PI,
+    })
+    const feet = ['HindLAnkle', 'HindRAnkle'].map((name) => rig.root.getObjectByName(name))
+    const body = rig.root.getObjectByName('Torso')
+    let samples = 0,
+      previous
+    for (let frame = 0; frame < 60 * 8; frame++) {
+      step(a, dt, true, 1, 0, false, true)
+      rig.update(dt, a)
+      rig.root.position.set(a.x, a.y, a.z)
+      rig.root.rotation.y = -a.yaw
+      const y = body.getWorldPosition(vec()).y
+      if (a.swim > 0.03 && a.swim < 0.99) {
+        samples++
+        assert.ok(Math.abs(y - previous) < 1.25 * dt, 'abrupt jump between land and water')
+        for (const ankle of feet) {
+          if (ankle.userData.stance.load < 0.97) continue
+          const p = ankle.localToWorld(new Vector3(0, -0.16, 0))
+          assert.ok(p.y > ground(river, p.x, p.z) - 0.035, 'rear leg sank through the bank')
+        }
+      }
+      previous = y
+    }
+    assert.ok(samples > 40, 'never crossed the shoreline')
+    assert.equal(a.swim > 0.5, direction > 0)
+  }
+})

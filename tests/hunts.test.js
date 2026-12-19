@@ -1,3 +1,4 @@
+import { digestBetweenTrials } from './collection.mjs'
 import { contactDistance } from '../src/hunt.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -9,7 +10,7 @@ for (const h of habitats) {
   if (!h.live) {
     test(h.key + ' accepts plant foods only', () => {
       const a = newAnimal(h)
-      for (const food of ['Live chicken', 'Deer', 'Live fish', 'Live tuna'])
+      for (const food of ['Live chicken', 'Deer', 'Goat', 'Live fish', 'Live tuna'])
         assert.equal(toss(a, food), false)
     })
     continue
@@ -19,6 +20,7 @@ for (const h of habitats) {
       for (const dt of [0.025, 1 / 60, 1 / 90]) {
         const a = newAnimal(h)
         for (let repeat = 0; repeat < 3; repeat++) {
+          digestBetweenTrials(a)
           assert.equal(toss(a, food), true)
           assert.equal(toss(a, h.food[0]), false)
           const m = a.meal
@@ -87,6 +89,7 @@ test('sharks recover after a missed pass during successive live releases', () =>
     for (const rate of [40, 60, 90]) {
       const a = newAnimal(h)
       for (let i = 0; i < 40; i++) {
+        digestBetweenTrials(a)
         toss(a, h.live[0])
         const m = a.meal
         for (let tick = 0; a.meal && tick < rate * 32; tick++) step(a, 1 / rate, true)

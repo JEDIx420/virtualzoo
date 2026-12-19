@@ -47,7 +47,8 @@ export function takedown(a) {
   const pitch =
     fall *
     clamp(ground(h, cx + 0.5 * fx, cz + 0.5 * fz) - ground(h, cx - 0.5 * fx, cz - 0.5 * fz), -0.23, 0.23)
-  const height = Math.max(0.17, 0.679 * cos(roll) + 0.133 * abs(sin(roll)))
+  const standing = m.food === 'Goat' ? 0.54 : 0.679
+  const height = Math.max(0.17, standing * cos(roll) + 0.133 * abs(sin(roll)))
   const cy = floor + height
   const grip = bias - 0.28 * along
   const mx = cx + grip * fx - radius * x

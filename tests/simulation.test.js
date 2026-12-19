@@ -1,3 +1,4 @@
+import { digestBetweenTrials } from './collection.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { act, bounds, extent, ground, grove, label, newAnimal, step, toss } from '../src/simulation.js'
@@ -61,6 +62,7 @@ for (const h of habitats) {
     let count = 0
     for (const delta of [dt, 0.025, 1 / 90, dt]) {
       for (const food of h.food) {
+        digestBetweenTrials(a)
         assert.equal(toss(a, food), true)
         const meal = a.meal
         assert.equal(meal.food, food)

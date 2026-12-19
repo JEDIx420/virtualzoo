@@ -24,20 +24,21 @@ function profile(rows, t) {
 // Denticle grain, subdued patches and small scars in bind coordinates
 // follow every bend. Keep the detail independent of the tank caustics.
 function skinMaterial(tiger, scale) {
-  const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.41, metalness: 0.008 })
+  const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.49, metalness: 0.008 })
   mat.customProgramCacheKey = () => (tiger ? 'tiger-markings' : 'bull-skin')
   mat.userData.membrane = { value: 0 }
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.membrane = mat.userData.membrane
     shader.vertexShader =
-      'varying vec3 skinPos;\n' +
+      'attribute vec2 pigmentUV;varying vec2 skinRegion;varying vec3 skinPos;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
-        `#include <begin_vertex>\nskinPos=position/${scale.toFixed(8)};`
+        `#include <begin_vertex>\nskinRegion=pigmentUV;skinPos=position/${scale.toFixed(8)};`
       )
     shader.fragmentShader =
       `
       varying vec3 skinPos;
+      varying vec2 skinRegion;
       uniform float membrane;
       float speck(vec3 p) {
         p=fract(p*.1031);
@@ -77,33 +78,65 @@ function skinMaterial(tiger, scale) {
       float pore=field*smoothstep(-.185,-.146,s.y)*smoothstep(.38,.74,density)*(1.-smoothstep(.09,.24,spot));
       // The translucent protective membrane sweeps up over the cornea
       // during the final strike, leaving the orbit itself unaffected.
-      vec2 eye=(s-vec2(1.718,.002))/vec2(.035,.027)/${tiger ? '1.1' : '.86'};
+      vec2 eye=(s-vec2(${tiger ? '1.748,-.028' : '1.731,-.058'}))/vec2(.035,.027)/${tiger ? '1.05' : '.714'};
       float lid=(1.-smoothstep(.82,1.08,length(eye)))*smoothstep(-.07,.04,membrane*2.4-eye.y-1.2);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.48,.485,.421),.79*lid);
       float band=exp(-abs(s.y-.064+.023*sin(5.*s.x))*171.)*smoothstep(.06,.19,flankDepth);
       float patches=mottle(p);
-      float patina=.33*(patches-.5)+.24*(mottle(p*3.4)-.5)+.113*band-.64*pore;
+      float patina=.26*(patches-.5)+.19*(mottle(p*3.4)-.5)+.081*band-.71*pore;
+      // Pearl flecks at the transition into the pallid underside.
+      float mottled=1.-smoothstep(.09,.29,abs(skinRegion.x+.317));
+      float spotMask=mottled*smoothstep(.89,1.,skinRegion.y);
+      float edgeNoise=mottle(p*8.917);
+      float shadow=smoothstep(.63,.873,edgeNoise+.21*(patches-.5));
+      float chalk=1.-smoothstep(.174,.362,edgeNoise+.21*(patches-.5));
+      patina-=spotMask*${tiger ? '.36' : '.14'}*shadow;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.728,.722,.671),spotMask*chalk*${tiger ? '.139' : '.043'});
+      // Subtle sunken muscle around the fin roots.
+      vec2 joint=(s-vec2(.841,-.182))/vec2(.29,.062);
+      patina-=.35*exp(-dot(joint,joint))*step(.9,skinRegion.y);
+      float freckles=smoothstep(.697,.938,mottle(p*3.26)+.117*(fine-.5));
+      patina-=.104*freckles*step(.9,skinRegion.y);
       ${
         tiger
           ? `
-      // Adult tiger markings break into staggered spots and faded bars.
-      // Their spacing contracts toward the peduncle. Unrelated phases
-      // on the two sides meet smoothly at the ridge of the back.
-      float a=s.x*6.44-.82*s.x*s.x+.95*s.y+.28*sin(12.*s.y+2.*s.x)
-              +.71*mottle(p*.55)+.394*patches+.086*mottle(p*3.3);
-      float bars=smoothstep(.09,.91,cos(6.283*a));
-      float forks=smoothstep(.3,.91,cos(6.283*(a*.964+.33+.49*sin(9.*s.y-3.*s.x))));
-      float marking=max(bars,.66*forks*smoothstep(.38,.7,patches));
-      float fade=smoothstep(-.18,.072,s.y+.12*(patches-.5))*(1.-smoothstep(1.04,1.39,s.x))
-                *(1.-smoothstep(.33,.52,flankDepth))*(1.-smoothstep(.32,.52,s.y));
-      diffuseColor.rgb*=1.-.529*fade*marking*smoothstep(.16,.67,mottle(p*.61)+.13);
+      // Two broken ranks of dorsal bars, fading down to isolated spots
+      // on the flanks. Sample the body arc to avoid stretching the pattern
+      // over the spine as the tiger tapers from the flank to the tail.
+      float lat=skinRegion.x;
+      float u=s.x*8.72-1.02*s.x*s.x+.213*sin(6.61*s.x)+.098*sin(12.*s.x)+.233*lat
+            +.14*sin(4.*lat+3.2*s.x)+.46*(patches-.5)+.211*(mottle(p*3.)-.5);
+      float phase=fract(u)-.5;
+      float age=speck(vec3(floor(u),4.,2.));
+      float v=lat+.184*(patches-.5)+.082*sin(8.*s.x)+.044*sin(21.*s.x);
+      float upper=length(vec2(phase/(.29+.183*age),(v-.78)/(.39+.447*age)));
+      float lower=length(vec2((fract(u+.11+.12*sin(17.*s.x))-.5)/(.428-.159*age),(v-.083)/(.286+.33*age)));
+      float runs=mix(min(upper,lower),max(upper,lower),.094);
+      float marks=1.-smoothstep(.39,1.19,runs);
+      float flecks=smoothstep(.65,.79,mottle(p*1.19));
+      float fade=smoothstep(-1.35,-1.06,s.x)*smoothstep(-.45,.027,v)*(1.-smoothstep(.921,1.23,s.x))*(1.-smoothstep(1.16,1.55,v));
+      float pigment=max(marks,.52*flecks)*fade*(.449+.319*patches)*smoothstep(.68,1.,skinRegion.y);
+      float bars=(1.-smoothstep(.14,.44,abs(phase)))*.28;
+      pigment+=bars*step(.52,skinRegion.y)*(1.-step(.66,skinRegion.y))*(1.-smoothstep(.18,.48,s.y));
+      diffuseColor.rgb*=1.-pigment;
       `
           : ''
       }
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.7,.69,.64),.31*scar);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.7,.69,.64),.21*scar);
       diffuseColor.rgb*=.93+.14*grain+patina+.18*(fine-.5)-.24*pores;
     `
       )
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <roughnessmap_fragment>',
+      `
+      #include <roughnessmap_fragment>
+      // Fine-grained highlights run along the foils. Keep the cornea
+      // glossy until the translucent membrane rises over it.
+      float foil=step(.12,skinRegion.y)*(1.-step(.7,skinRegion.y));
+      roughnessFactor+=foil*.132+.112*(fine-.5)+.096*(patches-.5);
+      float cornea=(1.-smoothstep(.61,.992,length(eye)))*(1.-lid);
+      roughnessFactor=mix(roughnessFactor,.216,cornea);`
+    )
   }
   return mat
 }
@@ -113,9 +146,9 @@ export const requiemScale = { bullShark: 1, tigerShark: 2.11 / 1.8 }
 export function requiemModel(id) {
   const tiger = id === 'tigerShark'
   const scale = requiemScale[id]
-  const belly = new T.Color(0xf3efe2)
-  const flank = new T.Color(tiger ? 0x989883 : 0x969792)
-  const back = new T.Color(tiger ? 0x57594d : 0x555d60)
+  const belly = new T.Color(0xf1eee3)
+  const flank = new T.Color(tiger ? 0x7b817c : 0x707376)
+  const back = new T.Color(tiger ? 0x444954 : 0x33383e)
   const scene = new T.Group()
   const bones = [],
     ids = {}
@@ -143,7 +176,8 @@ export function requiemModel(id) {
   const mesh = new T.SkinnedMesh(new T.BufferGeometry(), skinMaterial(tiger, scale))
   scene.userData.membrane = mesh.material.userData.membrane
   mesh.name = tiger ? 'Tiger shark' : 'Bull shark'
-  const pos = [],
+  const pigmentUV = [],
+    pos = [],
     colors = [],
     joints = [],
     weights = [],
@@ -164,7 +198,8 @@ export function requiemModel(id) {
     const base = pos.length / 3
     for (let i = 0; i <= rows; i++) {
       for (let j = 0; j < columns; j++) {
-        const [x, y, z, color, binding] = vertex(i / rows, (j * PI * 2) / columns)
+        const [x, y, z, color, binding, latitude = 0, region = 0] = vertex(i / rows, (j * PI * 2) / columns)
+        pigmentUV.push(latitude, region)
         pos.push(x * scale, y * scale, z * scale)
         colors.push(color.r, color.g, color.b)
         const [a, b, f, gill = 0, flare = 0] = binding || axis(x)
@@ -180,97 +215,165 @@ export function requiemModel(id) {
   }
   const rigid = (id) => [id, id, 0]
   const sides = [-1, 1]
-  // Longitudinal sections [x, centre, crown, belly, half breadth]. Both
-  // have blunt snouts. The tiger tapers sharply past its abdomen, the
-  // bull has heavier shoulders and a deeper, rounder profile.
-  const sections = [
-    [-1.596, 0.13, 0.001, 0.001, 0.001],
-    [-1.49, 0.072, 0.045, 0.048, 0.033],
-    [-1.354, 0.008, 0.077, 0.072, 0.052],
-    [-1.219, 0.004, 0.068, 0.067, 0.065],
-    [-1.094, 0.008, 0.096, 0.089, 0.089],
-    [-0.856, 0.015, 0.134, 0.119, 0.116],
-    [-0.58, 0.025, 0.167, 0.163, 0.15],
-    [-0.26, 0.029, 0.234, 0.22, 0.193],
-    [0.01, 0.021, 0.29, 0.308, 0.254],
-    [0.31, 0.003, 0.348, 0.367, 0.322],
-    [0.57, -0.002, 0.392, 0.394, 0.362],
-    [0.78, -0.009, 0.403, 0.381, 0.371],
-    [0.95, -0.012, 0.387, 0.354, 0.364],
-    [1.028, -0.013, 0.365, 0.339, 0.35],
-    [1.099, -0.013, 0.343, 0.32, 0.341],
-    [1.167, -0.014, 0.318, 0.305, 0.332],
-    [1.234, -0.014, 0.29, 0.288, 0.323],
-    [1.3, -0.015, 0.266, 0.265, 0.313],
-    [1.367, -0.016, 0.243, 0.214, 0.301],
-    [1.432, -0.017, 0.22, 0.156, 0.287],
-    [1.525, -0.02, 0.191, 0.125, 0.272],
-    [1.624, -0.022, 0.162, 0.119, 0.254],
-    [1.715, -0.025, 0.133, 0.118, 0.231],
-    [1.81, -0.036, 0.103, 0.107, 0.199],
-    [1.884, -0.053, 0.082, 0.084, 0.152],
-    [1.947, -0.072, 0.054, 0.052, 0.09],
-    [1.976, -0.076, 0.029, 0.034, 0.051],
-    [1.99, -0.078, 0.001, 0.001, 0.001],
-  ]
-  for (const section of sections) {
-    const x = section[0]
-    const stout = smooth((1.814 - x) / 0.47) * smooth((x + 0.93) / 0.84)
-    const nose = smooth((x - 1.28) / 0.52)
-    section[2] *= tiger ? 1 - 0.18 * stout : 0.995 + 0.115 * stout + 0.25 * nose
-    section[3] *= 1 + (tiger ? -0.193 : 0.092) * smooth((1.48 - x) / 0.54) * smooth((x + 1.32) / 0.82)
-    section[4] *= tiger ? 1 - 0.173 * stout + 0.245 * nose : 1 + 0.091 * stout + 0.136 * nose
-    if (x > 1.76) section[4] += 0.019 * sin((PI * (x - 1.76)) / 0.23)
+  // Longitudinal sections [x, centre, crown, belly, half breadth]. The
+  // bull carries its mass through the shoulders and a long, deep flank.
+  // The more posterior first dorsal of the tiger rises from a straighter
+  // back. Its rostrum stays wide almost to the leading edge.
+  const sections = tiger
+    ? [
+        [-1.438, 0.074, 0.001, 0.001, 0.001],
+        [-1.327, 0.036, 0.067, 0.072, 0.045],
+        [-1.191, 0.007, 0.089, 0.081, 0.059],
+        [-1.078, 0.003, 0.074, 0.071, 0.067],
+        [-0.952, 0.011, 0.098, 0.092, 0.084],
+        [-0.757, 0.022, 0.137, 0.123, 0.106],
+        [-0.513, 0.026, 0.173, 0.151, 0.142],
+        [-0.235, 0.032, 0.219, 0.186, 0.177],
+        [0.067, 0.035, 0.245, 0.244, 0.21],
+        [0.338, 0.028, 0.273, 0.298, 0.258],
+        [0.61, 0.021, 0.292, 0.327, 0.289],
+        [0.852, 0.012, 0.297, 0.321, 0.296],
+        [0.997, 0.003, 0.291, 0.293, 0.288],
+        [1.079, 0.003, 0.28, 0.281, 0.282],
+        [1.143, 0.001, 0.269, 0.269, 0.277],
+        [1.21, 0, 0.257, 0.259, 0.273],
+        [1.275, -0.003, 0.242, 0.243, 0.269],
+        [1.342, -0.009, 0.229, 0.227, 0.269],
+        [1.41, -0.012, 0.208, 0.204, 0.267],
+        [1.492, -0.018, 0.185, 0.148, 0.264],
+        [1.571, -0.024, 0.161, 0.108, 0.26],
+        [1.648, -0.029, 0.141, 0.105, 0.256],
+        [1.725, -0.037, 0.119, 0.102, 0.246],
+        [1.804, -0.046, 0.098, 0.097, 0.232],
+        [1.869, -0.057, 0.08, 0.088, 0.213],
+        [1.92, -0.061, 0.066, 0.073, 0.178],
+        [1.962, -0.064, 0.048, 0.055, 0.121],
+        [1.984, -0.066, 0.027, 0.028, 0.063],
+        [1.99, -0.067, 0.0003, 0.0003, 0.0003],
+      ]
+    : [
+        [-1.418, 0.098, 0.001, 0.001, 0.001],
+        [-1.309, 0.043, 0.073, 0.06, 0.058],
+        [-1.183, 0.003, 0.099, 0.082, 0.075],
+        [-1.054, 0.002, 0.086, 0.079, 0.081],
+        [-0.941, 0.008, 0.124, 0.11, 0.107],
+        [-0.749, 0.017, 0.15, 0.14, 0.14],
+        [-0.552, 0.028, 0.186, 0.17, 0.168],
+        [-0.296, 0.035, 0.239, 0.215, 0.22],
+        [-0.028, 0.035, 0.288, 0.278, 0.278],
+        [0.242, 0.03, 0.333, 0.331, 0.321],
+        [0.543, 0.018, 0.368, 0.369, 0.351],
+        [0.754, 0.013, 0.358, 0.36, 0.349],
+        [0.91, 0.008, 0.332, 0.337, 0.333],
+        [0.999, 0.004, 0.316, 0.323, 0.321],
+        [1.063, 0.003, 0.299, 0.309, 0.313],
+        [1.131, 0, 0.283, 0.296, 0.307],
+        [1.2, -0.004, 0.266, 0.284, 0.296],
+        [1.265, -0.009, 0.251, 0.269, 0.287],
+        [1.349, -0.015, 0.233, 0.249, 0.275],
+        [1.427, -0.023, 0.209, 0.224, 0.262],
+        [1.497, -0.031, 0.187, 0.157, 0.248],
+        [1.565, -0.037, 0.166, 0.106, 0.238],
+        [1.642, -0.042, 0.143, 0.098, 0.224],
+        [1.722, -0.047, 0.122, 0.094, 0.209],
+        [1.802, -0.052, 0.099, 0.094, 0.19],
+        [1.872, -0.058, 0.079, 0.086, 0.156],
+        [1.925, -0.063, 0.06, 0.07, 0.116],
+        [1.968, -0.064, 0.034, 0.043, 0.064],
+        [1.99, -0.066, 0.0003, 0.0003, 0.0003],
+      ]
+  // The oral aperture is cut into the ventral body surface. Both dental
+  // arcs and the lower jaw use this same arch, so there is no separate
+  // upper lip floating on the face. The opening narrows behind the hinge.
+  const hinge = tiger ? 1.55 : 1.588
+  const reach = tiger ? 0.293 : 0.24
+  const halfWidth = tiger ? 0.214 : 0.188
+  const muzzle = tiger ? 0.149 : 0.153
+  function aperture(x) {
+    const u = (x - hinge) / reach
+    return halfWidth * Math.sqrt(max(0, 1 - u * u)) * smooth((x - 1.33) / 0.225)
   }
-  const headWidth = tiger ? 1.081 : 1.043
-  const iris = tiger ? 1.1 : 0.86
-  const socketX = 1.717
-  const socketY = 0.002
-  loft(364, 88, (t, r) => {
+  function edgeY(x) {
+    return -muzzle + 0.007 * smooth((x - hinge + 0.012) / reach) - 0.102 * smooth((1.565 - x) / 0.178)
+  }
+  const iris = tiger ? 1.024 : 0.694
+  const socketX = tiger ? 1.748 : 1.731
+  const socketY = tiger ? -0.028 : -0.058
+  const mucosa = new T.Color(0x713638)
+  const throat = new T.Color(0x281419)
+  const rimColor = new T.Color(tiger ? 0x928573 : 0x777364)
+  loft(373, 100, (t, r) => {
     const [x, cy, h, b, w] = profile(sections, t)
     const d = sin(r),
       lateral = cos(r)
-    const slitX = x + 0.039 * d - 0.052 * d * d + 0.007 * sin(d * 6 + x * 26)
+    const slitX = x + 0.011 * d - 0.067 * d * d + 0.002 * sin(d * 7 + x * 33)
+    const pitch = tiger ? 0.057 : 0.062
+    const base = tiger ? 1.092 : 1.007
+    const extent = (slitX - base) / pitch
     const gills =
-      smooth((slitX - 0.962) / 0.037) *
-      smooth((1.297 - slitX) / 0.045) *
-      smooth((d + 0.636) / 0.296) *
-      smooth((0.507 - d) / 0.276)
-    const slit = cos(((slitX - 1.001) * PI * 2) / 0.063)
-    const channel = gills * smooth((slit - 0.095) / 0.886)
-    const flat = smooth((x - 1.354) / 0.22) * smooth((2 - x) / 0.13)
+      smooth((extent + 0.55) * 2.04) *
+      smooth((4.53 - extent) * 2.04) *
+      smooth((d + 0.409 + 0.043 * sin(1.17 * extent)) / 0.143) *
+      smooth((0.257 + 0.063 * cos(0.76 * extent) - d) / 0.163)
+    const slit = cos(extent * PI * 2)
+    const channel = gills * smooth((slit - 0.43) / 0.55)
+    const gillRim = gills * sin(extent * PI * 2) * smooth((slit + 0.94) / 1.45)
     const keel = tiger
-      ? 0.015 * smooth((-0.78 - x) / 0.41) * smooth((x + 1.486) / 0.14) * Math.exp(-abs(d) * 15)
+      ? 0.017 * smooth((-0.755 - x) / 0.33) * smooth((x + 1.42) / 0.17) * Math.exp(-abs(d) * 17)
       : 0
     const ridge = tiger
-      ? 0.021 * smooth((0.126 - x) / 0.24) * smooth((x + 1.02) / 0.34) * Math.exp(-abs(lateral) * 19)
+      ? 0.014 * smooth((0.156 - x) / 0.25) * smooth((x + 0.97) / 0.29) * Math.exp(-abs(lateral) * 18)
       : 0
-    const recess = 0.042 * smooth((x - 1.412) / 0.19) * smooth((1.89 - x) / 0.09) * smooth((-d - 0.64) / 0.21)
-    const y = cy + (d > 0 ? h * d + ridge : -b * (-d) ** (1 - 0.76 * flat) + recess)
-    // Sculpt the bony orbit and the crease that trails each mouth corner.
-    const orbital = Math.hypot((x - socketX) / 0.044, (y - socketY - 0.004) / 0.031) / iris
-    const rim = Math.exp(-((orbital - 1.18) ** 2) * 7)
-    const socket = Math.exp(-(orbital ** 2) * 1.4)
-    const furrow =
-      smooth((x - (tiger ? 1.352 : 1.437)) / 0.066) *
-      smooth((1.601 - x) / 0.055) *
-      Math.exp(-abs(y + 0.151 - 0.271 * (x - 1.428)) * 156)
-    const z = (w + keel + 0.005 * rim - 0.011 * socket - 0.007 * furrow) * lateral * (1 - 0.029 * channel)
+    const mouth = aperture(x)
+    const inner = d < 0 && mouth > 0 ? mouth - abs(w * lateral) : -1
+    const palate = inner * smooth((x - 1.534) / 0.061)
+    let y = cy + (d > 0 ? h * d + ridge : b * d)
+    if (d < 0 && x > 1.33) {
+      const blend = smooth((x - 1.33) / 0.184) * smooth((1.89 - x) / 0.044)
+      const edge = cy + (edgeY(x) - cy) * min(1, (-d / Math.sqrt(1 - (mouth / w) ** 2)) ** 0.86)
+      y += (edge - y) * blend + 0.073 * smooth(palate / 0.124)
+    }
+    const orbital = Math.hypot((x - socketX) / 0.041, (y - socketY) / 0.033) / iris
+    const rim = Math.exp(-((orbital - 1.16) ** 2) * 6.72)
+    const socket = Math.exp(-(orbital ** 2) * 1.17)
+    const crease =
+      smooth((x - (tiger ? 1.391 : 1.5)) / 0.048) *
+      smooth((1.666 - x) / 0.071) *
+      Math.exp(-abs(y + 0.137 - 0.143 * (x - 1.536)) * 148)
+    const girdle = Math.exp(-(((x - 0.846) / 0.275) ** 2 + ((y + 0.182) / 0.075) ** 2))
+    const z =
+      (w + keel + 0.004 * rim - 0.009 * socket - 0.008 * crease + 0.027 * girdle) *
+      lateral *
+      (1 - 0.022 * channel + 0.009 * gillRim)
+    const face = smooth((x - 1.19) / 0.503)
     const demarcation =
-      -0.312 -
-      0.063 * smooth((x - 1.13) * 4) +
-      0.036 * sin(13 * x) +
-      0.012 * sin(45 * x) +
-      0.011 * sin(117 * x)
+      -0.332 -
+      0.063 * sin(x * 6.8) -
+      0.041 * face +
+      0.129 * smooth((x - 1.428) / 0.417) +
+      0.024 * sin(25 * x) +
+      0.019 * sin(83 * x) +
+      0.007 * cos(137 * x)
+    // Fade from local angle to physical height on the rounded tip. The
+    // colour boundary must not pinch where all the rings meet.
+    const latitude = T.MathUtils.lerp(d, (y + 0.067) / 0.057, smooth((x - 1.92) / 0.064))
+    const pigment =
+      smooth((demarcation + 0.177 - latitude) / ((tiger ? 0.244 : 0.505) - 0.072 * face)) *
+      smooth((x + 1.36) / 0.612)
     const color = flank
       .clone()
-      .lerp(back, smooth((d + 0.043) * 1.19))
-      .lerp(belly, smooth((demarcation + 0.063 - d) / 0.29))
-    const line = smooth(1 - abs(d - 0.146 - 0.043 * sin(4 * x)) / 0.039) * smooth((1.26 - x) / 0.45)
-    color.multiplyScalar(1 - 0.59 * socket - 0.45 * furrow - 0.792 * channel + 0.12 * line)
+      .lerp(back, min(1, smooth((latitude + 0.158) * 1.34) + 0.437 * smooth((-x - 0.946) / 0.29)))
+      .lerp(belly, pigment)
+      .lerp(rimColor, rim * 0.34)
+      .lerp(mucosa, smooth((palate - 0.002) / 0.013))
+      .lerp(throat, smooth((palate - 0.004) / 0.053))
+    const line = smooth(1 - abs(d - 0.097 - 0.091 * sin(3.47 * x)) / 0.044) * smooth((1.19 - x) / 0.43)
+    color.multiplyScalar(
+      1 - 0.76 * socket - 0.54 * crease - 0.38 * girdle - 0.814 * channel + 0.13 * line + 0.132 * gillRim
+    )
     const skin = axis(x)
-    if (gills) skin.push(lateral < 0 ? ids.GillL : ids.GillR, gills * (1 - 0.89 * channel))
-    return [x, y, z, color, skin]
+    if (gills) skin.push(lateral < 0 ? ids.GillL : ids.GillR, gills * (1 - 0.86 * channel))
+    return [x, y, z, color, skin, Math.asin(T.MathUtils.clamp(latitude, -1, 1)), 1]
   })
   // Each foil section is [span, leading edge, trailing edge, thickness].
   // The tips lose thickness progressively. Pelvic fins sit low and the
@@ -280,28 +383,32 @@ export function requiemModel(id) {
       39,
       26,
       (t, r) => {
-        const [span, front, rear, thick] = profile(rows, t)
+        const [station, front, rear, thick] = profile(rows, t)
+        const span = pectoral ? station * 0.927 : station
         const chord = (1 + cos(r)) * 0.5
         const x = rear + (front - rear) * chord
         const shell = sin(r) * thick * (0.55 + 0.69 * chord)
+        const u = smooth((station - 0.137) / 0.827)
         const y = side
-          ? (pectoral ? -0.185 - 0.085 * t - 0.117 * t * t + 0.036 * (1 - chord) * t : -0.09 - 0.124 * t) +
-            shell
+          ? (pectoral
+              ? -0.139 - 0.136 * (span - 0.125) - 0.254 * u + 0.22 * (1 - chord) * u * (front - rear)
+              : -0.124 - 0.742 * span) + shell
           : span
         const z = side ? span * side : shell
-        const color = back.clone().lerp(flank, 0.48 - 0.27 * t)
-        if (side) color.lerp(belly, smooth(0.25 - sin(r)) * 0.87)
+        const color = back.clone().lerp(flank, 0.17 - 0.134 * t)
+        if (side) color.lerp(belly, smooth(-0.14 - sin(r)) * (0.37 - 0.32 * t))
         if (down) color.lerp(belly, 0.52 * (1 - smooth(t)))
-        if (tail) color.lerp(flank, 0.56 * smooth(0.22 - span))
+        if (tail) color.lerp(flank, 0.39 * smooth(0.22 - span))
+        if (pectoral) color.multiplyScalar(0.81 + 0.19 * smooth((span - 0.21) / 0.179))
         color.multiplyScalar(
-          (0.77 + 0.25 * chord) * (1 - 0.25 * smooth((t - 0.82) * 6)) + 0.03 * sin(chord * 73)
+          (0.712 + 0.24 * chord) * (1 - 0.25 * smooth((t - 0.82) * 6)) + 0.019 * sin(chord * 73)
         )
         let skin
         if (pectoral) skin = [ids.Chest, side < 0 ? ids.FinL : ids.FinR, smooth(t * 3.3)]
-        else if (tail) skin = axis(-1.297 - 0.39 * abs(span))
+        else if (tail) skin = axis(-1.151 - 0.672 * abs(span))
         else if (x > 0) skin = axis(0.35 + (x - 0.35) * (1 - smooth(t * 1.96)))
         else skin = axis(x + 0.071 * t)
-        return [x, y, z, color, skin]
+        return [x, y, z, color, skin, t, tail ? 0.62 : pectoral ? 0.32 : 0.22]
       },
       side ? side > 0 : down
     )
@@ -309,86 +416,127 @@ export function requiemModel(id) {
   fin(
     tiger
       ? [
-          [0.129, 0.71, -0.19, 0.026],
-          [0.25, 0.637, -0.16, 0.051],
-          [0.348, 0.516, -0.022, 0.046],
-          [0.471, 0.397, 0.077, 0.038],
-          [0.591, 0.269, 0.085, 0.023],
-          [0.662, 0.173, 0.054, 0.012],
-          [0.72, 0.051, 0.05, 0.0001],
+          [0.204, 0.812, -0.045, 0.035],
+          [0.277, 0.714, 0.013, 0.034],
+          [0.307, 0.631, 0.087, 0.039],
+          [0.389, 0.511, 0.173, 0.037],
+          [0.497, 0.395, 0.181, 0.029],
+          [0.552, 0.324, 0.179, 0.019],
+          [0.61, 0.24, 0.185, 0.012],
+          [0.626, 0.192, 0.191, 0.0003],
         ]
       : [
-          [0.222, 0.917, -0.045, 0.029],
-          [0.351, 0.736, 0.015, 0.061],
-          [0.461, 0.626, 0.154, 0.05],
-          [0.598, 0.501, 0.224, 0.038],
-          [0.716, 0.39, 0.217, 0.025],
-          [0.799, 0.292, 0.191, 0.014],
-          [0.852, 0.18, 0.179, 0.0002],
+          [0.24, 0.967, 0.026, 0.032],
+          [0.337, 0.878, 0.089, 0.051],
+          [0.385, 0.771, 0.158, 0.052],
+          [0.442, 0.698, 0.216, 0.046],
+          [0.511, 0.633, 0.246, 0.039],
+          [0.637, 0.525, 0.293, 0.027],
+          [0.727, 0.425, 0.308, 0.016],
+          [0.751, 0.358, 0.319, 0.007],
+          [0.746, 0.33, 0.328, 0.0003],
         ]
   )
-  fin([
-    [0.057, -0.61, -1.142, 0.019],
-    [0.109, -0.713, -1.111, 0.025],
-    [0.158, -0.779, -0.955, 0.022],
-    [0.231, -0.845, -0.925, 0.013],
-    [0.274, -0.924, -0.925, 0.0002],
-  ])
+  fin(
+    tiger
+      ? [
+          [0.082, -0.587, -1.092, 0.014],
+          [0.119, -0.654, -0.982, 0.027],
+          [0.164, -0.736, -0.895, 0.019],
+          [0.219, -0.812, -0.861, 0.013],
+          [0.239, -0.844, -0.845, 0.0003],
+        ]
+      : [
+          [0.077, -0.456, -1.034, 0.022],
+          [0.147, -0.554, -0.969, 0.032],
+          [0.201, -0.654, -0.862, 0.023],
+          [0.258, -0.737, -0.826, 0.016],
+          [0.281, -0.808, -0.809, 0.0004],
+        ]
+  )
   fin(
     [
-      [-0.053, -0.712, -1.099, 0.021],
-      [-0.1, -0.763, -1.07, 0.02],
-      [-0.149, -0.817, -0.953, 0.015],
-      [-0.21, -0.919, -0.965, 0.011],
-      [-0.23, -0.982, -0.983, 0.0001],
+      [-0.037, -0.602, -0.982, 0.021],
+      [-0.099, -0.648, -0.917, 0.023],
+      [-0.161, -0.707, -0.843, 0.016],
+      [-0.197, -0.784, -0.85, 0.01],
+      [-0.205, -0.869, -0.87, 0.0001],
     ],
     0,
     true
   )
-  // Heterocercal tail, with a subterminal notch and distinct free tip.
-  const fork = [
-    [-0.378, -1.768, -1.769, 0.0002],
-    [-0.342, -1.678, -1.75, 0.01],
-    [-0.21, -1.532, -1.681, 0.025],
-    [-0.1, -1.423, -1.617, 0.032],
-    [-0.046, -1.349, -1.616, 0.04],
-    [0.025, -1.29, -1.671, 0.046],
-    [0.118, -1.392, -1.763, 0.043],
-    [0.224, -1.526, -1.843, 0.036],
-    [0.331, -1.648, -1.925, 0.027],
-    [0.412, -1.744, -1.949, 0.02],
-    [0.443, -1.781, -1.927, 0.018],
-    [0.466, -1.817, -2.011, 0.016],
-    [0.536, -1.915, -2.056, 0.011],
-    [0.624, -2.08, -2.081, 0.0002],
-  ]
-  if (tiger)
-    for (const section of fork) {
-      const extension = smooth(section[0] / 0.68)
-      section[1] -= 0.124 * extension
-      section[2] -= 0.118 * extension
-      section[0] += 0.055 * extension
-    }
-  fin(fork, 0, false, false, true)
+  // Broad lower lobe sweeping forward at the fork, extended dorsal lobe
+  // and small flexible free tip behind the subterminal notch.
+  fin(
+    tiger
+      ? [
+          [-0.376, -1.59, -1.591, 0.0003],
+          [-0.327, -1.461, -1.558, 0.012],
+          [-0.217, -1.32, -1.478, 0.023],
+          [-0.124, -1.244, -1.445, 0.036],
+          [-0.059, -1.178, -1.447, 0.048],
+          [0.016, -1.116, -1.515, 0.054],
+          [0.084, -1.154, -1.637, 0.049],
+          [0.164, -1.286, -1.74, 0.041],
+          [0.253, -1.438, -1.851, 0.034],
+          [0.342, -1.613, -1.961, 0.025],
+          [0.397, -1.716, -1.986, 0.018],
+          [0.426, -1.772, -1.961, 0.013],
+          [0.443, -1.813, -2.064, 0.011],
+          [0.502, -1.922, -2.103, 0.008],
+          [0.577, -2.064, -2.16, 0.004],
+          [0.642, -2.196, -2.197, 0.0003],
+        ]
+      : [
+          [-0.435, -1.535, -1.536, 0.0002],
+          [-0.412, -1.444, -1.522, 0.011],
+          [-0.323, -1.334, -1.501, 0.017],
+          [-0.211, -1.23, -1.451, 0.025],
+          [-0.101, -1.174, -1.414, 0.032],
+          [-0.053, -1.105, -1.426, 0.043],
+          [0.022, -1.056, -1.495, 0.057],
+          [0.117, -1.15, -1.63, 0.044],
+          [0.198, -1.266, -1.721, 0.035],
+          [0.321, -1.452, -1.834, 0.029],
+          [0.411, -1.591, -1.914, 0.02],
+          [0.453, -1.655, -1.905, 0.015],
+          [0.468, -1.686, -1.888, 0.014],
+          [0.48, -1.715, -1.986, 0.012],
+          [0.53, -1.803, -2.006, 0.011],
+          [0.599, -1.951, -2.046, 0.006],
+          [0.648, -2.061, -2.08, 0.002],
+          [0.651, -2.08, -2.081, 0.0001],
+        ],
+    0,
+    false,
+    false,
+    true
+  )
   for (const side of sides) {
     fin(
       tiger
         ? [
-            [0.137, 1.133, 0.414, 0.033],
-            [0.289, 1.027, 0.418, 0.048],
-            [0.47, 0.855, 0.493, 0.041],
-            [0.691, 0.628, 0.358, 0.023],
-            [0.893, 0.336, 0.19, 0.013],
-            [0.981, 0.104, 0.103, 0.0002],
+            [0.094, 1.2, 0.473, 0.046],
+            [0.198, 1.127, 0.472, 0.061],
+            [0.303, 1.082, 0.58, 0.058],
+            [0.417, 1.006, 0.633, 0.051],
+            [0.58, 0.862, 0.546, 0.034],
+            [0.704, 0.697, 0.425, 0.026],
+            [0.815, 0.522, 0.309, 0.013],
+            [0.871, 0.368, 0.234, 0.007],
+            [0.894, 0.193, 0.192, 0.0002],
           ]
         : [
-            [0.145, 1.104, 0.402, 0.042],
-            [0.28, 1.027, 0.391, 0.055],
-            [0.406, 0.939, 0.446, 0.047],
-            [0.58, 0.791, 0.383, 0.037],
-            [0.794, 0.54, 0.23, 0.025],
-            [0.969, 0.288, 0.143, 0.013],
-            [1.031, 0.111, 0.11, 0.0002],
+            [0.137, 1.158, 0.423, 0.048],
+            [0.247, 1.092, 0.43, 0.06],
+            [0.347, 1.041, 0.486, 0.056],
+            [0.443, 0.989, 0.475, 0.049],
+            [0.583, 0.89, 0.43, 0.043],
+            [0.723, 0.768, 0.364, 0.032],
+            [0.823, 0.646, 0.308, 0.024],
+            [0.898, 0.509, 0.257, 0.014],
+            [0.941, 0.367, 0.223, 0.007],
+            [0.958, 0.223, 0.222, 0.0002],
           ],
       side,
       false,
@@ -396,89 +544,124 @@ export function requiemModel(id) {
     )
     fin(
       [
-        [0.021, -0.199, -0.739, 0.022],
-        [0.124, -0.25, -0.687, 0.026],
-        [0.212, -0.366, -0.537, 0.016],
-        [0.259, -0.528, -0.549, 0.007],
-        [0.264, -0.56, -0.561, 0.0001],
+        [0.024, 0.116, -0.421, 0.023],
+        [0.125, 0.011, -0.377, 0.031],
+        [0.185, -0.106, -0.311, 0.023],
+        [0.241, -0.194, -0.306, 0.017],
+        [0.284, -0.307, -0.326, 0.001],
       ],
       side
     )
   }
-  const skull = rigid(ids.Skull),
-    jaw = rigid(ids.Jaw)
-  const mucosa = new T.Color(0x744039)
-  const throat = new T.Color(0x361718)
-  // From the roof and floor of the mouth out across the gum ridges,
-  // around both lips and back under the chin. Both surfaces share
-  // their arch with the teeth. The lip corners turn slightly downward.
-  const upperRows = [
-    [0, -0.117, 0.02],
-    [0.46, -0.126, 0.07],
-    [0.69, -0.133, 0.16],
-    [0.81, -0.133, 0.29],
-    [0.89, -0.14, 0.51],
-    [0.934, -0.15, 0.67],
-    [0.972, -0.154, 0.75],
-    [1, -0.152, 0.86],
-    [1.048, -0.146, 0.976],
-    [1.082, -0.121, 1],
-    [1.092, -0.042, 1],
+  const skull = rigid(ids.Skull)
+  const jaw = rigid(ids.Jaw)
+  const ventralStart = pos.length / 3
+  // Floor of the mouth, gum, labial edge and chin. Behind the corners the
+  // mandible grades back into the throat and stays attached when opened.
+  const chin = [
+    [0, -0.031, 0.03, 0],
+    [0.385, -0.029, 0.073, 0],
+    [0.718, -0.027, 0.213, 0],
+    [0.856, -0.024, 0.355, 0],
+    [0.918, -0.018, 0.481, 0],
+    [0.969, -0.004, 0.681, 0],
+    [0.993, -0.003, 0.815, 0],
+    [1, -0.009, 0.968, 0.041],
+    [0.968, -0.018, 1, 0.357],
+    [0.856, -0.019, 1, 0.596],
+    [0.644, -0.018, 1, 0.836],
+    [0.337, -0.018, 1, 0.963],
+    [0, -0.018, 1, 1],
   ]
-  const lowerRows = [
-    [0, -0.194, 0.09],
-    [0.432, -0.182, 0.29],
-    [0.711, -0.182, 0.47],
-    [0.87, -0.184, 0.53],
-    [0.944, -0.177, 0.69],
-    [0.978, -0.169, 0.76],
-    [0.994, -0.171, 0.86],
-    [1, -0.184, 0.989],
-    [0.968, -0.211, 1],
-    [0.882, -0.235, 1],
-    [0.692, -0.258, 1],
-    [0.431, -0.274, 1],
-    [0.167, -0.28, 1],
-    [0, -0.281, 1],
-  ]
-  function arch(upper, r, u = 1) {
-    const forward = cos(r)
-    const x = 1.527 + (forward > 0 ? (upper ? 0.328 : 0.317) : 0.411) * u * forward
-    const z =
-      (upper ? 0.228 : 0.221) * sin(r) * u * headWidth * (0.68 + 0.32 * smooth((forward + 0.194) / 0.817))
-    const corner = -0.036 * (1 - smooth((forward + 0.07) / 1.04))
-    return [x, z, corner]
+  loft(
+    47,
+    112,
+    (t, r) => {
+      const [u, offset, albedo, turn] = profile(chin, t)
+      const x = hinge + (reach - 0.006) * u * cos(r)
+      const z = halfWidth * u * sin(r) * (0.971 - 0.157 * smooth((hinge + 0.038 - x) / 0.17))
+      const lower =
+        -0.273 + 0.072 * smooth((x - 1.19) / 0.705) + (tiger ? 0.019 : 0) + 0.038 * (z / halfWidth) ** 2
+      const lip =
+        -muzzle +
+        0.007 * smooth((x - hinge + 0.012) / reach) +
+        offset +
+        0.026 * smooth((hinge + 0.024 - x) / 0.135)
+      const y = lip + (lower - lip) * min(1, turn * (1 + 0.494 * smooth((hinge - x) / 0.166)))
+      const shade = 0.213 * (1 - turn) * smooth((1.783 - x) / 0.34)
+      const pigment = belly.clone().lerp(flank, shade)
+      const color = throat
+        .clone()
+        .lerp(mucosa, smooth(albedo * 1.91))
+        .lerp(pigment, smooth((albedo - 0.707) / 0.193))
+        .multiplyScalar(
+          (1 - 0.84 * Math.exp(-abs(albedo - 0.806) * 8)) * (0.56 + 0.44 * smooth(turn / 0.363))
+        )
+      if (turn > 0.02)
+        color.lerp(belly, 0.82 * smooth((hinge + 0.019 - x) / 0.081) * smooth((turn - 0.02) / 0.14))
+      return [x, y, z, color, [ids.Neck, ids.Jaw, smooth((x - 1.317) / 0.251)]]
+    },
+    true
+  )
+  const ventralEnd = pos.length / 3
+  // Striated palatal tissue and the flexible corners of the jaws.
+  loft(
+    31,
+    72,
+    (t, r) => {
+      const fold = sin(PI * t),
+        inner = (1 + cos(r)) * 0.5
+      const x = hinge + 0.009 + 0.092 * cos(r) - 0.069 * fold * inner
+      const y = -0.082 - 0.089 * t
+      const z = sin(r) * (halfWidth - 0.022 - 0.021 * inner - 0.013 * fold - 0.041 * t)
+      const c = throat
+        .clone()
+        .lerp(mucosa, 0.38 * abs(sin(r)))
+        .lerp(belly, smooth((hinge + 0.042 - x) * 15) * smooth((abs(sin(r)) - 0.63) * 3))
+        .multiplyScalar(0.76 - 0.31 * fold + 0.067 * sin(24 * t))
+      return [x, y, z, c, [ids.Skull, ids.Jaw, t]]
+    },
+    true
+  )
+  const enamel = new T.Color(0xe8debe)
+  for (const upper of [true, false]) {
+    const skin = upper ? skull : jaw
+    const sign = upper ? 1 : -1
+    for (let i = 0; i < 28; i++) {
+      const angle = (i + (upper ? 0.27 : 0.72) - 14) * 0.091
+      const x = hinge + (reach - (upper ? 0.011 : 0.024)) * cos(angle)
+      const z = (halfWidth - (upper ? 0.011 : 0.024)) * sin(angle)
+      const y = edgeY(x) + (upper ? 0.005 : -0.018)
+      const size = 0.013 + 0.016 * cos(angle) + 0.002 * cos(2.41 * i)
+      loft(
+        9,
+        10,
+        (t, r) => {
+          // Broad, rearward hooking tiger crowns. The bull's upper teeth
+          // are triangular with a narrow lower row.
+          const hook = tiger ? 0.015 * Math.sign(angle) * t * t : 0.007 * sin(angle) * t
+          const width = (upper || tiger ? 0.0125 : 0.0095) * (1 - t) * sin(r) + hook
+          const depth = 0.008 * t - 0.005 * (1 - t) * cos(r)
+          const color = mucosa
+            .clone()
+            .lerp(enamel, smooth(t * 4.15))
+            .multiplyScalar(0.41 + 0.21 * cos(angle))
+          return [
+            x - width * sin(angle) - depth * cos(angle),
+            y + sign * (0.003 - size * t),
+            z + width * cos(angle) - depth * sin(angle),
+            color,
+            skin,
+          ]
+        },
+        upper
+      )
+    }
   }
-  for (const upper of [false, true]) {
-    loft(
-      57,
-      96,
-      (t, r) => {
-        const [u, y, albedo] = profile(upper ? upperRows : lowerRows, t)
-        const [x, z, c] = arch(upper, r, u)
-        const shade = smooth((1.82 - x) / 0.37) * smooth((y + 0.264) / 0.159)
-        const pigment = belly.clone().lerp(flank, shade * 0.54)
-        const color = throat
-          .clone()
-          .lerp(mucosa, smooth(albedo * 1.79))
-          .lerp(pigment, smooth((albedo - 0.72) / 0.195))
-          .multiplyScalar(1 - 0.764 * Math.exp(-abs(albedo - 0.805) * 9))
-        const skin = upper ? axis(x) : [ids.Neck, ids.Jaw, smooth((x - 1.311) / 0.245)]
-        const throatBlend = upper ? 0 : smooth((t - 0.545) / 0.242)
-        const rear = smooth((1.66 - x) / 0.39)
-        const height =
-          y + c * u * u + 0.003 * rear - (tiger ? 0.0 : 0.029) * rear * throatBlend + 0.004 * (upper ? -1 : 1)
-        return [x, height, z * (1 + 0.29 * rear * throatBlend), color, skin]
-      },
-      !upper
-    )
-  }
-  // Oval aligned to a curved surface. Positive sweep turns its normal
-  // towards the tip of the snout.
   function oval(x, y, z, w, h, d, color, sweep = 0) {
     const c = new T.Color(color)
     const a = sweep * Math.sign(z)
-    loft(16, 24, (t, r) => {
+    loft(14, 24, (t, r) => {
       const u = -w * cos(t * PI),
         v = d * sin(t * PI) * cos(r)
       return [
@@ -490,91 +673,95 @@ export function requiemModel(id) {
       ]
     })
   }
-  loft(
-    24,
-    52,
-    (t, r) => {
-      const fold = sin(PI * t),
-        inner = (1 + cos(r)) * 0.5
-      const x = 1.601 + 0.098 * cos(r) - 0.053 * fold * inner
-      const y = -0.098 - 0.126 * t
-      const z = sin(r) * (0.181 - 0.025 * inner - 0.008 * fold) * headWidth
-      const c = throat
-        .clone()
-        .lerp(mucosa, 0.52 * abs(sin(r)))
-        .lerp(belly, smooth((1.635 - x) * 15) * smooth((abs(sin(r)) - 0.63) * 3))
-        .multiplyScalar(0.76 - 0.25 * fold + 0.053 * sin(26 * t))
-      return [x, y, z, c, [ids.Skull, ids.Jaw, t]]
-    },
-    true
-  )
-  const enamel = new T.Color(0xf3ead2)
-  for (const upper of [true, false]) {
-    const skin = upper ? skull : jaw
-    const sign = upper ? 1 : -1
-    // Recessed staggered rows. The bull has upright triangular crowns
-    // and narrower lower teeth. Tiger cusps hook toward the commissure.
-    for (let i = 0; i < 28; i++) {
-      const r = (i + (upper ? 0.27 : 0.72) - 14) * 0.092
-      const [x, z, corner] = arch(upper, r)
-      const y = (upper ? -0.145 : -0.179) + corner
-      const size = 0.013 + 0.016 * cos(r) + 0.002 * cos(2.41 * i)
-      loft(
-        8,
-        10,
-        (t, u) => {
-          const hook = tiger ? 0.014 * Math.sign(r) * t * t : 0.005 * sin(r) * t
-          const width = (upper || tiger ? 0.016 : 0.012) * (1 - t) * sin(u) + hook
-          const depth = 0.026 + 0.007 * t - 0.006 * (1 - t) * cos(u)
-          const c = mucosa
-            .clone()
-            .lerp(enamel, smooth(t * 3.4))
-            .multiplyScalar(0.34 + 0.19 * cos(r))
-          return [
-            x - width * sin(r) - depth * cos(r),
-            y + sign * (0.005 - size * t),
-            z + width * cos(r) - depth * sin(r),
-            c,
-            skin,
-          ]
-        },
-        upper
-      )
-    }
-  }
   for (const side of sides) {
-    // Sockets, limbal ring, iris, pupil and a tiny corneal reflection.
-    const centre = tiger ? 0.27 : 0.255
-    const sweep = tiger ? 0.179 : 0.218
-    function eye(u, v, d, w, h, t, color) {
-      oval(
-        socketX + u * iris,
-        socketY + v * iris,
-        (centre + d * iris) * side,
-        w * iris,
-        h * iris,
-        t * iris,
-        color,
-        sweep
-      )
-    }
-    eye(0.001, 0, -0.005, 0.035, 0.027, 0.012, 0x1e2727)
-    eye(0.002, 0, 0.001, 0.024, 0.022, 0.009, 0x685e46)
-    eye(0.004, 0.001, 0.004, 0.0195, 0.0186, 0.009, 0x070e11)
-    eye(0.01, 0.009, 0.011, 0.003, 0.002, 0.002, 0xcfefeb)
-    eye(-0.001, 0.009, 0.011, 0.0016, 0.0016, 0.001, 0xaedad9)
-    if (tiger) oval(1.563, 0.03, side * 0.285, 0.013, 0.005, 0.005, 0x444942, 0.035)
-    const nares = tiger ? 0.177 : 0.16
-    oval(1.909, -0.095, side * nares, 0.031, 0.012, 0.008, 0x98917f, 0.73)
-    oval(1.912, -0.096, side * (nares + 0.004), 0.025, 0.006, 0.006, 0x242524, 0.73)
-    oval(1.904, -0.101, side * (nares + 0.013), 0.013, 0.006, 0.005, 0xd7d3c2, 0.73)
+    const centre = tiger ? 0.2413 : 0.2062
+    const sweep = tiger ? 0.184 : 0.225
+    // Dark limbal crescent, striated iris and cornea. The reflective
+    // highlight is recessed beneath the heavier upper eyelid.
+    loft(
+      23,
+      52,
+      (t, a) => {
+        const radius = sin(0.5 * PI * t)
+        const u = 0.031 * radius * cos(a) * iris
+        const v = 0.027 * radius * sin(a) * iris
+        const depth = (0.009 - 0.014 * radius * radius) * iris - 0.002 * radius * max(0, sin(a))
+        const c = new T.Color(0x03080b)
+          .lerp(new T.Color(tiger ? 0x706f5a : 0x968361), smooth((radius - 0.664) * 13))
+          .multiplyScalar((0.81 + 0.16 * sin(57 * a) + 0.075 * cos(47 * a)) * (1 - 0.62 * smooth(sin(a))))
+          .lerp(new T.Color(0x1d2524), smooth((radius - 0.779) * 9))
+        return [
+          socketX + u * cos(sweep) + depth * sin(sweep),
+          socketY + v,
+          side * (centre - u * sin(sweep) + depth * cos(sweep)),
+          c,
+          skull,
+        ]
+      },
+      side < 0
+    )
+    oval(
+      socketX + 0.009 * iris,
+      socketY + 0.009 * iris,
+      side * (centre + 0.0053 * iris),
+      0.003,
+      0.0024,
+      0.002,
+      0xe7f5f9,
+      sweep
+    )
+    if (tiger) oval(1.594, 0.006, side * 0.25, 0.013, 0.006, 0.006, 0x313335, 0.073)
+    const nares = tiger ? 0.166 : 0.106
+    oval(1.91, -0.099, side * nares, 0.025, 0.009, 0.006, 0x898a7c, 0.708)
+    oval(1.912, -0.1, side * (nares + 0.003), 0.024, 0.006, 0.006, 0x1d2021, 0.708)
+    oval(1.904, -0.104, side * (nares + 0.009), 0.014, 0.005, 0.005, 0xd1cfc1, 0.708)
   }
+  mesh.geometry.setAttribute('pigmentUV', new T.Float32BufferAttribute(pigmentUV, 2))
   mesh.geometry.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
   mesh.geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   mesh.geometry.setAttribute('skinIndex', new T.Uint16BufferAttribute(joints, 4))
   mesh.geometry.setAttribute('skinWeight', new T.Float32BufferAttribute(weights, 4))
   mesh.geometry.setIndex(index)
   mesh.geometry.computeVertexNormals()
+  // Blend the throat and lower snout normals at the jaw hinge. The actual
+  // vertices have different owners as the mouth opens, but the skin
+  // should still read as continuous over this tendon.
+  const { position, normal, color } = mesh.geometry.attributes
+  const n = new T.Vector3(),
+    surface = new T.Vector3()
+  for (let i = 0; i < ventralEnd; i++) {
+    const x = position.getX(i) / scale
+    const y = position.getY(i) / scale
+    const z = position.getZ(i) / scale
+    if (x > 1.949) {
+      surface.set(1, (y + 0.067) * 20, (tiger ? 3.9 : 9.5) * z).normalize()
+      n.fromBufferAttribute(normal, i).lerp(surface, smooth((x - 1.949) / 0.039)).normalize()
+      normal.setXYZ(i, n.x, n.y, n.z)
+    }
+    // The lower lip sits in shadow beneath the lip of the snout. Most
+    // of the tank light comes from the surface, so unoccluded upward
+    // normals here would make a bright white line at the closed bite.
+    if (i >= ventralStart && normal.getY(i) > -0.32) {
+      const shade = 1 - 0.61 * smooth((normal.getY(i) + 0.32) / 0.59) * smooth((x - hinge + 0.078) / 0.11)
+      color.setXYZ(i, color.getX(i) * shade, color.getY(i) * shade, color.getZ(i) * shade)
+    }
+    // Round the pectoral insertion into the shoulder musculature. The
+    // outer span stays free to sweep aft and trim during a bank.
+    if (x > 0.45 && x < 1.15 && abs(z) > 0.16 && abs(z) < 0.42 && pigmentUV[2 * i + 1] === 0.32) {
+      const shoulder = smooth((0.406 - abs(z)) / 0.182) * smooth((x - 0.457) / 0.15)
+      n.fromBufferAttribute(normal, i)
+      surface.set(0.167, -0.53, Math.sign(z)).normalize()
+      n.lerp(surface, 0.68 * shoulder).normalize()
+      normal.setXYZ(i, n.x, n.y, n.z)
+    }
+    if (x < 1.25 || x > 1.735 || y > -0.084) continue
+    const amount = smooth((x - 1.25) / 0.133) * smooth((1.735 - x) / 0.194) * smooth((-0.082 - y) / 0.041)
+    surface.set(0.205, (y + 0.025) / 0.209, z / 0.24).normalize()
+    n.fromBufferAttribute(normal, i)
+    if (i >= ventralStart && n.y > 0) continue
+    n.lerp(surface, 0.967 * amount).normalize()
+    normal.setXYZ(i, n.x, n.y, n.z)
+  }
   scene.add(mesh, body)
   scene.updateMatrixWorld(true)
   mesh.bind(new T.Skeleton(bones))

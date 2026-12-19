@@ -1,8 +1,8 @@
 import * as T from 'three'
 import { boardwalk, placard } from './boardwalk.js'
 import { climate } from './climate.js'
-import { smooth, extent } from './simulation.js'
-import { plant } from './botany.js'
+import { smooth, extent, ground } from './simulation.js'
+import { plant, wetlandPlants } from './botany.js'
 
 const { cos, sin, abs, PI, max } = Math
 const tau = 2 * PI
@@ -53,6 +53,7 @@ function atmosphere(random) {
         noiseMap: { value: tex },
         immersion: { value: 0 },
         haze: { value: new T.Color() },
+        mist: { value: 0 },
       },
       vertexShader: `
       varying vec3 direction;
@@ -64,7 +65,7 @@ function atmosphere(random) {
       fragmentShader: `
       varying vec3 direction;
       uniform sampler2D noiseMap;
-      uniform float clock; uniform vec4 weatherState;
+      uniform float clock, mist; uniform vec4 weatherState;
       uniform float immersion;
       uniform vec3 haze;
       float weather(vec2 uv){
@@ -92,9 +93,12 @@ function atmosphere(random) {
         c=mix(c,vec3(.38,.48,.55)*(.54+m),weatherState.y*.89);
         c*=mix(vec3(.017,.035,.1),vec3(1.),weatherState.x);
         c+=weatherState.z*vec3(1.5,.43,.12)*pow(1.-height,3.)*(.3+l);
-        c=mix(haze,c,smoothstep(0.,.25,height));
-        gl_FragColor=vec4(mix(c,haze,immersion),1.);
+        gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
+        // Fog is applied after tone mapping on the trees. Apply the same
+        // horizon colour here, carrying the mist higher above the canopy.
+        float clearAir=smoothstep(0.,.25+.69*mist,height)*(1.-.33*mist);
+        gl_FragColor.rgb=mix(haze,gl_FragColor.rgb,clearAir*(1.-immersion));
         #include <colorspace_fragment>
       }`,
     })
@@ -103,49 +107,33 @@ function atmosphere(random) {
   sky.renderOrder = 90
   return sky
 }
-// Shallow backwater beyond the mud shelf. Deform the edge of a horizontal
-// disc to make coves, then let tiny wave slopes break up the reflected sky.
-function backwater(parent) {
-  const shape = new T.CircleGeometry(1, 116)
-  const v = shape.attributes.position
-  for (let i = 1; i < v.count; i++) {
-    const a = Math.atan2(v.getY(i), v.getX(i))
-    const r = 1 + 0.093 * cos(5 * a) + 0.067 * sin(8 * a + 0.2) + 0.039 * cos(14 * a)
-    v.setXY(i, 8 * r * cos(a), 4.08 * r * sin(a))
+// Root the plants in the same sculpted basin used by the reflection shader.
+function backwater(h, add, rnd) {
+  for (const [x0, z0] of [
+    [-4, -11.7],
+    [4.6, -12.5],
+    [1.6, -15.45],
+  ]) {
+    for (let i = 0; i < 24; i++) {
+      const a = i * 2.4
+      const x = x0 + cos(a) * Math.sqrt(i) * 0.32,
+        z = z0 + sin(a) * Math.sqrt(i) * 0.23
+      if (ground(h, x, z) > -0.14) continue
+      const r = rnd(0.115, 0.21)
+      add('lily', x, -0.021 + rnd(0, 0.007), z, r, r, r * 0.9, a, rnd() > 0.57 ? 0x81944b : 0x538143)
+      if (i % 10 === 3) add('lotus', x, -0.01, z, r * 0.52, r * 0.55, r * 0.52, a, 0xffd9bc)
+    }
   }
-  shape.rotateX(-PI / 2)
-  const surface = new T.MeshStandardMaterial({
-    color: 0x244943,
-    roughness: 0.16,
-    metalness: 0.21,
-    transparent: true,
-    opacity: 0.87,
-    depthWrite: false,
-  })
-  const t = (parent.userData.ripple = { value: 0 })
-  surface.onBeforeCompile = (shader) => {
-    shader.uniforms.elapsed = t
-    shader.vertexShader =
-      'varying vec2 lake;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n lake=position.xz;')
-    shader.fragmentShader =
-      'varying vec2 lake; uniform float elapsed;\n' +
-      shader.fragmentShader.replace(
-        '#include <normal_fragment_begin>',
-        `
-      #include <normal_fragment_begin>
-      float u=lake.x*7. + lake.y*12.+elapsed*1.68;
-      float w=lake.y*19.-lake.x*3.-elapsed*2.2;
-      vec3 n=vec3(.011*cos(u)+.014*sin(w+cos(u)),1.,.022*sin(w)+.012*cos(lake.x*45.+w));
-      normal=normalize(mat3(viewMatrix)*n);
-      diffuseColor.a*=.77+.22*pow(1.-max(0.,dot(normal,normalize(vViewPosition))),3.);
-    `
-      )
+  for (let i = 0; i < 210; i++) {
+    const a = i * 2.4
+    const x = 7.57 * cos(a) - 0.66 + rnd(-0.76, 0.76),
+      z = -13.93 + sin(a) * 4.72 + rnd(-0.38, 0.38)
+    const y = ground(h, x, z)
+    if (y < -0.41 || z > -9.38) continue
+    const r = rnd(0.26, 0.86)
+    if (i % 3 === 0) add('stone', x, y - 0.054, z, r, r * rnd(0.18, 0.54), r * 0.72, a, 0x889086)
+    else add('blades', x, y - 0.05, z, r, r * (z > -12 ? 0.43 : 1.68), r, a, 0x9caa59)
   }
-  const mesh = new T.Mesh(shape, surface)
-  mesh.position.set(-0.9, 0.021, -13.13)
-  mesh.receiveShadow = true
-  parent.add(mesh)
 }
 export function specialGarden(parent, h, i, data, batch, random) {
   const { add, finish } = batch(parent, data)
@@ -160,7 +148,10 @@ export function specialGarden(parent, h, i, data, batch, random) {
   const dry = h.id === 'rockpython'
   const river = h.id === 'anaconda',
     bamboo = h.id === 'cobra'
-  if (river) backwater(parent)
+  if (river) {
+    wetlandPlants(data, h.id, random(812))
+    backwater(h, add, random(982))
+  }
   // Low cover along the glass, full-height understory at the sides. Keep
   // the central movement and strike area clear, including at either turn.
   const stone = dry ? 0xf1c493 : river ? 0x7d9382 : 0x938977
@@ -362,9 +353,15 @@ export function reserve(scene, campus, data, batch, random, layout) {
     if (!landscape.visible) return
     const u = sky.material.uniforms
     u.clock.value = time
-    u.weatherState.value.set(climate.day, climate.cloud, climate.warm, climate.east)
+    u.weatherState.value.set(
+      climate.day,
+      climate.cloud,
+      climate.warm * climate.day * (1 - 0.9 * climate.cloud),
+      climate.east
+    )
     u.immersion.value = immersion
     u.haze.value.copy(scene.fog.color)
+    u.mist.value = climate.fog
     for (const { group, x0, z0 } of tiles) group.visible = Math.hypot(x - x0, z - z0) < 82
   }
 }

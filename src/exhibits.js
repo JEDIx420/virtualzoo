@@ -2,7 +2,7 @@
 export const templates = [
   {
     id: 'crocodile',
-    live: ['Live fish', 'Live chicken'],
+    live: ['Live fish', 'Live chicken', 'Goat'],
     name: 'Saltwater crocodile',
     latin: 'Crocodylus porosus',
     place: 'Mangrove estuary',
@@ -16,7 +16,7 @@ export const templates = [
   },
   {
     id: 'tiger',
-    live: ['Deer', 'Live chicken'],
+    live: ['Deer', 'Live chicken', 'Goat'],
     name: 'Bengal tiger',
     latin: 'Panthera tigris tigris',
     place: 'Bamboo forest',
@@ -29,7 +29,7 @@ export const templates = [
   },
   {
     id: 'lion',
-    live: ['Deer', 'Live chicken'],
+    live: ['Deer', 'Live chicken', 'Goat'],
     name: 'African lion',
     latin: 'Panthera leo',
     place: 'Golden savanna',

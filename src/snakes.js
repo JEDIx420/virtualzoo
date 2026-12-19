@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { finishMeal } from './feeding.js'
 import { createSnakePrey } from './snakePrey.js'
 import { spine } from './snakeSkin.js'
 import { moveHead, trace, strikeSite, startTrail } from './snakeTrails.js'
@@ -44,7 +45,7 @@ const shape = {
   },
   cobra: {
     length: 6.4,
-    radius: 0.087,
+    radius: 0.078,
     size: 0.665,
     width: 0.51,
     speed: 0.72,
@@ -108,8 +109,7 @@ export function stepSnake(a, dt) {
     f.fullUntil = a.time + 13 + spec.offset
   }
   if (t >= done + 1.91) {
-    a.meal = null
-    a.meals++
+    finishMeal(a, m.food)
     return
   }
   const respond = smooth(m.clock, 0, 1.08) * (1 - smooth(t, done + 0.1, done + 1.91))
@@ -161,8 +161,16 @@ export function stepSnake(a, dt) {
   // Keep the skull high until the jaw has started closing around prey.
   a.y = max(a.y, spec.size * (0.088 + 0.244 * a.bite))
   const anchor = (cobra ? 0.35 : 0.331) * spec.size
-  const run = m.live ? 1 - smooth(m.clock, 0, strike - 0.046) : 0
-  const bend = 0.42 * sin(m.clock * 2.14) - 0.26
+  let run = m.live ? 1 - smooth(m.clock, 0, strike - 0.046) : 0
+  if (!cobra && !rat) {
+    // Two bounds, a listening pause, then four quicker bounds. Position
+    // and limb phase are sampled from the same flight/stance cycle.
+    const hops = 2 * smooth(m.clock, 0.05, 1.19) + 4 * smooth(m.clock, 1.54, 3.46)
+    m.hops = hops
+    const settle = Math.floor(hops)
+    if (m.live) run = 1 - (settle + smooth(hops - settle, 0.13, 0.87)) / 6
+  }
+  const bend = 0.34 * sin((1 - run) * 6.98) - 0.21
   m.x = site.x + anchor * cos(site.yaw) + run * site.entrance
   m.y = height - (m.live || cobra ? 0 : rat ? 0.046 : 0.061)
   m.z = site.z + anchor * sin(site.yaw) + run * bend
@@ -218,23 +226,30 @@ function body(root, h, spec) {
   const cobra = h.id === 'cobra'
   const { length, radius, size } = spec
   const { deform, path, mesh } = spine(root, h.id, length)
-  const guides = Array.from({ length: 62 }, V)
+  const guides = Array.from({ length: 76 }, V)
+  const smoothed = guides.map(V)
   const arc = new T.CatmullRomCurve3(guides)
-  arc.arcLengthDivisions = 310
+  arc.arcLengthDivisions = 430
   const profile = { w: 0.1, h: 0.1 }
   let state
   function section(s) {
     const u = s / length,
       f = state.feeding
-    const front = smooth(u, 0.013, cobra ? 0.27 : 0.39)
-    const neck = (cobra ? 0.083 : 0.089) * size
-    const taper = (1 - 0.29 * smooth(u, 0.51, 0.866)) * (1 - 0.996 * smooth(u, 0.77, 1.03))
+    const front = smooth(u, 0.006, cobra ? 0.313 : h.id === 'anaconda' ? 0.295 : 0.337)
+    const neck = (cobra ? 0.084 : 0.078) * size
+    const taper = (1 - 0.36 * smooth(u, 0.54, 0.912)) * (1 - 0.994 * smooth(u, cobra ? 0.694 : 0.799, 1.02))
+    const recruitment = (f.drive || 0) * sin(Math.PI * u) * sin((f.wave || 0) * 2.9 - s * 5.8)
+    const shorten = 1 + 0.046 * recruitment
     const breathing = 1 + 0.019 * sin(state.time * 1.92 - s * 0.67) * sin(u * PI)
     const pulse = Math.exp(-((s - (0.03 + 2.44 * f.swallowed)) ** 2) / 0.119)
-    const width = taper * mix(neck, radius, front) * breathing + 0.052 * f.gulp * pulse
-    const flare = cobra ? smooth(s, 0.055, 0.38) * (1 - smooth(s, 0.41, 1.03)) * f.hood : 0
-    profile.w = width + 0.121 * flare
-    profile.h = width * (0.886 - 0.23 * flare)
+    const width = taper * mix(neck, radius, front) * breathing * shorten + 0.052 * f.gulp * pulse
+    const flare = cobra ? smooth(s, 0.066, 0.36) * (1 - smooth(s, 0.47, 1.11)) * f.hood : 0
+    profile.w = width + 0.137 * flare
+    profile.h = width * (0.874 - 0.21 * flare - 0.026 * recruitment)
+    // Each active belly segment briefly grips, then catches up with
+    // the skeleton. The upper scales remain fixed to the dorsal surface.
+    profile.grip = 0.012 * (f.drive || 0) * sin((f.wave || 0) * 4.2 - s * 8.6) * smooth(s, 0.16, 0.71)
+    profile.flare = flare
     return profile
   }
   // Project a soft contact strip under the whole body instead of pinning
@@ -253,27 +268,47 @@ function body(root, h, spec) {
     const erect = cobra ? smooth(a.y, 0.23, 1.25) : 0
     for (let i = 0; i < guides.length - 2; i++) {
       const g = guides[i + 2]
-      const d = 0.32 + 0.31 * i
-      const neck = 1 - smooth(d, 0.08, 1.47)
+      const d = 0.269 + 0.259 * i
+      const neck = 1 - smooth(d, 0.081, 1.14 + 1.12 * erect)
       trace(g, a, a.distance - d)
       const bend =
-        0.043 * sin(t * 0.84 - 0.77 * d) * smooth(d, 0.1, 1.1) * (1 - smooth(d, 1.1, 3.5)) +
+        0.025 * sin(t * 0.64 - 0.69 * d) * smooth(d, 0.08, 0.52) * (1 - smooth(d, 0.94, 1.51)) +
+        0.059 *
+          f.drive *
+          sin(f.wave - 2.88 * d) *
+          smooth(d, 0.14, 1.18) *
+          (1 - smooth(d, 0.88 * length, length)) +
         f.brace * 0.31 * sin(d * 4) * smooth(d, 0.04, 0.65) * (1 - smooth(d, 1.1, 2.1))
-      const reach = (1 - 0.47 * erect) * d
+      // Ribs open behind a level projecting skull. A raised neck
+      // bends back towards its centre of support before meeting the soil.
+      const reach = mix(d, 0.201 + 0.139 * sin(2.91 * d) + 0.268 * d, erect)
       g.x = mix(g.x, a.x - reach * c, neck) - bend * s
       g.z = mix(g.z, a.z - reach * s, neck) + bend * c
-      g.y = a.y * (1 - smooth(d, 0.12, 1.38 + 0.46 * erect))
+      g.y = a.y * (1 - smooth(d, 0.087, 1.12 + 0.83 * erect))
       if (curl > 0 && i < coil.length) {
         const [x, y, z] = coil[i]
         const cross = smooth(i, 6, 8) * (1 - smooth(i, 12, 14))
         const wx = x * size + max(0, 0.09 * draw * Math.sign(x))
         const wz = z * (0.929 + 0.25 * draw) + 0.014 * sin(9 * t - 0.31 * i) * f.coil
-        const lift = y * size + 0.012 + cross * 0.35 * draw
+        const lift = y * size + 0.012 + cross * 0.29 * draw
         const weight = curl * (1 - smooth(i, 12, 23))
         g.x = mix(g.x, head.x + wx * c - wz * s, weight)
         g.y = mix(g.y, lift, weight)
         g.z = mix(g.z, head.z + wx * s + wz * c, weight)
       }
+    }
+    // Curvature falls away gradually along the heavy abdomen. Preserve
+    // the deliberate tighter turns in the feeding coil and near the neck.
+    for (let pass = 0; pass < 3; pass++) {
+      for (let i = 2; i < guides.length - 1; i++) {
+        const w = smooth(i, 2, 7) * 0.218 * (1 - curl * (1 - smooth(i, 14, 23)))
+        smoothed[i]
+          .copy(guides[i])
+          .multiplyScalar(1 - 2 * w)
+          .addScaledVector(guides[i - 1], w)
+          .addScaledVector(guides[i + 1], w)
+      }
+      for (let i = 2; i < guides.length - 1; i++) guides[i].copy(smoothed[i])
     }
     // Reparameterise by distance on every pose. The horizontal waves can
     // change shape and the tail pays out the length needed for a strike.

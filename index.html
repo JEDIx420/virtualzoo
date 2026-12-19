@@ -85,6 +85,7 @@
             <button id="bite" class="glass pill">
               <i data-lucide="zap"></i><span>Bite</span><kbd>Space</kbd>
             </button>
+            <span id="digestion" hidden></span>
             <div class="anchor">
               <div id="foods" hidden></div>
               <button id="feed" class="glass pill" aria-expanded="false">
@@ -234,7 +235,8 @@
         </p>
         <p class="lesson">
           The animal follows food until you steer. Hold Bite or Space to open the jaws, then release. Try V to
-          hear a call where available.
+          hear a call where available. Each habitat has three portions. A full meal uses all remaining
+          portions. Feeding returns after three minutes of play.
         </p>
         <p class="lesson">Follow the arrows at each fork. In the aviaries use E for the next viewpoint or walk the timber trail. At the snake houses press H for a hunt and E to return from close-up.</p>
         <p class="lesson">Try Day and Night at the same window. Watch for cats settling in the heat, hippos grazing after dark and birds returning to the high roosts at dusk.</p>
@@ -300,7 +302,7 @@
         </div>
       </div>
       <div class="loadFoot">
-        <button class="pill primary" hidden id="continue">Continue <span>with sound &nbsp; →</span></button>
+        <button class="pill primary" hidden id="continue">Let’s go to the zoo!</button>
         <div class="loader">
           <span id="loadingStage" role="status">Preparing the trail</span>
           <span id="percent">2%</span>

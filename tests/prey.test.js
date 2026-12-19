@@ -48,7 +48,7 @@ test('prey skins, catch point, injury toggle and cleanup through each live hunt'
       const pose = scene.getObjectByName(name)
       const root = pose.children[0]
       const mesh = root.isMesh ? root : root.getObjectByProperty('isSkinnedMesh', true)
-      const joint = root.getObjectByName(name === 'Deer' ? 'ForeL3' : 'LegL2')
+      const joint = root.getObjectByName(name === 'Deer' || name === 'Goat' ? 'ForeL3' : 'LegL2')
       const aquatic = name === 'Live tuna' || name === 'Live fish'
       const id = h.id + ' eating ' + name
       assert.equal(toss(animal, name), true, id)
@@ -84,8 +84,10 @@ test('prey skins, catch point, injury toggle and cleanup through each live hunt'
           covered = true
           assert.equal(effects.visible, true)
           assert.equal(effects.getObjectByName('Dispersing plume').visible, aquatic)
-          if (name !== 'Deer') {
-            const p = new T.Vector3(...(aquatic ? [0.035, 0.005, 0] : [0.025, 0.205, 0]))
+          if (name !== 'Deer' && (name !== 'Goat' || h.wet)) {
+            const p = new T.Vector3(
+              ...(name === 'Goat' ? [0.13, 0.5, 0] : aquatic ? [0.035, 0.005, 0] : [0.025, 0.205, 0])
+            )
             assert.ok(
               root.localToWorld(p).distanceTo(rig.feedPoint.position) < 0.002,
               id + ' detached after capture'

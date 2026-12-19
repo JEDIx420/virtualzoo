@@ -55,9 +55,9 @@ Each template supplies its habitat, movement, hunting or feeding behaviour and m
 
 | Template | Animal | Food | Live prey |
 | --- | --- | --- | --- |
-| `crocodile` | Saltwater crocodile | Fish, Chicken, Mutton | Live fish, Live chicken |
-| `tiger` | Bengal tiger | Chicken, Mutton, Fish | Deer, Live chicken |
-| `lion` | African lion | Mutton, Chicken | Deer, Live chicken |
+| `crocodile` | Saltwater crocodile | Fish, Chicken, Mutton | Live fish, Live chicken, Goat |
+| `tiger` | Bengal tiger | Chicken, Mutton, Fish | Deer, Live chicken, Goat |
+| `lion` | African lion | Mutton, Chicken | Deer, Live chicken, Goat |
 | `elephant` | African elephant | Melon, Leaves, Apples | None |
 | `hippo` | Hippopotamus | Grass, Melon, Apples | None |
 | `shark` | Great white shark | Tuna, Mackerel | Live tuna |
@@ -65,12 +65,14 @@ Each template supplies its habitat, movement, hunting or feeding behaviour and m
 | `bullShark` | Bull shark | Mackerel, Tuna | Live tuna |
 | `tigerShark` | Tiger shark | Tuna, Mackerel | Live tuna |
 | `gharial` | Gharial | Fish | Live fish |
-| `mugger` | Mugger crocodile | Fish, Chicken, Mutton | Live fish, Live chicken |
-| `alligator` | American alligator | Fish, Chicken, Mutton | Live fish, Live chicken |
+| `mugger` | Mugger crocodile | Fish, Chicken, Mutton | Live fish, Live chicken, Goat |
+| `alligator` | American alligator | Fish, Chicken, Mutton | Live fish, Live chicken, Goat |
 | `grizzly`, `brownBear`, `blackBear` | Grizzly, Eurasian brown, American black bear | Fish, Apples | None |
 | `aviary`, `vultures` | Tropical aviary, Vulture heights | None | None |
 | `anaconda`, `reticulated`, `rockpython` | Green anaconda, reticulated python, Indian rock python | Rabbit, Rat | Live rabbit, Live rat |
 | `cobra` | King cobra | Snake | Live snake |
+
+Each exhibit has its own ration. [Feeding](src/feeding.js) defines portion sizes and digestion time in seconds of active play. The first live option is the keyboard shortcut for H.
 
 The aviaries use observation points and the snakes use custom feeding rigs. For GLB imports use a walking or swimming template.
 

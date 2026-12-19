@@ -673,7 +673,7 @@ h1 {
 }
 #foods {
   bottom: calc(100% + 11px);
-  min-width: 208px;
+  min-width: 232px;
   max-height: calc(100dvh - 210px);
 }
 #foods button,
@@ -685,6 +685,25 @@ h1 {
   gap: 11px;
   border-radius: 6px;
   justify-content: flex-start;
+}
+#digestion {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gold);
+  text-shadow: 0 1px 4px #000;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#ration {
+  padding: 8px 12px 10px;
+  font-size: 13px;
+  border-bottom: 1px solid #fff2;
+}
+#foods button[data-portions]::after {
+  content: attr(data-portions);
+  color: #e3e1d5ab;
+  font-size: 11px;
+  margin-left: auto;
 }
 #foods button[data-live] {
   background: #fff1;
@@ -1577,10 +1596,6 @@ dialog .eyebrow svg {
   align-items: center;
   cursor: pointer;
   font-size: 19px;
-}
-#continue span {
-  font-weight: 500;
-  font-size: 14px;
 }
 .ready .loader,
 .ready #progress {

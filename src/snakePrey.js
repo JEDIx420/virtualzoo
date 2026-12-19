@@ -1,19 +1,18 @@
 import * as T from 'three'
+import { createRabbit } from './snakeRabbit.js'
 import { jaws } from './snakeHead.js'
 import { spine } from './snakeSkin.js'
 
 const { sin, cos, PI, max, min, abs } = Math
 const smooth = (t, a, b) => T.MathUtils.smoothstep(t, a, b)
-const tau = 2 * PI
-const V = () => new T.Vector3()
 
-// One dynamic skin for each small mammal. Every joint has a pivot, base
+// Rig the smaller rat separately. Every joint has a pivot, base
 // pose and simple local articulation. During ingestion the lip aperture
 // compresses only the portion of the prey passing through the jaws.
-function mammal(parent, rat, size) {
+function createRat(parent, size) {
   const body = new T.BufferGeometry()
   const mesh = new T.Mesh(body, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.73 }))
-  mesh.name = rat ? 'Rat' : 'Rabbit'
+  mesh.name = 'Rat'
   mesh.castShadow = mesh.receiveShadow = true
   mesh.frustumCulled = false
   parent.add(mesh)
@@ -21,9 +20,9 @@ function mammal(parent, rat, size) {
     index = [],
     base = [],
     rgb = []
-  const fur = rat ? 0x6f645a : 0x987956,
-    back = rat ? 0x514a45 : 0x73573c
-  const pale = rat ? 0xb1a292 : 0xd8c6a4,
+  const fur = 0x6f645a,
+    back = 0x514a45
+  const pale = 0xb1a292,
     ear = 0xa47264
   const color = new T.Color()
   function patch(kind, tint, x, y, z, w, h, d, tilt = 0, pivotX = 0, pivotY = 0, side = 0) {
@@ -52,24 +51,17 @@ function mammal(parent, rat, size) {
   patch('head', pale, 0.052, -0.009, 0, 0.051, 0.032, 0.049)
   patch('head', fur, 0.047, 0.012, 0, 0.049, 0.041, 0.052, -0.22)
   patch('head', 0x442c29, 0.002, 0.009, 0, 0.011, 0.011, 0.017)
-  if (!rat) patch('body', pale, 0.481, 0.033, 0, 0.042, 0.048, 0.041)
-  else
-    for (let i = 0; i < 24; i++) {
-      const t = i / 24,
-        r = 0.012 * (1 - t) + 0.004
-      patch('tail', ear, 0.461 + 0.376 * t, -0.038 - 0.102 * sin(1.36 * t), 0, 0.023, r, r, -0.36)
-    }
+  for (let i = 0; i < 24; i++) {
+    const t = i / 24,
+      r = 0.012 * (1 - t) + 0.004
+    patch('tail', ear, 0.461 + 0.376 * t, -0.038 - 0.102 * sin(1.36 * t), 0, 0.023, r, r, -0.36)
+  }
   for (const s of [-1, 1]) {
     patch('head', 0x24180f, 0.068, 0.055, s * 0.058, 0.017, 0.018, 0.012)
     patch('head', 0x0a0805, 0.066, 0.056, s * 0.063, 0.013, 0.014, 0.009)
     patch('head', 0xf6ecdd, 0.061, 0.064, s * 0.071, 0.003, 0.003, 0.002)
-    if (!rat) {
-      patch('ear', back, 0.151, 0.156, s * 0.034, 0.031, 0.106, 0.017, -0.33, 0.128, 0.075, s)
-      patch('ear', ear, 0.139, 0.159, s * 0.043, 0.018, 0.084, 0.012, -0.33, 0.128, 0.075, s)
-    } else {
-      patch('ear', fur, 0.138, 0.101, s * 0.037, 0.031, 0.041, 0.014, -0.33, 0.115, 0.069, s)
-      patch('ear', ear, 0.136, 0.102, s * 0.044, 0.024, 0.032, 0.01, -0.33, 0.115, 0.069, s)
-    }
+    patch('ear', fur, 0.138, 0.101, s * 0.037, 0.031, 0.041, 0.014, -0.33, 0.115, 0.069, s)
+    patch('ear', ear, 0.136, 0.102, s * 0.044, 0.024, 0.032, 0.01, -0.33, 0.115, 0.069, s)
     patch('front', fur, 0.162, -0.093, s * 0.047, 0.027, 0.078, 0.024, 0.076, 0.17, -0.031, s)
     patch('front', pale, 0.14, -0.163, s * 0.048, 0.044, 0.018, 0.022, 0.082, 0.17, -0.031, s)
     patch('hind', fur, 0.36, -0.047, s * 0.065, 0.086, 0.083, 0.051, -0.63, 0.371, -0.019, s)
@@ -80,7 +72,7 @@ function mammal(parent, rat, size) {
   body.setAttribute('color', new T.Float32BufferAttribute(rgb, 3))
   const buffer = new T.BufferAttribute(new Float32Array(base.length), 3).setUsage(T.DynamicDrawUsage)
   body.setAttribute('position', buffer)
-  const scale = rat ? 0.692 : 1
+  const scale = 0.692
   function pose(a, active) {
     mesh.visible = active
     if (!active) return
@@ -91,12 +83,12 @@ function mammal(parent, rat, size) {
     if (!mesh.visible) return
     const bound = smooth(m.age, 0, 0.44)
     const struggle = m.live && caught ? 1 - smooth(m.age, 0.24, 1.36) : 0
-    const stride = m.clock * (rat ? 19 : 13)
+    const stride = m.clock * 19
     const moving = m.live && !caught ? 1 - smooth(m.clock, 2.76, 3.6) : 0
-    const spring = (rat ? 0.027 : 0.103) * moving * max(0, sin(stride))
+    const spring = 0.027 * moving * max(0, sin(stride))
     const rest = m.live ? (caught ? bound : 0) : 1
     const wobble = 0.13 * sin(m.age * 36) * struggle
-    const cant = rest * (rat ? 0.99 : 1.19) * (1 - smooth(intake, 0.01, 0.5))
+    const cant = rest * 0.99 * (1 - smooth(intake, 0.01, 0.5))
     const yaw = caught ? a.yaw : m.yaw + 0.16 * moving * sin(3.2 * m.clock)
 
     mesh.position.set(m.x, m.y + spring, m.z)
@@ -106,11 +98,11 @@ function mammal(parent, rat, size) {
       caught ? a.pitch - 0.075 * rest : 0.067 * sin(stride) * moving,
       'YZX'
     )
-    const dist = scale * (rat ? 0.926 : 0.57) * intake
+    const dist = scale * 0.926 * intake
     for (const part of parts) {
       const { kind, pivotX, pivotY, side, start, end } = part
       let angle = 0
-      const gait = sin(stride + side * (rat ? PI * 0.5 : 0.26))
+      const gait = sin(stride + side * (PI * 0.5))
       if (kind === 'front') angle = 0.56 * moving * gait + 0.217 * rest + wobble
       else if (kind === 'hind' || kind === 'foot')
         angle = -0.35 * moving * gait - 0.178 * rest + 0.87 * wobble
@@ -217,8 +209,8 @@ function snakePrey(group) {
 
 export function createSnakePrey(root, id, size) {
   if (id === 'cobra') return snakePrey(root)
-  const rabbit = mammal(root, false, size),
-    rat = mammal(root, true, size)
+  const rabbit = createRabbit(root, size),
+    rat = createRat(root, size)
   return (a) => {
     const active = !!a.meal
     const rodent = active && a.meal.food.toLowerCase().includes('rat')

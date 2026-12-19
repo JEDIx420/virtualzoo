@@ -6,6 +6,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { rigAquatic } from '../src/aquatics.js'
 import { rigCat } from '../src/cats.js'
 import { rigMegafauna } from '../src/megafauna.js'
+import { remaining } from '../src/feeding.js'
 import { contactDistance } from '../src/hunt.js'
 import { createGroup } from '../src/groups.js'
 import { bounds, ground, grove, newAnimal, step, toss } from '../src/simulation.js'
@@ -178,6 +179,7 @@ for (const h of habitats.filter((h) => h.live && !h.ocean)) {
         }
       }
       assert.ok(postBite && a.meal === null, 'One complete capture')
+      if (food === 'Goat') assert.equal(remaining(a), 0, 'one catch fills the entire group')
       assert.ok(
         moved.every((peak) => peak > h.pace * 1.3),
         'Each hunter accelerates'

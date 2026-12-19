@@ -1,3 +1,4 @@
+import { capacity, portions, remaining } from './feeding.js'
 import { climate } from './climate.js'
 import { aviaryViews } from './aviary.js'
 import { parkMap } from './parkMap.js'
@@ -33,6 +34,8 @@ import {
   ScanSearch,
   X,
   Beef,
+  Rabbit,
+  Rat,
   Drumstick,
   Apple,
   LeafyGreen,
@@ -49,7 +52,26 @@ import { makeAudio } from './audio.js'
 const $ = (id) => document.getElementById(id)
 const icons = {
   'Live chicken': Drumstick,
-  Deer: Beef,
+  'Live rabbit': Rabbit,
+  Rabbit,
+  'Live rat': Rat,
+  Rat,
+  Deer: [
+    [
+      'path',
+      {
+        d: 'M9 10C6 8 3 7 3 2m3 6V4M15 10c3-2 6-3 6-8m-3 6V4M8 11l-6-1q1 4 6 4l2 6q2 3 4 0l2-6q5 0 6-4l-6 1q-4-3-8 0zM11 18h2',
+      },
+    ],
+  ],
+  Goat: [
+    [
+      'path',
+      {
+        d: 'M9 8Q8 4 4 2q6 0 7 6h2q1-6 7-6-4 2-5 6l-1 1q4 0 7 3-3 2-5 1l-2 5-2 4-2-4-2-5q-2 1-5-1 3-3 7-3zM10 17h4M10 12h.1M14 12h.1',
+      },
+    ],
+  ],
   Mutton: Beef,
   Chicken: Drumstick,
   Apples: Apple,
@@ -117,8 +139,11 @@ export function interfaceFor(game) {
     $('feed').setAttribute('aria-expanded', String(open))
   }
   function order(food) {
+    if ($('feed').disabled || $('feed').hidden) return
     menu(false)
     game.feed(food)
+    // Block a second pointer or hotkey event before the next frame.
+    $('feed').disabled = true
   }
   const effects = $('blood')
   try {
@@ -132,10 +157,24 @@ export function interfaceFor(game) {
     } catch {}
   }
   effects.onchange = () => setEffects(effects.checked)
+  function feedState(a, ready) {
+    const left = remaining(a)
+    const full = left === 0
+    const feed = $('feed')
+    feed.hidden = !!a.h.aviary || full
+    feed.disabled = !!a.meal || !ready || full
+    $('digestion').hidden = !full
+    if (full) {
+      const seconds = Math.ceil(a.digestUntil - a.time)
+      set($('digestion'), 'Full · ' + Math.floor(seconds / 60) + ':' + number(seconds % 60))
+      if (!foods.hidden) menu(false)
+    }
+    if ($('ration')) set($('ration'), left + ' of ' + capacity + ' portions left')
+  }
   function location(a, i, play) {
     const { h } = a
     // Switch the menu state with the exhibit, even between animation frames.
-    $('feed').disabled = !!a.meal
+    feedState(a, true)
     if (!a.meal) set($('feed').querySelector('span'), play ? 'Request feed' : 'Feed')
     current = i
     playing = play
@@ -148,7 +187,6 @@ export function interfaceFor(game) {
     set($('place'), h.place)
     set($('name'), h.name)
     set($('species'), h.latin)
-    $('feed').hidden = !!h.aviary
     set(
       $('play').querySelector('span'),
       h.aviary ? 'Next viewpoint' : h.snake ? 'Close-up' : 'Play as ' + h.play
@@ -160,7 +198,10 @@ export function interfaceFor(game) {
     $('feed')
       .querySelector('svg')
       .replaceWith(createElement(icons[h.food[0]] || Fish))
-    foods.replaceChildren()
+    const ration = document.createElement('div')
+    ration.id = 'ration'
+    ration.textContent = remaining(a) + ' of ' + capacity + ' portions left'
+    foods.replaceChildren(ration)
     function section(title, options, live = false) {
       const head = document.createElement('small')
       head.textContent = title
@@ -168,6 +209,11 @@ export function interfaceFor(game) {
       for (const food of options) {
         const b = document.createElement('button')
         if (live) b.dataset.live = ''
+        const cost = portions(food)
+        b.dataset.portions = cost === capacity ? 'Full meal' : cost === 2 ? '2 portions' : '1 portion'
+        b.setAttribute('aria-label', food)
+        b.title = b.dataset.portions
+        b.setAttribute('aria-description', b.title)
         b.append(createElement(icons[food] || Fish), food)
         b.onclick = () => order(food)
         foods.append(b)
@@ -520,7 +566,7 @@ export function interfaceFor(game) {
       set($('place'), distance > 13 ? 'Nearest stop · ' + Math.round(distance) + ' m' : a.h.place)
       if (play || a.h.snake) set($('species'), play || a.meal ? status : a.h.latin)
       $('play').disabled = !ready
-      $('feed').disabled = !!a.meal || !ready
+      feedState(a, ready)
       set(
         $('feed').querySelector('span'),
         a.meal

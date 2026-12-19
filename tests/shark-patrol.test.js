@@ -1,3 +1,4 @@
+import { digestBetweenTrials } from './collection.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildZoo } from '../src/exhibits.js'
@@ -44,6 +45,7 @@ for (const h of habitats) {
       for (let i = 0; i < rate * 15; i++) step(a, 1 / rate)
       const foods = [h.live[0], h.live[0], ...h.food, h.live[0]]
       for (const food of foods) {
+        digestBetweenTrials(a)
         assert.ok(toss(a, food))
         let bit = false
         for (let i = 0; i < rate * 32 && a.meal; i++) {

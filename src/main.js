@@ -26,6 +26,7 @@ import {
   step,
   label,
 } from './simulation.js'
+import { digestion, remaining } from './feeding.js'
 import { mealDisplay } from './food.js'
 import { interfaceFor } from './ui.js'
 
@@ -230,7 +231,7 @@ function look(dx, dy) {
 }
 function feed(food) {
   const a = animals[index]
-  if (a.h.aviary) return
+  if (a.h.aviary || !remaining(a)) return
   if (!playing && !mode && (Math.abs(visitor.x - a.h.x) > 11 || Math.abs(visitor.z - 3) > 4)) jump(index)
   if (toss(a, food)) {
     if (a.h.snake) {
@@ -364,7 +365,7 @@ function view(dt) {
   const hunting = !h.snake && a.meal?.live && a.meal.stage === 'hunt' && tracking
   const fov = clamp(48 + max(0, 1.4 - camera.aspect) * 29, 46, 80)
   // Ease the focal length with range in the automatic viewing bay. Walking,
-  // looking around, feeding and selecting a camera restore the ordinary lens.
+  // looking around and selecting a camera restore the ordinary lens.
   let autoLens = 1
   if (tracking && !playing && !mode && !a.meal && (h.ocean || h.bear)) {
     const range = hypot(a.x + h.x - v.x, v.z - a.z, 1.96 - a.y - h.height)
@@ -375,6 +376,18 @@ function view(dt) {
       autoLens = max(autoLens, min(fit, 98) / fov)
     }
   }
+  // Frame large prey and the approaching hunter together from the path.
+  // A user drag releases tracking. The wheel still scales this focal length.
+  const largePrey = a.meal?.food === 'Goat' || a.meal?.food === 'Deer'
+  const observe = tracking && !playing && !mode && largePrey
+  if (observe) {
+    const m = a.meal
+    const range = hypot(a.x + h.x - v.x, v.z - a.z)
+    const gap = hunting ? hypot(a.x - m.x, a.z - m.z) : 0
+    const room = h.wet ? 5.32 : 4.34
+    const lensWidth = (360 / PI) * atan2(0.5 * (room + gap * 1.29), range * camera.aspect)
+    autoLens = clamp(lensWidth / fov, 0.32, 1)
+  }
   lens = damp(
     lens,
     (playing || mode) && !h.aviary
@@ -384,15 +397,16 @@ function view(dt) {
           ? fov + 9
           : fov + (hunting && !mode ? 6 : 0)
       : (fov + (hunting ? 12 : 0) + Math.abs(sin(v.yaw)) * 10) * zoom * autoLens,
-    15,
+    observe ? 3.7 : 15,
     dt
   )
   if (!playing && (!mode || h.aviary)) {
     camera.fov = lens
     camera.updateProjectionMatrix()
     if (tracking) {
-      const x = h.x + a.x - v.x + (h.id === 'crocodile' ? -0.57 : 0) * cos(a.yaw),
-        z = v.z - a.z
+      const reach = observe && !hunting ? h.reach * 0.74 : h.id === 'crocodile' ? -0.57 : 0
+      const x = h.x + a.x - v.x + reach * cos(a.yaw),
+        z = v.z - a.z - reach * sin(a.yaw)
       const dx = hunting
         ? x * 0.62 + (h.x + a.meal.x - v.x) * 0.38
         : a.meal?.stage === 'flight'
@@ -431,11 +445,13 @@ function view(dt) {
       zoom *
       (1 + 0.22 * max(0, gap - 1)) *
       max(1, 0.86 / camera.aspect)
-    camera.position.set(
-      focus.x + d * cos(azimuth) * cos(elevation),
-      focus.y + d * sin(elevation),
-      min(-1, focus.z + d * sin(azimuth) * cos(elevation))
-    )
+    // Stay inside the planted rim. As the snake approaches a wall, lift
+    // the lens over it instead of pushing the camera through the ferns.
+    const x = focus.x - h.x
+    const dx = clamp(x + d * cos(azimuth) * cos(elevation), -4.1, 4.1) - x
+    const dz = clamp(focus.z + d * sin(azimuth) * cos(elevation), -9.08, -2.15) - focus.z
+    const rise = Math.sqrt(max(0, d * d * cos(elevation) ** 2 - dx * dx - dz * dz))
+    camera.position.set(focus.x + dx, focus.y + hypot(d * sin(elevation), 0.79 * rise), focus.z + dz)
     camera.lookAt(focus)
     camera.fov = lens
     camera.updateProjectionMatrix()
@@ -628,7 +644,8 @@ function frame(ms) {
       }
       rig.group.update(dt / n, a, rig.root.visible)
     }
-    if (active && count !== a.meals) ui.toast('Meal finished')
+    if (active && count !== a.meals)
+      ui.toast(remaining(a) ? 'Meal finished' : 'Full · feeding resumes in ' + digestion / 60 + ' minutes')
     poseRoot(rig, a)
   }
   const a = animals[index]

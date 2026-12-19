@@ -2,6 +2,7 @@ import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { angle, clamp, damp, ground, smooth } from './simulation.js'
+import { createGoat } from './goat.js'
 import { takedown } from './takedown.js'
 import { pelagic, immerseShark } from './ocean.js'
 
@@ -51,7 +52,7 @@ function foot(b, deer, front, side) {
     const z = pad.z
     const bed = ground(a.h, m.x + scale * (x * c - z * s), m.z + scale * (x * s + z * c))
     const terrain = clamp((bed - m.y) / scale, -heel, heel * 1.5)
-    const recovery = (deer ? 0.112 + 0.169 * run : 0.063) * arc
+    const recovery = (motion.goat ? 0.087 + 0.1 * run : deer ? 0.112 + 0.169 * run : 0.063) * arc
     const y = heel + terrain + recovery
     // The metacarpal folds on the way forward, ahead of the hoof.
     const delta = deer ? arc * fore * (0.83 - 0.48 * f) : 0
@@ -97,7 +98,7 @@ function foot(b, deer, front, side) {
   }
 }
 
-function land(root, deer) {
+function land(root, deer, goat = false) {
   const bones = {}
   root.traverse((o) => {
     if (o.isBone) bones[o.name] = o
@@ -106,7 +107,7 @@ function land(root, deer) {
       o.castShadow = o.receiveShadow = true
       o.material.roughness = 0.9
       o.material.metalness = 0
-      o.material.map.anisotropy = 4
+      if (o.material.map) o.material.map.anisotropy = 4
     }
   })
   const legs = []
@@ -115,11 +116,11 @@ function land(root, deer) {
     if (deer) legs.push(foot(bones, deer, false, s))
   }
   const { Torso, Head, Neck, Tail, Chest, Hip, WingL, WingR } = bones
-  const scale = deer ? 0.87 : 1.28
+  const scale = goat ? 1 : deer ? 0.87 : 1.28
   root.scale.setScalar(scale)
   const neck = Neck.position.clone()
   const home = Torso.position.y
-  const motion = { cycle: 0, walk: 0, run: 0, stride: 0 }
+  const motion = { goat, cycle: 0, walk: 0, run: 0, stride: 0 }
   let escapeTurn = 0
   function update(a, m, dt, down, turn, contact) {
     const t = a.time
@@ -132,7 +133,7 @@ function land(root, deer) {
       9,
       dt
     ))
-    const stride = (motion.stride = deer ? 1.19 + 0.93 * run : 0.31 + 0.24 * run)
+    const stride = (motion.stride = goat ? 0.816 + 0.726 * run : deer ? 1.19 + 0.93 * run : 0.31 + 0.24 * run)
     motion.cycle = (motion.cycle + (dt * speed) / stride) % 1
     const p = motion.cycle * tau
     const launch = sin(p - 0.49)
@@ -164,7 +165,7 @@ function land(root, deer) {
       Chest.rotation.set(-0.037 * turn, -0.05 * turn + 0.22 * clear, -0.113 * walk * launch * run)
       // The scanned neck leans off centre. Recenter it as the shoulder
       // settles so either cheek can come to rest near the ground.
-      Neck.position.z = neck.z - 0.071 * down
+      Neck.position.z = neck.z - (goat ? 0 : 0.071) * down
       Neck.rotation.set(
         -0.057 * turn - 0.56 * lift,
         -0.14 * turn + 0.95 * clear,
@@ -177,6 +178,16 @@ function land(root, deer) {
         0.19 * run - 0.05 * walk * launch + 0.19 * down + 0.25 * recoil
       )
       Tail.rotation.set(0, 0.18 * sin(t * 4.1) + 0.16 * turn, -0.57 * run - 0.16 * walk * sin(p))
+      if (goat) {
+        for (const [ear, s] of [
+          [bones.EarL, -1],
+          [bones.EarR, 1],
+        ]) {
+          ear.rotation.x = s * (0.13 * walk * sin(p - 0.9) + 0.16 * alert + 0.22 * run) * (1 - down)
+          ear.rotation.y = 0.21 * turn - 0.36 * s * run
+        }
+        Tail.rotation.z = 0.21 * run + 0.14 * sin(t * 7) * (1 - down)
+      }
     } else {
       const cock = sin(p * 2 - 0.52)
       Neck.position.x = neck.x + 0.022 * walk * cock
@@ -195,7 +206,7 @@ function land(root, deer) {
       }
     }
   }
-  return { root, update, grip: deer ? [0.28, 0.79, 0] : [0.025, 0.205, 0], scale }
+  return { root, update, grip: goat ? [0.13, 0.5, 0] : deer ? [0.28, 0.79, 0] : [0.025, 0.205, 0], scale }
 }
 
 // Resolve lateral flex along each section of the fish. The tail travels
@@ -486,13 +497,14 @@ export async function createPreyDisplay(scene, foods) {
         loading.loadAsync('./animals/' + id + '.glb').then((g) => g.scene)
     )
   )
-  return preyDisplay(scene, chicken, deer)
+  return preyDisplay(scene, chicken, deer, foods.includes('Goat'))
 }
 
-export function preyDisplay(scene, chicken, deer) {
+export function preyDisplay(scene, chicken, deer, goat = true) {
   const assets = new Map(
     [
       ['Deer', deer && land(deer, true)],
+      ['Goat', goat && land(createGoat(), true, true)],
       ['Live chicken', chicken && land(chicken, false)],
       ['Live fish', swimmer(false)],
       ['Live tuna', swimmer(true)],
@@ -540,12 +552,13 @@ export function preyDisplay(scene, chicken, deer) {
     const dt = clamp(a.time - stamp, 0, 0.18)
     stamp = a.time
     const { pose, grip, scale } = animal
-    const deer = m.food === 'Deer',
+    const goat = m.food === 'Goat',
+      deer = m.food === 'Deer' || goat,
       fin = m.food === 'Live fish' || m.food === 'Live tuna'
     const eat = m.stage === 'eat',
       u = eat ? a.eat : 0
-    const contact = eat && deer ? takedown(a) : null
-    const down = contact ? contact.fall : smooth(u / 0.126)
+    const contact = eat && deer && !a.h.wet ? takedown(a) : null
+    const down = contact ? contact.fall : smooth(u / (goat ? 0.174 : 0.126))
     turn = damp(turn, clamp(angle(m.yaw - lastYaw) / max(0.001, dt), -2, 2), 6, dt)
     lastYaw = m.yaw
     animal.update(a, m, dt, down, turn, contact)
@@ -565,13 +578,13 @@ export function preyDisplay(scene, chicken, deer) {
         // well outside the body once it rests on its flank.
         const { cx, cy, cz, roll, yaw, pitch, mx, my, mz } = contact
         pose.rotation.set(roll, -yaw, pitch, 'YZX')
-        offset.set(0, 0.78 * scale, 0).applyQuaternion(pose.quaternion)
+        offset.set(0, goat ? 0.54 : 0.78 * scale, 0).applyQuaternion(pose.quaternion)
         pose.position.set(a.h.x + cx, cy, cz).sub(offset)
         mouth.set(a.h.x + mx, my, mz)
       } else {
         rig.feedPoint.getWorldPosition(mouth)
-        const close = smooth(u / 0.091)
-        const roll = fin ? 0.85 : 1.37
+        const close = smooth(u / (goat ? 0.151 : 0.091))
+        const roll = fin ? 0.85 : goat ? 1.54 : 1.37
         if (!toward) toward = sin(a.yaw - m.yaw) > 0 ? 1 : -1
         q.setFromEuler(
           new T.Euler(
@@ -594,7 +607,7 @@ export function preyDisplay(scene, chicken, deer) {
     } else effects.clear()
     animal.surface(mouth, bloodEnabled ? smooth(u / 0.084) : 0, fade)
   }
-  // A hidden startup pass primes all four skin/material variants,
+  // A hidden startup pass primes the skin/material variants,
   // the imported textures and the particles ahead of the first hunt.
   display.warm = (enabled, x = 0) => {
     for (const { pose } of assets.values()) {

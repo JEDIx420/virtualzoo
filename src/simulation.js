@@ -1,3 +1,4 @@
+import { finishMeal, remaining } from './feeding.js'
 import { destination, arrive, foraging } from './activity.js'
 import { initSnake, stepSnake, feedSnake, snakeLabel } from './snakes.js'
 import { cruise, sharkMotion, swimArc } from './swim.js'
@@ -16,9 +17,17 @@ const { sin, cos, abs, hypot, atan2, PI } = Math
 // Footprints of the planted islands include clearance for the animal's shoulders.
 export const grove = { x: -8.6, z: -15.4, r: 3.9 }
 export function ground(h, x, z) {
+  // Keep the slithering shelf level. Beyond it, carve a shallow cove
+  // with two submerged sandbars and a meandering waterline.
+  if (h.id === 'anaconda') {
+    const u = x + 0.6 + 0.28 * sin(z * 1.9)
+    const v = z + 13.93 + 0.57 * sin(x * 1.23) + 0.21 * cos(x * 2.68)
+    const bowl = smooth((1.04 - hypot(u / 8.55, v / 5.16)) * 2.29)
+    return -bowl * (0.83 + 0.18 * sin(1.34 * x + z) + 0.14 * cos(z * 1.41)) * smooth((-z - 9.31) * 1.4)
+  }
+  if (h.snake || h.aviary) return 0
   // A smaller animal poses in its rig's native units. Convert probes to
   // enclosure metres, then return terrain height in the same rig units.
-  if (h.snake || h.aviary) return 0
   if (h.rigScale) return ground(h.terrain, x * h.rigScale, z * h.rigScale) / h.rigScale
   const detail = 0.021 * sin(z * 2 + x) * cos(1.7 * x) + 0.015 * sin(2.9 * z - x * 0.4)
   if (h.ocean) return -9.7 + 0.59 * sin(x * 0.43 + z * 0.12) + 0.35 * cos(z * 0.57) + detail
@@ -222,6 +231,33 @@ export function startLife(h, random = Math.random) {
   position(a, 0)
   return a
 }
+// The same waterline drives the actor, the shoreline IK and the camera.
+// Scale in enclosure metres for calves. Ease into buoyancy over the last
+// few centimetres of wading instead of hitting a hard vertical stop.
+export function hippoWaterline(a, floor, dt, scale = 1) {
+  const depth = -floor / scale
+  a.swim = smooth((depth + 0.03) / 1.04)
+  const breath = 0.51 * a.time + 0.48 * sin(0.18 * a.time)
+  const settle = 0.088 + 0.105 * smooth((sin(breath) + 0.32) / 1.26)
+  a.drift = damp(a.drift, scale * settle * smooth((depth - 0.45) / 0.45), 2.6, dt)
+  const surface = -0.98 * scale - a.drift
+  const band = 0.23 * scale
+  const blend = Math.max(0, band - abs(surface - floor))
+  a.y = Math.max(floor, surface) + (blend * blend) / (4 * band)
+}
+
+// Shorten the stride before the front pair reaches a steep bank. A
+// running animal should not carry its land sprint down into the pool.
+export function hippoPace(h, a, speed) {
+  if (abs(speed) < 1) return speed
+  const dx = 1.21 * cos(a.yaw),
+    dz = 1.21 * sin(a.yaw)
+  const grade = abs(ground(h, a.x + dx, a.z + dz) - ground(h, a.x - dx, a.z - dz)) / 2.42
+  const open = h.sprint * (1 - 0.36 * a.swim)
+  const limit = open + (1.02 - open) * smooth((grade - 0.06) / 0.33)
+  return clamp(speed, -limit, limit)
+}
+
 function position(a, dt) {
   const { x, z, h, time } = a
   if (h.ocean) {
@@ -233,19 +269,17 @@ function position(a, dt) {
     return
   }
   const floor = ground(h, x, z)
-  const sink = h.id === 'hippo' ? 0.98 : 0.42 * (h.rigSize || 1)
+  if (h.id === 'hippo') return hippoWaterline(a, floor, dt)
+  const sink = 0.42 * (h.rigSize || 1)
   a.swim = h.wet ? smooth((0.03 - floor) / (sink + 0.06)) : 0
   const ambush = h.id === 'crocodile' && a.meal?.stalk && a.meal.stage === 'hunt'
   const distance = ambush ? hypot(a.meal.x - x, a.meal.z - z) - h.reach : 0
-  const dive =
-    h.id === 'hippo'
-      ? 0.19 * smooth((sin(time * 0.79) - 0.45) * 2)
-      : 0.078 * (h.rigSize || 1) * smooth(distance - 0.9)
+  const dive = 0.078 * (h.rigSize || 1) * smooth(distance - 0.9)
   a.drift = damp(a.drift, dive, 4, dt)
   a.y = Math.max(floor, -sink - a.drift + 0.018 * sin(time * 1.68))
 }
 export function toss(a, food) {
-  if (a.meal || a.h.aviary) return false
+  if (a.meal || a.h.aviary || !remaining(a)) return false
   if (a.h.snake) return feedSnake(a, food)
   if (a.h.live?.includes(food)) return release(a, food)
   if (!a.h.food.includes(food)) return false
@@ -429,8 +463,7 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
       else a.roll = 0
       if (u >= 1) {
         a.eat = 0
-        a.meal = null
-        a.meals++
+        finishMeal(a, m.food)
         a.wait = 3
         a.waypoint = 0
       }
@@ -503,6 +536,7 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
     speed = arc.speed
     turn = arc.turn
   }
+  if (h.id === 'hippo') speed = hippoPace(h, a, speed)
   a.forage = playing ? 0 : foraging(a)
   if (elephant && !h.model) {
     // During long breaks the trunk sweeps for vegetation. Crossfade back

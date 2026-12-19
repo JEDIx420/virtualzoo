@@ -286,6 +286,10 @@ function terrainGeometry(h, i) {
     const edge = Math.max(smooth((Math.abs(x) - 14.4) / 7.3), smooth((-z - 24.5) / 13))
     c.copy(groundColor).lerp(border, edge * 0.78)
     c.multiplyScalar(0.95 + 0.07 * sin(x * 1.4 + z * 2.8) * cos(z * 1.87))
+    if (h.id === 'anaconda') {
+      c.lerp(submerged, smooth(-y * 2.4))
+      c.multiplyScalar(0.94 - 0.32 * smooth((-z - 7.6) * 0.53))
+    }
     if (h.wet) c.lerp(submerged, smooth((0.14 - y) * 2.6))
     c.toArray(col, j * 3)
   }
@@ -302,7 +306,7 @@ function landscape(parent, h, i, assets) {
   const { textures, floors, terrain } = assets
   // The simulation uses one height field per template. Share its indexed
   // mesh and normals, including all four crocodilian banks.
-  const key = h.snake || h.aviary ? 'flat' : h.bear ? 'woodland' : i
+  const key = h.id === 'anaconda' ? 'backwater' : h.snake || h.aviary ? 'flat' : h.bear ? 'woodland' : i
   const g = (terrain[key] ??= terrainGeometry(h, i))
   const bank = banks[h.variant]
   const id =
@@ -346,7 +350,7 @@ export async function buildWorld(scene, layout) {
   Object.assign(sun.shadow.camera, { near: 0.1, far: 88, left: -19, right: 19, top: 19, bottom: -19 })
   sun.shadow.normalBias = 0.019
   sun.shadow.bias = -0.00015
-  const water = habitats.some((h) => h.wet) ? estuary() : null
+  const water = habitats.some((h) => h.wet || h.id === 'anaconda') ? estuary() : null
   if (water) scene.add(water)
   const air = new T.FogExp2(0xb0c9c6, 0.0136),
     mist = new T.FogExp2(0x015b77, 0.071)
@@ -414,11 +418,11 @@ export async function buildWorld(scene, layout) {
     const immersion = inside ? Number(!!h.ocean) : layout.galleryLight(px, pz)
     const { day, warm, east, cloud, fog, rain } = climate
     const bright = (0.19 + 0.81 * day) * (1 - 0.38 * cloud)
-    air.density = 0.018 + fog * 0.038 + rain * 0.013
+    air.density = 0.018 + fog * (0.012 + day * 0.007) + rain * 0.01
     air.color
-      .set(0x233655)
-      .lerp(tint.set(0xb0c9c6), day)
-      .lerp(tint.set(0xf2ad77), warm * 0.63)
+      .set(0x1b2b40)
+      .lerp(tint.set(0xb0c9c6), day * day)
+      .lerp(tint.set(0xf2ad77), warm * day * 0.74 * (1 - cloud * 0.92))
     mist.color.copy(air.color).lerp(waterColor, immersion)
     mist.density = T.MathUtils.lerp(air.density, 0.071, immersion)
     scene.fog = mist
@@ -439,10 +443,12 @@ export async function buildWorld(scene, layout) {
       .set(0xddcaa2)
       .lerp(tint.set(h.id === 'bullShark' ? 0x6b976b : h.reef ? 0x50a395 : 0x23759f), immersion)
     sky.intensity = T.MathUtils.lerp((h.aviary ? 1.92 : 1.48) * bright + 0.48 * cloud, 1.48, immersion)
-    if (water) water.visible = !!h.wet && (inside || (Math.abs(x - h.x) < 30 && Math.abs(visitorZ) < 16))
+    if (water)
+      water.visible =
+        (h.wet || h.id === 'anaconda') && (inside || (Math.abs(x - h.x) < 30 && Math.abs(visitorZ) < 16))
     park(px, pz, time, immersion, camera)
     wind(time)
-    if (exhibits[i].userData.ripple) exhibits[i].userData.ripple.value = time
+
     const cx = inside ? h.x + a.x : x,
       cz = inside ? Math.min(-9, a.z) : visitorZ - 10
     sun.target.position.set(cx, 0, cz)

@@ -7,7 +7,8 @@ const { sin, cos, hypot, atan2, abs, max, min, PI } = Math
 export function contactDistance(h, hunter, meal) {
   const scale = hunter.scale || 1
   if (h.id === 'tiger' || h.id === 'lion') {
-    const depth = meal.food === 'Deer' ? 0.15 + 0.28 * abs(cos(meal.yaw - hunter.yaw)) : 0.09
+    const depth =
+      meal.food === 'Deer' || meal.food === 'Goat' ? 0.15 + 0.28 * abs(cos(meal.yaw - hunter.yaw)) : 0.09
     return 1.12 * scale + depth
   }
   return h.reach * scale
@@ -108,7 +109,8 @@ function level(a, m) {
 function evade(a, m, dt) {
   const ocean = m.zone === 'ocean',
     fish = m.zone === 'pool'
-  const deer = m.food === 'Deer'
+  const goat = m.food === 'Goat'
+  const deer = m.food === 'Deer' || goat
   const [left, right, back, front] = zones[m.zone]
   const { x, z, age: t, seed } = m
   const dx = x - a.x,
@@ -128,7 +130,13 @@ function evade(a, m, dt) {
     const vx = (x - hunter.x) / distance,
       vz = (z - hunter.z) / distance
     // Commit to one side before running head-on into a blocker.
-    if (deer && distance < 3.1 && distance < crossing && -vx * cos(m.yaw) - vz * sin(m.yaw) > 0.84) {
+    if (
+      deer &&
+      m.zone === 'range' &&
+      distance < 3.1 &&
+      distance < crossing &&
+      -vx * cos(m.yaw) - vz * sin(m.yaw) > 0.84
+    ) {
       const cross = vx * sin(m.yaw) - vz * cos(m.yaw)
       const side = abs(cross) > 0.05 ? -Math.sign(cross) : sin(seed) > 0 ? 1 : -1
       crossing = distance
@@ -148,7 +156,17 @@ function evade(a, m, dt) {
   if (startled || m.escape > 0) m.escape += dt
   const fatigue = smooth((m.escape - 1.2) / 6)
   const bolt = m.escape > 0
-  const burst = ocean ? (a.h.id === 'hammerhead' ? 4.1 : 4.56) : fish ? 2.66 : deer ? 4.15 : 2.92
+  const burst = ocean
+    ? a.h.id === 'hammerhead'
+      ? 4.1
+      : 4.56
+    : fish
+      ? 2.66
+      : goat
+        ? 3.58
+        : deer
+          ? 4.15
+          : 2.92
   const cruise = ocean ? 1.18 : fish ? 0.52 : 0.32 * smooth(cos(t * 2.1 + seed) + 0.25)
   const desired = bolt ? burst * (1 - 0.68 * fatigue) * (0.91 + 0.09 * cos(m.escape * 6.1)) : cruise
   // Steer away from the hunter, choosing a flanking run when a boundary
@@ -176,7 +194,7 @@ function evade(a, m, dt) {
   }
   const desiredYaw = t < m.dodgeUntil ? m.dodgeYaw : atan2(vz, vx)
   const err = angle(desiredYaw - m.yaw),
-    agility = fish ? 6.8 : deer ? 3.95 : ocean ? 2.02 : 6.4
+    agility = fish ? 6.8 : goat ? 4.8 : deer ? 3.95 : ocean ? 2.02 : 6.4
   m.turn = damp(m.turn, clamp(err * (ocean ? 4 : 7), -agility, agility), ocean ? 7 : 12, dt)
   m.yaw = angle(m.yaw + m.turn * dt)
   const speed = damp(m.speed, desired * (0.37 + 0.63 * smooth(1.83 - abs(err))), 7.5, dt)

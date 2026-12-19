@@ -73,7 +73,7 @@ The smaller crocodile and tigress, lionesses, elephant cow and young, and hippo 
 
 [Chicken](https://grab3d.com/models/animals/chicken/) and [White-tailed deer](https://grab3d.com/models/animals/deer/) by [Grab3D](https://grab3d.com), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
-We simplified the meshes, reduced texture sizes, built skeletons and skin weights, and animated the animals in the browser. The two swimming prey models are constructed procedurally in src/prey.js.
+We simplified the meshes, reduced texture sizes, built skeletons and skin weights, and animated the animals in the browser. The two swimming prey models are constructed procedurally in src/prey.js. The goat uses an original skinned mesh generated in src/goat.js, with articulated hooves, ears and tail.
 
 ### Environment
 

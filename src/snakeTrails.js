@@ -216,7 +216,7 @@ for (const [name, nodes] of Object.entries(tracks)) {
   trails[name] = paths
 }
 
-export function trace(out, a, travel) {
+function trailSample(out, a, travel) {
   const paths = trails[a.h.id]
   const length = paths[0].length
   const lap = Math.floor(travel / length)
@@ -227,11 +227,40 @@ export function trace(out, a, travel) {
   const u = (euclideanModulo(travel, length) * 640) / length
   const i = Math.min(639, Math.floor(u))
   out.lerpVectors(points[i], points[i + 1], u - i)
-  // Low frequency bends sampled in distance space persist as the body
-  // passes the same branch. The next traversal takes a different line.
-  const drift = 0.22 * sin(0.66 * travel) + 0.098 * sin(1.71 * travel)
-  out.x += drift * cos(0.97 * travel)
-  out.z += drift * sin(0.86 * travel)
+}
+// Tangent-aligned, distance-driven bends. Filtering the guide route before
+// introducing the travelling wave avoids hard corners in the heavy trunk.
+// Every segment reaches the same side of a bend when the head has passed.
+const left = new T.Vector3(),
+  right = new T.Vector3(),
+  before = new T.Vector3(),
+  after = new T.Vector3()
+const strideBySpecies = {
+  anaconda: [0.14, 3.94],
+  reticulated: [0.205, 3.41],
+  rockpython: [0.144, 3.56],
+  cobra: [0.176, 2.33],
+}
+export function trace(out, a, travel) {
+  const [amplitude, wavelength] = strideBySpecies[a.h.id]
+  trailSample(left, a, travel - 0.26)
+  trailSample(right, a, travel + 0.26)
+  trailSample(before, a, travel - 0.51)
+  trailSample(after, a, travel + 0.51)
+  trailSample(out, a, travel)
+  const x = right.x - left.x,
+    z = right.z - left.z
+  const stretch = Math.hypot(x, z)
+  const dx = x / Math.max(0.01, stretch),
+    dz = z / Math.max(0.01, stretch)
+  const turn = Math.hypot(before.x + after.x - 2 * out.x, before.z + after.z - 2 * out.z)
+  const blend = 1 - smoothstep(turn, 0.094, 0.51)
+  const phase = (travel * 2 * Math.PI) / wavelength + 0.44 * sin(travel * 0.93) + a.h.slot
+  const drift = 0.116 * sin(0.61 * travel) + 0.051 * sin(1.27 * travel)
+  const wave = amplitude * (sin(phase) + 0.19 * sin(1.82 * phase + 0.73)) * blend
+  const offset = wave + drift * blend
+  out.x = out.x * 0.34 + (left.x + right.x) * 0.23 + (before.x + after.x) * 0.1 - offset * dz
+  out.z = out.z * 0.34 + (left.z + right.z) * 0.23 + (before.z + after.z) * 0.1 + offset * dx
   return out
 }
 
@@ -272,7 +301,12 @@ export function moveHead(a, spec, dt) {
     (cobra
       ? sun * (1 - travel)
       : smoothstep(0.48 + 0.38 * sin(0.59 * t) + 0.16 * sin(0.91 * t), 0.31, 0.93) * (0.46 + 0.54 * awake))
-  a.speed = a.meal ? 0 : spec.speed * travel * (0.44 + 0.56 * awake) * (0.88 + 0.12 * cos(2.02 * t))
+  const target = a.meal ? 0 : spec.speed * travel * (0.53 + 0.47 * awake) * (0.92 + 0.08 * cos(1.34 * t))
+  a.speed = a.meal ? 0 : a.speed + (target - a.speed) * (1 - Math.exp(-dt * 4.3))
+  f.drive = (f.drive || 0) + (a.speed / spec.speed - (f.drive || 0)) * (1 - Math.exp(-dt * 2.1))
+  // Keep a separate muscle phase so the flank continues moving slightly
+  // while braking, but a resting animal does not tread in place.
+  f.wave = (f.wave || 0) + dt * f.drive * spec.speed * 2.8
   f.activity =
     sated > 0.5
       ? 'Digesting'
@@ -289,16 +323,16 @@ export function moveHead(a, spec, dt) {
   const bearing = atan2(q.z - p.z, q.x - p.x)
   trace(p, a, a.distance)
   const scan = sin(0.84 * t + 0.54 * cos(0.73 * t)) * 0.78 + 0.22 * sin(1.44 * t)
-  const lift = cobra ? 1.21 : 0.22
+  const lift = cobra ? 1.47 : id === 'anaconda' ? 0.154 : 0.198
   const side = scan * (0.016 + 0.034 * travel + 0.081 * alert + (cobra ? 0.052 : 0))
   const stretch = (0.011 + 0.043 * travel + 0.024 * alert) * sin(0.67 * t)
   a.x = p.x + stretch * cos(bearing) - side * sin(bearing)
   a.z = p.z + stretch * sin(bearing) + side * cos(bearing)
-  a.yaw = bearing + (0.16 + 0.29 * alert) * scan
+  a.yaw = bearing + (0.072 + 0.28 * alert) * scan
   a.y = spec.size * 0.115 + lift * alert + 0.009 * (1 + sin(1.13 * t)) + 0.023 * travel
-  a.pitch = 0.052 * cos(0.89 * t) - 0.048 - (cobra ? 0.098 : 0.036) * alert
+  a.pitch = 0.037 * cos(0.89 * t) - 0.046 - (cobra ? 0.046 : 0.025) * alert
   a.roll = 0.049 * sin(0.62 * t)
-  f.hood = cobra ? 0.87 * alert : 0
+  f.hood = cobra ? smoothstep(alert, 0.14, 0.79) : 0
   f.brace = 0
 }
 

@@ -1,3 +1,4 @@
+import { digestBetweenTrials } from './collection.mjs'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -174,6 +175,7 @@ for (const h of habitats.filter((h) => h.ocean)) {
     for (const dt of [1 / 40, 1 / 60, 1 / 90]) {
       const a = newAnimal(h)
       for (let run = 0; run < 4; run++) {
+        digestBetweenTrials(a)
         assert.equal(toss(a, h.live[0]), true)
         const meal = a.meal
         let start
