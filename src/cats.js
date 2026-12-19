@@ -165,16 +165,18 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
 
   // Keep the head steady while the shoulders and pelvis bear weight in turn.
   // A short glance leads a turn. The neck and then the spine catch up later.
+  const trailingTurn = new Float32Array(tail.length)
   let glance = 0,
     neckTurn = 0,
     tension = 0,
-    tip = 0,
+    bank = 0,
     previous = -1,
     slope = 0
   function update(dt, a) {
     const { time: t, turn, bite, eat, meal } = a
     if (t < previous || t - previous > 0.24) {
-      glance = neckTurn = tension = tip = slope = 0
+      glance = neckTurn = tension = bank = slope = 0
+      trailingTurn.fill(0)
     }
     previous = t
     const g = feet.advance(a, dt)
@@ -186,8 +188,8 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
     const step = phase * tau,
       still = 1 - motion
     const live = meal?.live
-    const stalking = live && meal.stalk && !eat ? tension : 0
-    const launch = live ? meal.strike : 0
+    const launch = live ? meal.strike || 0 : 0
+    const stalking = g.prowl * (1 - launch)
     const grip = live && meal.food === 'Deer' ? takedown(a) : null
     const brace = grip ? grip.fall * grip.weight : 0
     const lean = smooth(eat * 10)
@@ -208,14 +210,21 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
     const idle = smooth((sin(scan - 0.89) + 0.9) * 3) * (0.31 + 0.18 * sin(scan * 1.5)) - 0.147
     const rotate = clamp(a.gaze ?? 0, -1, 1)
     const desired =
-      clamp(idle * still * (1 - tension) + rotate * 0.66 + 0.24 * turn, -0.78, 0.78) * (1 - reach)
-    glance = damp(glance, desired, 6, dt)
-    neckTurn = damp(neckTurn, glance, 3.5, dt)
+      clamp(idle * still * (1 - tension) + rotate * 0.73 + 0.15 * turn, -0.78, 0.78) * (1 - reach)
+    glance = damp(glance, desired, 9 + 5 * tension, dt)
+    neckTurn = damp(neckTurn, glance, 5.2, dt)
+    bank = damp(bank, clamp(a.speed * turn * 0.021, -0.182, 0.182), 6.4, dt)
     const push = clamp((a.acceleration ?? 0) / 12, -1, 1)
-    // Walking ripples from the rear to the front. In a bound the spine
-    // gathers as the hind legs pass under the body, then extends in flight.
-    const load = Math.cos(step * 2 - 0.26)
-    const gather = run * motion * cos(step + 0.81)
+    // A planted paw absorbs the impact on its own end of the body.
+    // The diagonal trot lifts both girdles together. At gallop the spine
+    // rounds as the hind feet gather, extending on the way into flight.
+    const gather = -run * motion * cos(step + 0.72)
+    const trot = g.trot * (1 - run)
+    const rebound = motion * trot * 0.026 * cos(2 * step + 0.43)
+    const foreDip = motion * (0.405 - g.frontLoad) * (0.074 + 0.076 * run)
+    const hipDip = motion * (0.405 - g.rearLoad) * (0.059 + 0.072 * run)
+    const foreStride = rebound + foreDip - 0.059 * motion * run * cos(step - 0.98)
+    const hipStride = rebound + hipDip + 0.064 * motion * run * cos(step - 0.96)
     const front =
       -(tiger ? 0.41 : 0.469) * reclining +
       0.098 * launch -
@@ -227,7 +236,7 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
       0.072 * tension -
       0.025 * motion -
       0.067 * run +
-      motion * (-0.024 * load * (1 - run) - 0.063 * run * cos(step + 1.95)) +
+      foreStride +
       0.021 * push
     const back =
       -(tiger ? 0.479 : 0.529) * folded -
@@ -240,25 +249,25 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
       0.019 * tension -
       0.026 * motion -
       0.061 * run +
-      motion * (-0.022 * cos(2 * step + 1.42) * (1 - run) - 0.07 * run * cos(step - 0.92)) -
+      hipStride -
       0.029 * push
-    const sway = 0.042 * motion * sin(step + 0.23) * (1 - run * 0.69) + 0.009 * still * sin(t * 0.79)
-    const spineBob = (front + back) * 0.43 + 0.034 * gather
+    const sway = 0.009 * still * sin(t * 0.79)
+    const spineBob = (front + back) * 0.43 + 0.054 * gather
     g.spineBob = spineBob
     Spine.position.y = spineY + spineBob
     Chest.scale.set(1, 1 + 0.009 * breath, 1 + 0.024 * breath)
     Chest.position.set(
-      chestRest.x - 0.045 * gather + 0.032 * reach + 0.065 * brace,
+      chestRest.x - 0.058 * gather + 0.032 * reach + 0.065 * brace,
       chestRest.y + front - spineBob,
-      sway
+      g.foreSway + sway + 0.35 * bank
     )
-    Hip.position.set(hipRest.x + 0.07 * gather, hipRest.y + back - spineBob, -sway * 0.81)
+    Hip.position.set(hipRest.x + 0.079 * gather, hipRest.y + back - spineBob, g.hindSway - sway + 0.22 * bank)
     Chest.rotation.set(
-      -0.73 * sway,
-      -0.082 * turn - 0.84 * sway - 0.067 * neckTurn,
-      0.06 * gather - 0.095 * reach
+      bank - 0.82 * g.foreSway,
+      g.frontTwist - 0.052 * turn - 0.09 * neckTurn,
+      -0.097 * gather - 0.095 * reach
     )
-    Hip.rotation.set(0.69 * sway, 0.072 * turn + sway, -0.09 * gather)
+    Hip.rotation.set(0.65 * bank - 0.91 * g.hindSway, g.rearTwist + 0.067 * turn, 0.119 * gather)
     feet.solve(a, dt, front, back)
 
     // During a pounce, lead with the muzzle before curling the neck down.
@@ -270,7 +279,9 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
     Neck.position.x =
       neckRest.x + 0.093 * launch + 0.034 * stalking + 0.257 * reach + 0.055 * tension + tug * 0.38
     Neck.position.y = neckRest.y - 0.04 * reach + reach * clamp(slopeAt(1.11) - slope * 0.52, -0.13, 0.13)
-    Neck.rotation.x = 0
+    // Stabilise the line of sight against the stepping shoulders, with
+    // some remaining pitch during a bound. Let the head lead on turns.
+    Neck.rotation.x = -0.54 * Chest.rotation.x
     Neck.rotation.z =
       -0.33 * reclining -
       0.075 * reclining * sigh +
@@ -281,10 +292,11 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
       0.157 * tension -
       0.078 * run +
       inhale +
-      0.031 * motion * sin(step * 2) -
-      0.65 * (front - 0.488 * slope + 0.145 * reach + 0.072 * tension + 0.025 * motion + 0.067 * run)
-    Neck.rotation.y = -0.39 * neckTurn
-    Head.rotation.y = (tiger ? -0.19 : -0.127) - 0.76 * glance + 0.17 * neckTurn + tug
+      0.077 * gather -
+      (1.28 - 0.59 * run) * foreStride -
+      0.65 * (inhale - 0.41 * reclining + 0.098 * launch - 0.074 * stalking - 0.061 * brace + 0.021 * push)
+    Neck.rotation.y = -0.39 * neckTurn - 0.78 * g.frontTwist
+    Head.rotation.y = (tiger ? -0.15 : -0.115) * still * (1 - tension) - 0.83 * glance + 0.25 * neckTurn + tug
     Head.rotation.z =
       -0.25 * reach +
       sniff * (1 - reach) +
@@ -292,7 +304,7 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
       tug * 0.72 +
       0.084 * tension +
       0.108 * sin(PI * swallow)
-    Head.rotation.x = 0.054 * sin(0.95 * t) + 0.062 * turn + 0.037 * chew * sin(t * 6.13)
+    Head.rotation.x = 0.054 * sin(0.95 * t) * still + 0.04 * neckTurn + 0.037 * chew * sin(t * 6.13)
     Jaw.rotation.z = -0.52 * bite - 0.13 * chew * (0.5 + 0.5 * sin(eat * PI * 13.6))
     if (grip) pin(a, grip)
     revealTeeth(-Jaw.rotation.z)
@@ -300,18 +312,24 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
 
     // A weighted, delayed tail wave trails a turn. An isolated twitch of
     // the tip occasionally interrupts the slower arc while standing still.
-    tip = damp(tip, turn, 3.6, dt)
+    const curl = clamp(0.087 * turn - 0.71 * bank, -0.135, 0.135)
     const flick = smooth((cos(t * 1.26) - 0.53) * 2.3) * sin(t * 8.47) * still
     for (let i = 0; i < tail.length; i++) {
       const wave = t * (tiger ? 1.53 : 1.34) - i * 0.46
       const segment = tail[i]
-      segment.rotation.x = 0.15 * sin(wave) + 0.068 * motion * sin(step - i * 0.51)
+      trailingTurn[i] = damp(trailingTurn[i], i ? trailingTurn[i - 1] : curl, 16 - i * 0.9, dt)
+      segment.rotation.x = 0.114 * sin(wave) + 0.051 * motion * sin(step - i * 0.51)
       segment.rotation.y =
-        0.132 * cos(wave) + 0.063 * tip + 0.11 * flick * (i / 6) ** 3 + 0.09 * motion * sin(step - i * 0.39)
+        (0.125 - 0.084 * motion) * cos(wave) +
+        trailingTurn[i] +
+        0.15 * flick * (i / 6) ** 3 +
+        0.083 * motion * (1 - 0.65 * run) * sin(step - i * 0.39)
       segment.rotation.z =
         (tiger ? -0.079 : -0.012) -
         (i < 3 ? (tiger ? 0.206 : 0.15) * folded : 0) -
-        0.115 * run -
+        (i < 3 ? 0.245 : 0.008) * run -
+        (i === 0 ? Hip.rotation.z - 0.088 * run * cos(step - 0.96) : 0) -
+        0.019 * run * cos(step - i * 0.52) -
         0.039 * motion -
         0.019 * sin(wave) -
         0.03 * reach -

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
 import { fieldRecord } from '../src/fieldGuide.js'
 import { hasVoice } from '../src/calls.js'
+import { sectionName } from '../src/park.js'
 import { standardZoo } from '../src/exhibits.js'
 import { cover, habitats, title } from '../src/simulation.js'
 
@@ -39,6 +40,7 @@ try {
   async function assertStop(i) {
     const h = habitats[i]
     assert.equal(await page.locator('h1').textContent(), h.name)
+    assert.equal(await page.locator('#zone').textContent(), sectionName(h))
     assert.equal(await page.locator('#place').textContent(), h.place)
     assert.equal(await page.locator('#species').textContent(), h.latin)
     assert.equal(await page.locator('#play span').textContent(), 'Play as ' + h.play)
@@ -97,6 +99,43 @@ try {
     ),
     'Each stop should show a rendered preview'
   )
+  await page.locator('#parkArt').evaluate((img) => img.decode())
+  if (original) {
+    const buttons = page.locator('#zones button')
+    const zoom = page.locator('#zoomLevel')
+    assert.deepEqual(await buttons.allTextContents(), [
+      'Whole park',
+      'Crocodilians',
+      'Big cats',
+      'Giants',
+      'Aquarium',
+    ])
+    for (let i = 1; i <= 4; i++) {
+      await buttons.nth(i).click()
+      await page.waitForTimeout(380)
+      assert.ok(parseInt(await zoom.textContent()) > 100)
+      assert.equal(await page.locator('#stops button:visible').count(), i === 1 ? 4 : 2)
+    }
+    await page.keyboard.press('0')
+    await page.waitForFunction(() => document.getElementById('zoomLevel').textContent === '100%')
+    await page.mouse.move(530, 320)
+    await page.mouse.wheel(0, -190)
+    await page.waitForFunction(() => parseInt(document.getElementById('zoomLevel').textContent) > 120)
+    const sheet = page.locator('#mapSheet')
+    const before = await sheet.boundingBox()
+    const pin = await stops.nth(4).boundingBox()
+    await page.mouse.move(pin.x + 20, pin.y + 20)
+    await page.mouse.down()
+    await page.mouse.move(pin.x + 85, pin.y + 65, { steps: 6 })
+    await page.mouse.up()
+    assert.ok((await sheet.boundingBox()).x > before.x + 40, 'drag over a pin must pan, not jump')
+    await page.click('#locate')
+    await page.waitForTimeout(370)
+    assert.equal(await buttons.nth(1).getAttribute('aria-pressed'), 'true')
+    await page.keyboard.press('ArrowRight')
+    assert.ok(await stops.nth(1).evaluate((b) => b === document.activeElement))
+    console.log('Verified four sections, wheel, drag, location and keyboard navigation')
+  }
   await page.click('#close')
 
   await page.click('#hide')
@@ -181,6 +220,24 @@ try {
   if (tanks >= 0) console.log('Walked between the two aquariums in both directions')
 
   await page.setViewportSize({ width: 390, height: 844 })
+  if (original) {
+    await page.tap('#map')
+    const touch = await page.context().newCDPSession(page)
+    const pinch = (type, points) =>
+      touch.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: points.map((x, id) => ({ x, y: 414, id })),
+      })
+    await pinch('touchStart', [160, 230])
+    await pinch('touchMove', [110, 280])
+    await pinch('touchEnd', [])
+    await page.waitForFunction(() => parseInt(document.getElementById('zoomLevel').textContent) > 170)
+    await touch.detach()
+    await page.tap('#zoomLevel')
+    await page.waitForFunction(() => document.getElementById('zoomLevel').textContent === '100%')
+    await page.tap('#close')
+    console.log('Verified phone pinch zoom and reset')
+  }
   let toggles = 0
   for (const [i, h] of habitats.entries()) {
     await page.tap('#map')

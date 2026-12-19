@@ -11,6 +11,7 @@
     <title>__ZOO_title__ — Wildlife Explorer</title>
     <link rel="icon" href="./mark.svg?v=2" />
     <link rel="stylesheet" href="./src/style.css" />
+    <link rel="stylesheet" href="./src/parkMap.css" />
   </head>
   <body>
     <canvas
@@ -66,10 +67,13 @@
       </div>
       <div id="toast" role="status" hidden></div>
       <div id="stick"><span></span></div>
+      <button id="sprint" class="glass pill" aria-label="Hold to sprint">
+        <i data-lucide="chevrons-up"></i>Sprint
+      </button>
       <footer>
         <section id="caption">
           <div class="identity">
-            <div class="eyebrow"><i class="rule"></i><span id="place"></span></div>
+            <div class="eyebrow"><i class="rule"></i><span id="zone"></span><span id="place"></span></div>
             <h1 id="name"></h1>
             <div class="subheading">
               <div id="species"></div>
@@ -115,9 +119,34 @@
     <dialog id="panel" aria-label="Visitor guide">
       <button class="circle glass" id="close" aria-label="Close"><i data-lucide="x"></i></button>
       <section id="guide">
-        <div class="eyebrow"><i data-lucide="map"></i> Explore the trail</div>
-        <h2>Zoo map</h2>
-        <div id="stops"></div>
+        <div class="atlasTop">
+          <h2><img src="./mark.svg?v=2" alt="" />Zoo map</h2>
+          <div id="zones" role="group" aria-label="Zoom to section"></div>
+        </div>
+        <div id="mapViewport" aria-label="Park illustration" aria-describedby="mapHint">
+          <div id="mapSheet">
+            <img id="parkArt" src="./park-map.webp" alt="" draggable="false" />
+            <svg aria-hidden="true" viewBox="0 0 1672 941" preserveAspectRatio="none" fill="none">
+              <path
+                id="trailLine"
+                d="M151 866 C265 913 271 835 339 859 Q415 856 385 805 C362 764 492 730 393 605 C350 538 287 578 248 527 Q175 458 82 527 C-2 441 113 450 177 420 Q282 410 302 359 L350 291 Q400 329 470 300 Q527 277 584 338 C650 351 676 385 749 395 Q852 414 936 351 C1003 336 986 400 1129 379 C1171 374 1116 476 1264 473 C1357 478 1330 561 1489 516 Q1600 541 1636 446 C1556 538 1706 641 1634 729 C1550 755 1487 896 1282 807 C1147 856 1095 894 998 865 Q806 899 726 834 Q690 795 640 800"
+              />
+              <use href="#trailLine" />
+            </svg>
+          </div>
+          <div id="stops"></div>
+        </div>
+        <div class="atlasBottom">
+          <button id="locate" title="Zoom to your habitat">
+            <i data-lucide="navigation"></i><span>You are here</span><b></b>
+          </button>
+          <span id="mapHint">Drag to pan · Select an animal to visit</span>
+          <div role="group" aria-label="Map zoom">
+            <button id="zoomOut" aria-label="Zoom out"><i data-lucide="minus"></i></button>
+            <button id="zoomLevel" title="Reset zoom" aria-label="Reset zoom"></button>
+            <button id="zoomIn" aria-label="Zoom in"><i data-lucide="plus"></i></button>
+          </div>
+        </div>
       </section>
       <section id="tips">
         <div class="eyebrow"><i data-lucide="gamepad-2"></i> How to play</div>
@@ -200,7 +229,9 @@
           </section>
         </div>
         <p class="lesson">
-          Use the joystick on touchscreens. Drag to look around. Tap once to restore a hidden HUD.
+          Drag to look around. On touchscreens, use the joystick and hold Sprint to move faster. On land, hold
+          Shift while moving forward to see the saltwater crocodile or mugger bound. Tap the scene to restore
+          a hidden HUD.
         </p>
         <p class="lesson">
           The animal follows food until you steer. Hold Bite or Space to open the jaws, then release. Try V to

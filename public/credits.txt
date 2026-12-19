@@ -2,7 +2,7 @@
 
 The gharial, mugger crocodile and American alligator are independent adaptations of the CC0 crocodile mesh credited below. Virtual Zoo reshapes their skulls, jaws, body proportions and skin, adds sex-specific features and fits feeding targets to their jaws. The great white uses the CC0 shark below with additional surface work and a revised mouth.
 
-The sunrise mark and contour artwork were created for Virtual Zoo. The Bengal tiger loading illustration (field-cover.webp) was generated using OpenAI's built-in imagegen tool. It is separate from the realtime animal renders on the map and in the field guide.
+The sunrise mark and contour artwork were created for Virtual Zoo. The Bengal tiger loading illustration (field-cover.webp) and the park illustration (park-map.webp) were generated using OpenAI's built-in imagegen tool. They are separate from the real-time animal renders on the map and in the field guide.
 
 ### Animal calls
 

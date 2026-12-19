@@ -41,6 +41,8 @@ export default {
 
 The order of `exhibits` sets the boardwalk, signs and map. Repeat a template for a separate enclosure. Keys are generated automatically or you can supply a unique `key`. Set `enabled: false` to hide a stop. Keep at least one enabled.
 
+The map groups each stop by its template. The section buttons follow the order in which the sections first appear. Unique templates use the coordinates in [src/park.js](src/park.js). The dashed walking route is specific to the original ten-stop order and disappears on other routes. Repeating a template switches the pins to separate positions in trail order. To design a different park, replace `public/park-map.webp`, update the centres in `src/park.js` in the 1672 × 941 reference space and adapt the path in `index.html`. Check the phone view as well as the desktop view.
+
 - `name`, `latin` and `place` label the animal, scientific name and habitat. `play` sets the word or phrase after “Play as”.
 - `notes` replaces the field guide entry with a nonempty array of short strings. When adding a different species, change `latin` to disable the template’s facts and recorded calls.
 - To add a portrait, place an image in `public/` and set `cover` alongside `title`. The three fields are `url`, `species` and `latin`. Paths start inside `public/`, as in `url: 'field-cover.webp'`.

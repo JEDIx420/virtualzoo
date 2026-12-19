@@ -141,6 +141,9 @@ function waterfall(parent, x, y, z, height, width) {
 
 // The river, marsh and bayou share the simulation's shoreline. Solid scenery
 // stays on the protected island or behind the edge of the patrol area.
+// Clear the line of the crocodilian sprints and low side-on camera.
+const baskingBank = (x, z) => x > -15.9 && x < 0 && z > -7.55 && z < -2.15
+
 function wetland(parent, h, data, add, random) {
   const river = h.variant === 'gharial'
   const bayou = h.variant === 'alligator'
@@ -245,7 +248,7 @@ function wetland(parent, h, data, add, random) {
     if (y < -0.27) continue
     const border = abs(x) > 15.8 || z < -28.6
     const cluster = sin(x * 0.71 + z) + 0.57 * sin(1.12 * x - z * 0.74) + 0.28 * cos(z * 3.18)
-    if (!border && (river || cluster < 0.36 || (z > -9 && abs(x) < 5.4))) {
+    if (!border && (river || cluster < 0.36 || (z > -9 && abs(x) < 5.4) || baskingBank(x, z))) {
       if (cluster < -0.42 || y < 0.15) {
         for (let k = 0; k < 4; k++) {
           const px = x + rnd(-0.4, 0.4),
@@ -338,6 +341,7 @@ export function plants(parent, h, i, data, batch, random) {
     )
   }
   const shrub = (x, z, s) => {
+    if (h.id === 'crocodile' && baskingBank(x, z)) return
     const y = height(x, z)
     if (y < -0.18) return
     const choice = dry ? 0 : rnd()
@@ -392,6 +396,7 @@ export function plants(parent, h, i, data, batch, random) {
     const atWater = h.wet && y < 0.13
     if (!border && !atWater && cut < 0.32) continue
     if (z > -9 && abs(x) < 4.5) continue
+    if (h.id === 'crocodile' && baskingBank(x, z)) continue
     const r = rnd(0.61, 1.67),
       tall = atWater ? 2.09 : border ? 1.84 : dry ? 0.87 : 0.74
     const c = new T.Color(
@@ -560,7 +565,7 @@ export function plants(parent, h, i, data, batch, random) {
       y = height(x, z)
     const cut = sin(x * 0.79 + sin(z * 0.36) * 1.65) + sin(z * 1.21 - 0.56 * x) + 0.43 * cos(x * 3.1)
     if (y < -0.18) continue
-    if (cut > 0.21 && !(z > -8 && abs(x) < 4)) {
+    if (cut > 0.21 && !(z > -8 && abs(x) < 4) && !(h.id === 'crocodile' && baskingBank(x, z))) {
       const r = rnd(0.42, 1.25)
       add('tuft', x, y - 0.02, z, r, r * rnd(0.52, 1.15), r, rnd(0, tau), dry ? 0xe8b35e : 0xa2bc74)
     } else if (cut < -0.83 || (h.wet && y < 0.19)) {

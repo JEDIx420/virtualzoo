@@ -7,15 +7,15 @@ export default {
   // Order, remove, or repeat exhibits. An object can override individual fields.
   exhibits: [
     'crocodile',
+    'gharial',
+    'mugger',
+    'alligator',
     'tiger',
     'lion',
     'elephant',
     'hippo',
     'shark',
     'hammerhead',
-    'gharial',
-    'mugger',
-    'alligator',
     // { template: 'lion', key: 'pride-two', place: 'Northern grassland', live: false },
   ],
 }

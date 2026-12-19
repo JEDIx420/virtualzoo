@@ -50,7 +50,7 @@ test('a mixed roster can start in an aquarium, skip an exhibit and repeat templa
   assert.equal(toss(newAnimal(southern), 'Deer'), false)
   assert.equal(toss(newAnimal(original), 'Deer'), true)
   assert.equal(original.name, 'African lion')
-  assert.equal(standardZoo.habitats[2].name, original.name)
+  assert.equal(standardZoo.habitats.find((h) => h.id === 'lion').name, original.name)
   for (const [i, h] of habitats.entries()) {
     assert.equal(nearest(h.x), i)
     const edge = h.x + extent(h).width / 2

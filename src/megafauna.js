@@ -2,7 +2,7 @@ import * as T from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
-import { clamp, damp, smooth } from './simulation.js'
+import { clamp, damp, smooth, ground } from './simulation.js'
 
 import { makeLeg, makeSupport } from './megaik.js'
 const { abs, cos, PI, sin, max } = Math
@@ -28,25 +28,21 @@ export function rigMegafauna(id, { scene, animations }, keepTemplate = true) {
   return { root, template, animations, ...animal }
 }
 
-// The forward clips contain no side steps. During a pivot each sole
-// describes an arc counter to the turn in stance, then lifts and advances.
+// A lateral sequence keeps at least one elephant foot grounded even in
+// a fast stride. The forefoot follows the same-side hind foot by roughly
+// one fifth of a stride, approaching a quarter as the animal speeds up.
 function elephantLeg(scene, ankle, fore, side, sole) {
-  const stance = makeLeg(scene, ankle, fore, sole)
-  const x = fore ? 1.04 : -1.04,
-    z = side === 'L' ? -0.36 : 0.36
-  const start = (fore ? 0.22 : -0.035) + (side === 'L' ? 0 : 0.5)
-  const goal = {}
-  return (a, dt, reset, phase, rate) => {
-    goal.pivot = smooth((abs(a.turn) - 0.05) / 0.53) * (1 - smooth(abs(a.speed) / 1.33))
-    if (goal.pivot > 0) {
-      const cycle = (phase + 1 - start) % 1
-      const swing = clamp((cycle - 0.605) / 0.395)
-      const arc = clamp(((0.3025 - cycle + smooth(swing)) * a.turn) / rate, -0.29, 0.29)
-      goal.x = x * cos(arc) - z * sin(arc)
-      goal.z = z + 0.48 * (x * sin(arc) + z * (cos(arc) - 1))
-      goal.lift = 0.183 * sin(PI * swing) ** 1.55
-    }
-    stance(a, dt, reset, goal)
+  const stance = makeLeg(scene, ankle, fore, sole, fore ? 1.14 : -1.04, side === 'L' ? -0.36 : 0.36)
+  const offset = side === 'L' ? 0 : 0.5
+  return (a, dt, reset, phase, rate, effort, running) => {
+    const start = offset + (fore ? 0.19 + 0.055 * running : 0)
+    const cycle = (phase + 1 - start) % 1
+    const duty =
+      0.641 -
+      0.191 * running -
+      (fore ? 0 : 0.021) -
+      0.12 * (1 - running) * smooth((abs(a.turn) / rate) * 1.45)
+    stance(a, dt, reset, cycle, duty, rate, effort, (fore ? 0.18 : 0.158) + 0.083 * running)
   }
 }
 
@@ -64,11 +60,15 @@ function elephant(scene, clips) {
     lip = get('lip_lower'),
     head = get('head'),
     neck = get('neck_02')
-  const ears = [get('ear_rootL'), get('ear_rootR')]
-  const trunk = [get('trunk_05'), get('trunk_08'), get('trunk_11'), get('trunk_14')]
+  const ears = ['L', 'R'].map((side) =>
+    ['root', 'top_02', 'mid_02', 'low_02'].map((part) => get('ear_' + part + side))
+  )
+  const trunk = Array.from({ length: 16 }, (_, i) => get('trunk_' + String(i + 1).padStart(2, '0')))
+  const sway = new Float32Array(trunk.length),
+    swing = new Float32Array(trunk.length)
   const support = makeSupport(1.04, -1.04, 0.36)
   const legs = []
-  const restore = [jaw, lip, head, neck, ...ears, ...trunk]
+  const restore = [jaw, lip, head, neck, ...ears.flat(), ...trunk]
   // Calibrate the sole centers from this rig's animated standing pose. The
   // four foot-pad origins sit 13 cm above the ground in a neutral stance.
   walk.paused = run.paused = graze.paused = true
@@ -92,7 +92,7 @@ function elephant(scene, clips) {
   let reach = 0,
     phase = 0,
     previous = -1,
-    previousDistance = 0,
+    effort = 0,
     gaze = 0,
     browsing = 0,
     lastBrowse = 0,
@@ -108,17 +108,18 @@ function elephant(scene, clips) {
       idle.time = (t || 0) % idle.getClip().duration
       browsing = lastBrowse = 0
     }
-    const pace = max(abs(speed), 1.06 * abs(turn))
-    const running = smooth((pace - 1.42) / 2.06)
+    const pace = max(abs(speed), 1.11 * abs(turn))
+    const young = 1 - (a.h?.rigScale ?? 1)
+    const running = smooth((abs(speed) - 1.42) / 2.06)
     const moving = smooth(pace / 0.68)
     const stride = 2.25 + (3.47 - 2.25) * running
-    const travel = reset || distance == null ? abs(speed) * dt : max(0, distance - previousDistance)
-    // Both authored clips contain two whole strides. Synchronize them by
-    // distance and keep an independent stepping cadence for tight turns.
-    const cycle = max(travel / stride, abs(turn) * dt * 0.74, dt * 0.42 * moving)
-    phase = (2 + phase + (speed < -0.08 ? -cycle : cycle)) % 2
+    const rate = max(0.416 + young * 0.21, pace / stride, abs(turn) * (1.29 + 0.18 * smooth(pace / 1.57)))
+    const exertion = smooth(pace / 0.35)
+    effort = reset ? exertion : damp(effort, exertion, exertion > effort ? 13 : 5.9, dt)
+    // Each clip covers two strides. The same clock drives IK and body
+    // motion through both the walk-to-run blend and a planted pivot.
+    phase = (phase + dt * rate) % 2
     previous = t
-    previousDistance = distance || 0
     walk.time = walk.getClip().duration * phase * 0.5
     run.time = run.getClip().duration * phase * 0.5
     reach = damp(reach, meal || eat ? 0 : bite, 6, dt)
@@ -144,14 +145,18 @@ function elephant(scene, clips) {
     const floor = support(a, dt, reset)
     lean = damp(lean, clamp((a.acceleration || 0) * 0.006, -0.025, 0.025), 5, dt)
     scene.rotation.set(floor.roll - 0.019 * turn * speed, PI / 2, floor.pitch - lean, 'ZXY')
-    scene.position.y = floor.y
-    for (const plant of legs) plant(a, dt, reset, phase, max(0.42, pace / stride, abs(turn) * 0.74))
+    const step = 2 * PI * phase
+    const balance = effort * (1 - feeding)
+    scene.position.y = floor.y - balance * (0.025 + 0.019 * sin(2 * step - 0.59))
+    scene.position.z = -0.036 * balance * sin(step - 0.48)
+    for (const plant of legs) plant(a, dt, reset, phase, rate, effort, running)
 
     // The source idle and walking tracks leave the jaw dropped. Close it
     // while the trunk works, release only as the tip reaches the mouth.
-    const transfer = smooth((eat - 0.47) / 0.078) * smooth((0.695 - eat) / 0.074)
-    const chew = smooth((eat - 0.61) / 0.1) * smooth((1 - eat) / 0.09)
-    const opening = 0.07 * chew * (0.5 + 0.5 * cos(58 * eat))
+    const mouthful = eat || (forage ? gesture : 0)
+    const transfer = feeding * smooth((mouthful - 0.47) / 0.078) * smooth((0.695 - mouthful) / 0.074)
+    const chew = feeding * smooth((mouthful - 0.61) / 0.1) * smooth((1 - mouthful) / 0.09)
+    const opening = 0.07 * chew * (0.5 + 0.5 * cos(58 * mouthful))
     jaw.rotateX(-0.655 * (1 - transfer) + opening)
     lip.rotateX(-0.13 * (1 - transfer))
     gaze = damp(gaze, clamp((a.gaze || 0) * 0.26 + turn * 0.14, -0.39, 0.39), 4.4, dt)
@@ -159,55 +164,62 @@ function elephant(scene, clips) {
     neck.rotateZ(glance * 0.43)
     head.rotateZ(glance * 0.57)
     head.rotateY(glance * 0.12)
-    // Ear fanning occurs in brief unequal bouts. Delayed bends travel down
-    // the trunk when the head leads a turn.
-    const fan = smooth((sin(0.92 * t + 0.5) + 0.35 * sin(1.79 * t) - 0.32) * 1.63)
-    ears.forEach((ear, i) => {
-      const beat = sin(t * 6.15 + i * 0.28)
-      ear.rotateX((0.18 + 0.14 * beat) * fan * (1 - 0.45 * feeding))
+    head.rotateX(balance * (0.017 * sin(2 * step - 1.27) + 0.37 * lean))
+    // The muscular root opens first. The outer margin folds back on the
+    // downstroke and trails the return, independently on either side.
+    const clock = t * (1 + young * 0.37)
+    ears.forEach(([ear, top, middle, low], i) => {
+      const fan = smooth((sin(0.92 * clock + 0.5) + 0.35 * sin(1.79 * clock + i * 0.82) - 0.32) * 1.63)
+      const beat = clock * 5.93 + i * 0.39 + 0.25 * sin(t * 1.1)
+      const amplitude = fan * (1 - 0.61 * running) * (1 - 0.42 * feeding)
+      const bounce = balance * cos(2 * step - 0.44 * i)
+      ear.rotateX((0.2 + 0.18 * sin(beat)) * amplitude + 0.045 * bounce)
+      top.rotateX(0.094 * amplitude * sin(beat - 0.64) + 0.024 * bounce)
+      middle.rotateX(0.146 * amplitude * sin(beat - 0.95))
+      low.rotateX(0.123 * amplitude * sin(beat - 1.36) - 0.047 * bounce)
     })
-    trunk.forEach((bone, i) => {
-      const loose = (1 - feeding) * (1 - 0.6 * weight)
-      bone.rotateX(loose * (0.037 * sin(1.65 * t - i * 0.61) + 0.021 * sin(0.91 * t + 0.3 * i)))
-      bone.rotateZ(loose * (0.048 * sin(1.28 * t - i * 0.57) - glance * 0.18))
-    })
+    // Pass acceleration and head motion down the full trunk chain.
+    // Distal joints still curl as momentum carries the tip past centre.
+    let lateral = -0.14 * turn - 0.26 * glance + 0.087 * balance * sin(step)
+    let fore = 6.5 * lean + 0.071 * balance * cos(2 * step)
+    const follow = reset ? 1 : 1 - Math.exp(-29 * dt)
+    const curl = smooth((sin(clock * 0.71) + 0.47 * sin(clock * 1.23) - 0.34) * 1.44)
+    const loose = (1 - feeding) * (1 - 0.4 * running)
+    for (let i = 0; i < trunk.length; i++) {
+      sway[i] += (lateral - sway[i]) * follow
+      swing[i] += (fore - swing[i]) * follow
+      lateral = sway[i]
+      fore = swing[i]
+      const tip = smooth((i - 8) / 7)
+      trunk[i].rotateX(loose * (0.076 * fore + 0.012 * sin(1.65 * clock - i * 0.21) + tip * 0.099 * curl))
+      trunk[i].rotateZ(loose * (0.077 * lateral + 0.012 * sin(1.28 * clock - i * 0.18)))
+    }
   }
   return { update, feedPoint }
 }
 
-// Four-beat walking transitions to diagonal pairs at speed. Swing endpoints
-// retain the stance velocity so the pad rolls off and settles without a kick.
+// Common hippos keep diagonal pairs at a walk and at a run. Water
+// allows a much longer unloaded recovery between pushes from the bed.
 function hippoLeg(scene, fore, left) {
   const name = (fore ? 'Fore' : 'Hind') + (left ? 'L' : 'R')
-  const upper = scene.getObjectByName(name)
-  const lower = scene.getObjectByName(name + 'Knee')
   const ankle = scene.getObjectByName(name + 'Ankle')
-  const x = fore ? 0.35 : -1.47,
-    z = left ? 0.34 : -0.34
-  const plant = makeLeg(scene, ankle, fore, new T.Vector3(0, -0.16, 0))
-  const goal = {}
-  return (a, dt, reset, phase, freq, effort, trot) => {
-    const timing = (left ? 0.5 : 0) + (fore ? 0.74 - 0.24 * trot : 0)
-    const cycle = (phase + timing) % 1,
-      contact = 0.665 - 0.18 * trot
-    const swing = clamp((cycle - contact) / (1 - contact))
-    const lift = sin(PI * swing) ** 1.55
-    const delta = (contact / 2 - cycle + smooth(swing)) / freq
-    const twist = a.turn * delta
-    const swim = a.swim
-    const load = 1 - 0.39 * swim
-    const dx = clamp((a.speed * delta + x * (cos(twist) - 1) - z * sin(twist)) * load, -0.4, 0.4)
-    const dz = 0.156 * Math.tanh((x * sin(twist) + z * (cos(twist) - 1)) * load * 2.67)
-    goal.x = x + dx
-    goal.z = z + dz
-    goal.lift = lift * effort * (0.13 + 0.066 * trot + swim * 0.045)
-    goal.weight = 1 - smooth(swing * 3.8) * smooth((1 - swing) * 3.8)
-    goal.roll = -sin(swing * PI * 2) * effort * (0.215 + 0.14 * trot) + swim * 0.12 * sin(2 * PI * cycle)
-    goal.float = 0.058 + 0.032 * cos(PI * cycle * 2)
-    upper.quaternion.identity()
-    lower.quaternion.identity()
-    ankle.quaternion.identity()
-    plant(a, dt, reset, goal)
+  const plant = makeLeg(
+    scene,
+    ankle,
+    fore,
+    new T.Vector3(0, -0.16, 0),
+    fore ? 0.35 : -1.47,
+    left ? 0.34 : -0.34,
+    true
+  )
+  return (a, dt, reset, phase, freq, effort, trot, push, water) => {
+    const offset = (left ? 0.5 : 0) + (fore ? 0.54 - 0.04 * trot + 0.108 * water : 0)
+    const cycle = (phase + offset) % 1
+    const pivot = (1 - water) * (1 - trot) * smooth((abs(a.turn) / freq) * 1.7)
+    const duty = 0.647 - 0.213 * trot - 0.159 * pivot - water * (0.245 - 0.13 * trot)
+    const lift = 0.137 + 0.064 * trot + water * 0.044
+    const afloat = push + 0.082 - 0.115 * effort * sin(2 * PI * cycle)
+    plant(a, dt, reset, cycle, duty, freq, effort, lift, afloat)
   }
 }
 
@@ -231,7 +243,10 @@ function hippo(scene) {
     gape = 0,
     resting = 0,
     wet = 0,
-    loading = 0
+    water = 0,
+    bend = 0,
+    loading = 0,
+    effort = 0
   function update(dt, a) {
     const { time: t, speed, turn, swim, bite, eat } = a
     const reset = t < prior || prior <= 0 || t - prior > 0.24
@@ -241,30 +256,45 @@ function hippo(scene) {
       gaze = 0
       gape = 0
       resting = 0
-      wet = swim
+      wet = water = swim
+      bend = 0
       loading = 0
     }
     const floor = support(a, dt, reset)
     wet = damp(wet, swim, swim > wet ? 4 : 0.22, dt)
+    water = damp(water, swim, 6.4, dt)
     skin.roughness = 0.91 - 0.365 * wet
     const pace = max(abs(speed), abs(turn) * 1.03)
-    const trot = smooth((pace - 1.23) / 1.72)
-    const effort = smooth(pace / 0.49)
-    const freq = clamp(pace / (1.07 + trot * 0.72), 0.55, 2.15)
-    phase = (phase + dt * freq * (effort + 0.22 * swim * (1 - effort))) % 1
+    const young = 1 - (a.h?.rigScale ?? 1)
+    const trot = smooth((abs(speed) - 1.23) / 1.72)
+    const exertion = smooth(pace / 0.36)
+    effort = reset ? exertion : damp(effort, exertion, exertion > effort ? 16 : 7, dt)
+    const freq = max(
+      0.56 + 0.19 * young,
+      abs(turn) * 1.66,
+      (pace / (1.07 + trot * 0.72)) * (1 - water * 0.29)
+    )
+    phase = (phase + dt * freq) % 1
     const stride = 2 * PI * phase
-    const shift = (1 - 0.53 * swim) * effort
-    const bob = -(0.012 + 0.024 * trot) * shift * (0.55 + sin(2 * stride)) + 0.021 * swim * sin(t * 2.2)
+    const shift = (1 - 0.62 * water) * effort
+    const bed = a.h ? a.y - ground(a.h, a.x, a.z) : 0
+    const buoyancy = water * smooth((bed - 0.07) / 0.26)
+    const punt = 0.5 + 0.5 * cos(2 * stride - 1.6)
+    const push = -buoyancy * effort * (0.022 + 0.175 * punt) * (1 - smooth(eat * 13))
+    const bob =
+      -(0.017 + 0.027 * trot) * shift * (0.72 + sin(2 * stride - 0.31)) + 0.022 * water * sin(t * 2.2)
     const breathing = sin(t * 1.49 + 0.34 * sin(t * 0.61))
     const gulp = eat ? sin(PI * smooth(eat * 1.45)) : 0
     loading = damp(loading, clamp((a.acceleration || 0) * 0.008, -0.045, 0.04), 7, dt)
+    bend = damp(bend, clamp(turn * 0.064, -0.092, 0.092), 5, dt)
     scene.position.y = floor.y * (1 - 0.6 * swim)
     scene.rotation.set(floor.roll * (1 - 0.86 * swim), 0, floor.pitch * (1 - 0.7 * swim), 'ZXY')
-    torso.position.y = rest.y + bob + 0.008 * breathing
-    torso.position.z = rest.z + 0.031 * shift * cos(stride) - 0.02 * turn
-    torso.rotation.x = 0.036 * sin(stride) * shift + 0.011 * breathing - 0.017 * turn * speed
-    torso.rotation.z = -loading + 0.013 * cos(stride * 2) * effort - 0.025 * gulp
-    for (const leg of legs) leg(a, dt, reset, phase, freq, effort, trot)
+    torso.position.y = rest.y + bob + 0.008 * breathing + push
+    torso.position.z = rest.z + 0.031 * shift * cos(stride) + 0.55 * bend
+    torso.rotation.x = 0.036 * sin(stride) * shift + 0.011 * breathing - bend * clamp(speed * 0.3, -1, 1)
+    torso.rotation.y = bend * 0.58 + 0.029 * shift * sin(stride + 0.5)
+    torso.rotation.z = -loading + 0.013 * cos(stride * 2) * effort - 0.025 * gulp + 0.24 * push
+    for (const leg of legs) leg(a, dt, reset, phase, freq, effort, trot, push, water)
 
     resting = effort > 0.06 || a.meal || bite > 0.04 ? 0 : resting + dt
     const yawn = smooth((resting - 2.2) / 1.14) * smooth((5.2 - resting) / 1.25) * (1 - swim)
@@ -274,7 +304,7 @@ function hippo(scene) {
     const dip = eat ? smooth(eat / 0.09) * smooth((0.5 - eat) / 0.28) : 0
     const pitch =
       -0.73 +
-      0.235 * swim +
+      0.235 * water +
       0.53 * gape -
       0.24 * gulp -
       0.178 * dip +
@@ -283,17 +313,22 @@ function hippo(scene) {
     gaze = damp(gaze, clamp((a.gaze || 0) * 0.45 + turn * 0.135, -0.53, 0.53), 6.3, dt)
     neck.rotation.z = pitch * 0.63
     skull.rotation.z = pitch * 0.37
-    neck.rotation.y = -gaze * (1 - gulp) * 0.67 + 0.049 * sin(t * 0.74)
+    neck.rotation.y = -gaze * (1 - gulp) * 0.67 + 0.049 * sin(t * 0.74) - torso.rotation.y
     skull.rotation.y = -gaze * (1 - gulp) * 0.33
-    skull.rotation.x = 0.043 * sin(t * 1.35) - 0.036 * turn
+    skull.rotation.x = 0.043 * sin(t * 1.35) - 0.036 * turn - torso.rotation.x * 0.46
     jaw.rotation.z = 0.895 * (1 - gape)
     const swish = smooth((sin(t * 0.94) + 0.22 * sin(t * 2.4) - 0.46) * 2)
-    tail.rotation.y = (0.135 + 0.57 * swish) * sin(t * 6.6) + 0.17 * sin(stride) * effort
+    tail.rotation.y =
+      (0.135 + 0.57 * swish) * sin(t * 6.6) * (1 - 0.69 * water) +
+      0.17 * sin(stride - 0.72) * effort -
+      bend * 1.42
     tail.rotation.z = -0.27 * swish
     ears.forEach((ear, i) => {
-      const flick = max(0, sin(t * 1.69 + i * 0.69)) ** 18
+      const surfacing = smooth(((a.drift || 0) - 0.015) * 13) * water
+      const flick = max(0, sin(t * (1.69 + 0.32 * young) + i * 0.69)) ** 18
       ear.rotation.x = (i ? -1 : 1) * flick * 0.51 * sin(26 * t)
-      ear.rotation.z = 0.2 * flick * cos(21 * t)
+      ear.rotation.z =
+        0.2 * flick * cos(21 * t) + 0.083 * shift * cos(2 * stride - 0.8 - 0.15 * i) + 0.27 * surfacing
     })
   }
   return { update, feedPoint }

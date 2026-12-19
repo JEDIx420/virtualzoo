@@ -593,7 +593,7 @@ function shoal(tank, rng, { type, count, scale, radius, center, height, start, t
       previous: new T.Vector3(),
       dodge: new T.Vector2(),
       drift: new T.Vector2(),
-      rate: rng(0.86, 1.18),
+      rate: rng(0.9, 1.1) * Math.sqrt(scale / size),
     })
   }
   const route = passage(radius, center, height, start)
@@ -618,7 +618,9 @@ function shoal(tank, rng, { type, count, scale, radius, center, height, start, t
       const f = slots[i]
       const ripple = t * 0.94 + 0.36 * f.x + phase
       const stroke = 2.26 * t * f.rate + f.osc
-      const slip = 0.142 * sin(ripple) + 0.077 * sin(stroke)
+      // Fast starts followed by a longer glide. A smaller fish adds
+      // beats to keep pace with the larger fish in the same lane.
+      const slip = 0.142 * sin(ripple) + 0.077 * sin(stroke) + 0.016 * sin(2 * stroke)
       const distance = start * radius + dir * (travel * (run + slip) + f.x)
       route(distance, o.position, forward)
       forward.multiplyScalar(dir)
@@ -696,8 +698,8 @@ function shoal(tank, rng, { type, count, scale, radius, center, height, start, t
       // amplitude fades first, without restarting the phase of the next kick.
       const push = clamp((speed - f.speed) * 1.63, -0.47, 0.57)
       f.speed += (speed - f.speed) * settle
-      const kick = 0.5 + 0.5 * cos(stroke + 0.78)
-      const power = clamp(0.08 + 0.78 * kick + push + alarm + Math.abs(f.bank) * 0.26, 0.09, 1.43)
+      const kick = (0.5 + 0.5 * cos(stroke + 0.48)) ** 1.55
+      const power = clamp(0.13 + 0.91 * kick + push + alarm + Math.abs(f.bank) * 0.26, 0.09, 1.43)
       f.power += (power - f.power) * settle
       const cadence = 0.35 + 0.61 * f.power + 0.24 * clamp(f.speed / travel, 0, 2.2)
       f.beat = (f.beat + dt * cruise * cadence * f.rate) % tau

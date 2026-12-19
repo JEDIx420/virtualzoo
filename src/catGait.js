@@ -4,8 +4,9 @@ import { angle, bounds, clamp, damp, ground, smooth } from './simulation.js'
 const { abs, sin, cos, max, min, PI, hypot } = Math
 const circle = 2 * PI
 
-// The GLBs store the shoulder, elbow/stifle, carpus/hock and paw as siblings.
-// Solve in the animal's frame so each segment keeps its own bind length.
+// Contacts are planned before the trunk moves. The skin's shoulder, elbow,
+// wrist and paw are siblings, so the final IK can absorb a change in weight
+// without disturbing a support point in the enclosure.
 function makeLeg(bones, fore, side) {
   const name = (fore ? 'Fore' : 'Hind') + (side < 0 ? 'L' : 'R')
   const joints = [0, 1, 2, 3].map((n) => bones[name + n])
@@ -19,7 +20,7 @@ function makeLeg(bones, fore, side) {
     pole = new Vector3()
   const contact = { planted: false, name }
   const centerX = fore ? 0.51 : -0.48
-  const centerZ = pad.z * (fore ? 1.15 : 0.8)
+  const centerZ = side * (fore ? 0.127 : 0.149)
   let px,
     pz,
     pyaw,
@@ -28,55 +29,59 @@ function makeLeg(bones, fore, side) {
     liftYaw,
     offset,
     air = 0,
-    lifting = false
-  let prevX,
-    prevZ,
-    prevTime,
+    lifting = false,
     stanceT = 0,
     lastPhase,
     goalX,
     goalZ,
     goalYaw
-  function update(a, dt, g, body) {
-    const { x = 0, z = 0, y = 0, yaw = 0, time = 0, h, speed, turn } = a
-    const { phase, run, pace, motion, rate, spineBob } = g
+  let weight = 0,
+    rising = 0,
+    fold = 0,
+    adjust = 0
+
+  function plan(a, dt, g) {
+    const { x = 0, z = 0, yaw = 0, h, speed, turn } = a
+    const { phase, run, trot, pace, motion, rate, stance, jump } = g
     const c = cos(yaw),
       s = sin(yaw)
-    const floor = (x, z) => (h ? ground(h, x, z) : y)
-    const reset =
-      px === undefined || time < prevTime || time - prevTime > 0.24 || hypot(x - prevX, z - prevZ) > 0.94
-    prevX = x
-    prevZ = z
-    prevTime = time
-    // Four beats at walking pace. As the cat bounds, the hind paws gather
-    // before pushing off together, then the forepaws catch its weight.
-    const walkPhase = (side < 0 ? 0.5 : 0) + (fore ? 0 : 0.21)
-    const boundPhase = (fore ? -0.26 : 0.21) + (side < 0 ? 0.13 : 0)
-    const target = walkPhase + (boundPhase - walkPhase) * run
-    offset = reset ? target : damp(offset, target, 3.7, dt)
-    const phaseNow = (phase + offset + 2) % 1
-    const stance = 0.63 - 0.315 * run
-    const swingSeconds = (1 - stance) / rate
+    // Hind -> fore on the same side at a walk, then diagonal pairs at a
+    // trot. For a gallop, stagger the fore pair opposite the hind pair.
+    // Keep the phases unwrapped so each leg only shifts by a fraction of
+    // a cycle. Limit the rate of that shift during a sudden acceleration.
+    const sameSide = side < 0 ? 0.5 : 0
+    const walk = sameSide + (fore ? 0 : 0.224 - 0.06 * g.prowl)
+    const diagonal = sameSide + (fore ? 0 : 0.5)
+    const gallop = fore ? (side < 0 ? 0.937 : 0.048) : side < 0 ? 0.55 : 0.443
+    const target = walk + (diagonal - walk) * trot + (gallop - diagonal) * run
+    const maxShift = rate * dt * 0.42
+    offset = jump ? target : offset + clamp(target - offset, -maxShift, maxShift)
+    const phaseNow = (phase + offset) % 1
     const homeX = pad.x + (centerX - pad.x) * motion
-    const homeZ = pad.z + (centerZ - pad.z) * motion
-    if (reset) {
+    // Through the gathered phase, the hind pair passes outside the
+    // departing forelegs. Separate the tracks before the feet cross.
+    const widthChange = (fore ? -0.047 : 0.092) * smooth(run * 2.5)
+    const homeZ = pad.z + (centerZ + side * widthChange - pad.z) * motion
+    if (jump) {
       px = x + c * pad.x - s * pad.z
       pz = z + s * pad.x + c * pad.z
       pyaw = yaw
       lastPhase = phaseNow
       lifting = false
-      air = 0
-      stanceT = 0
+      air = stanceT = 0
+      weight = 0.65
     }
     const outside = hypot(px - (x + c * homeX - s * homeZ), pz - (z + s * homeX + c * homeZ))
     const crossed = lastPhase < stance && phaseNow >= stance
-    // Standstill to first stride, or prolonged pivoting at low speed.
-    const overdue = stanceT > 0.13 && (outside > 0.425 || abs(angle(yaw - pyaw)) > 0.72)
+    // A pivot takes short steps around both girdles. A paw reaching the
+    // end of its useful travel can release early, before the limb distorts.
+    const turnOut = abs(angle(yaw - pyaw))
+    const overdue = outside > 0.52 || turnOut > 0.75
+    const withinSwing = phaseNow > stance && phaseNow < 0.94
     if (
       !lifting &&
-      motion > 0.08 &&
-      pace > 0.04 &&
-      (crossed || overdue || (phaseNow > stance && stanceT > 0.08 && outside > 0.12))
+      pace > 0.035 &&
+      (crossed || overdue || (withinSwing && outside > 0.155 && stanceT > 0.09))
     ) {
       liftX = px
       liftZ = pz
@@ -87,17 +92,20 @@ function makeLeg(bones, fore, side) {
     }
     lastPhase = phaseNow
     if (lifting) {
-      // Predict the middle of the next support interval on a circular path.
-      // Blending two fixed endpoints in the world prevents treadmill motion.
-      air = min(1, air + dt / max(0.11, swingSeconds * (pace < 0.1 ? 0.58 : 1)))
-      const ahead = (1 - air) * swingSeconds + stance / (2 * rate)
+      // Landing time follows the shared clock. Catch up gradually when
+      // the phase shifts, and complete a shortening step on deceleration.
+      const swingSeconds = (1 - stance) / rate
+      const nominal = (phaseNow - stance) / (1 - stance)
+      const correction = phaseNow > stance ? clamp((nominal - air) * 2.6, -0.21, 0.43) : 0
+      const frequency = pace < 0.1 ? 4.5 : (1 + correction) / swingSeconds
+      air = min(1, air + dt * clamp(frequency, 1.35, 6))
+      const ahead = (1 - air) / frequency + stance / (2 * rate)
       const theta = turn * ahead
       const arc = speed * ahead * (abs(theta) < 0.001 ? 1 : sin(theta * 0.5) / (theta * 0.5))
       const heading = yaw + theta
-
-      // Clamp the predicted body path at the enclosure edge. At abrupt
-      // stops a planted paw stays put and the airborne paw finishes its arc.
       const b = h ? bounds(h) : { width: Infinity, front: Infinity, back: -Infinity }
+      // Place the next contact on the arc the body will follow. Freeze
+      // the destination as the pads descend rather than dragging to it.
       const xt =
         clamp(x + arc * cos(yaw + theta * 0.5), -b.width, b.width) +
         cos(heading) * homeX -
@@ -109,32 +117,45 @@ function makeLeg(bones, fore, side) {
         goalZ = zt
         goalYaw = heading
       }
-      const correction = 1 - Math.exp(-dt * 34 * (1 - smooth((air - 0.76) / 0.24)))
-      goalX += (xt - goalX) * correction
-      goalZ += (zt - goalZ) * correction
-      goalYaw += angle(heading - goalYaw) * correction
-      const t = smooth(air),
-        width = side * (0.031 + 0.029 * run) * sin(PI * air) ** 2
-      px = liftX + (goalX - liftX) * t - s * width
-      pz = liftZ + (goalZ - liftZ) * t + c * width
-      pyaw = liftYaw + angle(goalYaw - liftYaw) * t
+      const gain = 1 - Math.exp(-dt * 37 * (1 - smooth((air - 0.73) / 0.27)))
+      goalX += (xt - goalX) * gain
+      goalZ += (zt - goalZ) * gain
+      goalYaw += angle(heading - goalYaw) * gain
+      // Roll out with the wrist flexed, then reach forward. Hind paws
+      // sweep slightly wider so they clear the departing forepaws.
+      const foot = smooth(air) - (fore ? 0.045 : -0.022) * sin(PI * air) ** 2
+      const width = side * (fore ? 0.018 : 0.041) * (1 - 0.52 * run) * sin(PI * air) ** 2
+      // Continue the free leg behind the pelvis at push-off, then
+      // extend past the future print before the paw returns to ground.
+      const sweep = -0.217 * run * sin(circle * air) * sin(PI * air)
+      px = liftX + (goalX - liftX) * foot - s * width + c * sweep
+      pz = liftZ + (goalZ - liftZ) * foot + c * width + s * sweep
+      pyaw = liftYaw + angle(goalYaw - liftYaw) * foot
       lifting = air < 1
       stanceT = 0
     } else stanceT += dt
 
-    const swing = lifting ? sin(PI * air) ** 2 : 0
-    const elevation = (0.109 + 0.142 * run) * swing * (0.44 + 0.56 * motion)
-    const toe = lifting ? -0.54 * sin(circle * air) * sin(PI * air) : 0
-    // A resting cat reaches with each forepaw and tucks the hind toes
-    // beneath the belly. Move the contact itself, before the two-link IK.
-    const fold = smooth(((a.rest || 0) - (fore ? 0.11 : 0.04) - side * 0.038) / 0.84)
-    const adjust = sin(PI * fold) ** 2
+    // The wrist rises first. The pad travels close to ground on approach,
+    // then the shoulder absorbs the load over the first part of stance.
+    const heightPhase = air + (fore ? 0.054 : 0.019) * sin(PI * air)
+    rising = lifting ? sin(PI * heightPhase) ** 2 : 0
+    const impact = lifting
+      ? 0
+      : smooth((stanceT * rate) / 0.105) * (1 - smooth((phaseNow - stance + 0.145) / 0.145))
+    weight = damp(weight, impact, 21, dt)
+    const lift = (0.084 + 0.044 * trot + 0.094 * run) * (1 - 0.35 * g.prowl)
+    const elevation = lift * rising * (0.41 + 0.59 * motion)
+    const toe = lifting ? (-0.44 * sin(circle * air) - 0.115) * sin(PI * air) : 0
+    // Resting cats extend the forepaws and tuck the hind toes.
+    fold = smooth(((a.rest || 0) - (fore ? 0.11 : 0.04) - side * 0.038) / 0.84)
+    adjust = sin(PI * fold) ** 2
     const goalForward = fore ? 0.936 - side * 0.031 : -0.224 + side * 0.026
     const width = side * (fore ? 0.143 : 0.197)
     const rx = px + (x + c * goalForward - s * width - px) * fold
     const rz = pz + (z + s * goalForward + c * width - pz) * fold
     const cx = cos(pyaw),
       sz = sin(pyaw)
+    const floor = (x, z) => (h ? ground(h, x, z) : a.y || 0)
     const pitch = clamp(
       (floor(rx + 0.095 * cx, rz + 0.095 * sz) - floor(rx - 0.095 * cx, rz - 0.095 * sz)) / 0.19,
       -0.26,
@@ -148,24 +169,35 @@ function makeLeg(bones, fore, side) {
     const height = floor(rx, rz)
     paw.position.set(
       c * (rx - x) + s * (rz - z),
-      pad.y + height - y + elevation + 0.043 * adjust - spineBob,
+      pad.y + height - (a.y || 0) + elevation + 0.043 * adjust,
       -s * (rx - x) + c * (rz - z)
     )
-    paw.rotation.set(bank * (1 - swing), angle(yaw - pyaw), pitch * (1 - swing) + toe, 'YZX')
+    paw.rotation.set(bank * (1 - rising), angle(yaw - pyaw), pitch * (1 - rising) + toe, 'YZX')
     contact.planted = !lifting && adjust < 0.01
     contact.x = rx
     contact.z = rz
     contact.y = height
-    contact.load = (1 - swing) * (1 - adjust)
+    contact.load = (1 - rising) * (1 - adjust)
+    contact.weight = weight
+    contact.reach = paw.position.x - base.x
+  }
+  function solve(g, body) {
+    const { spineBob, motion, run } = g
+    paw.position.y -= spineBob
     const stride = paw.position.x - base.x
-    // The feline scapula slides along the rib cage. The hock remains raised
-    // as the toes leave the ground and folds backward under the pelvis.
+    // The scapula rides over the ribcage as the paw advances. As weight
+    // transfers, lift the shoulder ridge above the loaded foreleg.
+    const lift = motion * ((fore ? 0.038 : 0.017) * (weight - 0.5) + 0.024 * rising)
     upper.position.set(
-      base.x + clamp(stride * (fore ? 0.34 : 0.22), -0.19, 0.19) + (fore ? 0.093 : 0) * fold,
-      base.y + body - spineBob + 0.029 * swing + (fore ? 0.036 : 0.025) * fold,
-      base.z + 0.15 * (paw.position.z - base.z)
+      base.x + clamp(stride * (fore ? 0.36 : 0.25), -0.205, 0.205) + (fore ? 0.093 : 0) * fold,
+      base.y + body - spineBob + lift + (fore ? 0.036 : 0.025) * fold,
+      base.z + 0.22 * (paw.position.z - base.z) + (fore ? g.foreSway : g.hindSway) * 0.55
     )
-    const flexion = clamp((fore ? 0.15 : 0.39) + stride * 0.75 + swing * (fore ? -0.68 : 0.43), -0.88, 1.2)
+    const flexion = clamp(
+      (fore ? 0.15 : 0.39) + stride * 0.78 + rising * (fore ? -0.66 - run * 0.17 : 0.49),
+      -0.94,
+      1.2
+    )
     const metacarpal = flexion + ((fore ? 1.48 : 1.49) - flexion) * fold
     hock.position.copy(paw.position)
     hock.position.x -= l2 * sin(metacarpal)
@@ -189,15 +221,28 @@ function makeLeg(bones, fore, side) {
       joints[i].quaternion.setFromUnitVectors(axes[i], goal)
     }
   }
-  return { update, fore, contact }
+  return { plan, solve, fore, contact }
 }
 
 export function gait(bones) {
   const legs = [true, false].flatMap((f) => [-1, 1].map((s) => makeLeg(bones, f, s)))
+  const contacts = legs.map((l) => l.contact)
+  const [fl, fr, hl, hr] = contacts
   let prevX, prevZ, prevYaw, prevTime
-  const g = { phase: 0, run: 0, motion: 0, pace: 0, rate: 1, spineBob: 0 }
+  const g = {
+    phase: 0,
+    run: 0,
+    trot: 0,
+    motion: 0,
+    prowl: 0,
+    pace: 0,
+    rate: 1,
+    spineBob: 0,
+    foreSway: 0,
+    hindSway: 0,
+  }
   return {
-    contacts: legs.map((leg) => leg.contact),
+    contacts,
     advance(a, dt) {
       const { x = 0, z = 0, yaw = 0, speed, turn, time } = a
       const jump =
@@ -207,23 +252,30 @@ export function gait(bones) {
       prevZ = z
       prevYaw = yaw
       prevTime = time
-      const pace = dt > 0 && !jump ? delta / dt : hypot(speed, turn * 0.55)
+      const pace = min(8.5, dt > 0 && !jump ? delta / dt : hypot(speed, turn * 0.55))
+      g.jump = jump
       g.pace = pace
-      if (jump) {
-        g.motion = smooth(pace / 0.42)
-        g.run = smooth((pace - 1.5) / 2.36)
-      }
-      g.run = damp(g.run, smooth((pace - 1.5) / 2.36), 6.8, dt)
-      g.motion = damp(g.motion, smooth(pace / 0.42), 12, dt)
-      const stride = min(1.17 + 1.21 * g.run, 0.74 + pace * 0.43)
-      g.rate = max(0.89, pace / stride)
-      // After an unobserved interval rebuild the gait from real travel.
-      const distance = min(stride, max(0.04, pace / 0.89))
-      g.phase = jump ? ((a.distance || 0) / stride) % 1 : (g.phase + delta / distance) % 1
+      const blend = (prev, target, k) => (jump ? target : damp(prev, target, k, dt))
+      g.motion = blend(g.motion, smooth(pace / 0.45), 14)
+      g.trot = blend(g.trot, smooth((pace - 1.35) / 0.95), 10)
+      g.run = blend(g.run, smooth((pace - 2.75) / 1.34), 9)
+      const stalking = a.meal?.live && a.meal.stalk && !a.eat && !a.rest
+      g.prowl = blend(g.prowl, stalking ? 1 - smooth((pace - 1.25) / 0.7) : 0, 6.6)
+      g.stance = 0.644 + 0.071 * (1 - smooth(pace / 1.08)) + g.prowl * 0.052 - g.trot * 0.158 - g.run * 0.179
+      const stride = min(0.63 + 0.56 * pace, 1.27 + 0.4 * g.trot + 1.02 * g.run) * (1 - 0.086 * g.prowl)
+      g.rate = clamp(pace / stride, 0.51, 3.31)
+      g.phase = jump ? ((a.distance || 0) / stride) % 1 : (g.phase + g.rate * dt * smooth(pace / 0.072)) % 1
+      for (const leg of legs) leg.plan(a, dt, g)
+      g.frontLoad = 0.5 * (fl.weight + fr.weight)
+      g.rearLoad = 0.5 * (hl.weight + hr.weight)
+      g.foreSway = blend(g.foreSway, 0.043 * (fr.weight - fl.weight) * g.motion, 10)
+      g.hindSway = blend(g.hindSway, 0.037 * (hr.weight - hl.weight) * g.motion, 10)
+      g.frontTwist = blend(g.frontTwist, 0.134 * (fr.reach - fl.reach) * g.motion, 13)
+      g.rearTwist = blend(g.rearTwist, 0.11 * (hr.reach - hl.reach) * g.motion, 13)
       return g
     },
     solve(a, dt, front, back) {
-      for (const leg of legs) leg.update(a, dt, g, leg.fore ? front : back)
+      for (const leg of legs) leg.solve(g, leg.fore ? front : back)
     },
   }
 }

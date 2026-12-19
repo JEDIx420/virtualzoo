@@ -50,7 +50,7 @@ let tracking = false,
 const focus = new T.Vector3(),
   cameraTarget = new T.Vector3()
 const displayMeal = mealDisplay(scene)
-const motion = { keys: {}, dx: 0, dy: 0, held: false }
+const motion = { keys: {}, dx: 0, dy: 0, held: false, sprint: false }
 async function load(i) {
   const h = habitats[i]
   const create =
@@ -99,7 +99,7 @@ function select(i) {
   resetFocus()
 }
 function jump(i) {
-  Object.assign(motion, { keys: {}, dx: 0, dy: 0, held: false })
+  Object.assign(motion, { keys: {}, dx: 0, dy: 0, held: false, sprint: false })
   const a = animals[i],
     h = a.h
   playing = false
@@ -259,14 +259,15 @@ function catchView(a, heading, side) {
   }
   return { yaw, elevation: 0.4 + 0.54 * obstruction(azimuth) }
 }
+let lens = camera.fov
 function view(dt) {
   const a = huntSubject(animals[index]),
     h = a.h,
     v = visitor
   const hunting = a.meal?.live && a.meal.stage === 'hunt' && tracking
   const fov = clamp(48 + max(0, 1.4 - camera.aspect) * 29, 46, 80)
-  camera.fov = damp(
-    camera.fov,
+  lens = damp(
+    lens,
     playing || mode
       ? mode === 3
         ? fov + 12
@@ -277,8 +278,9 @@ function view(dt) {
     15,
     dt
   )
-  camera.updateProjectionMatrix()
   if (!playing && !mode) {
+    camera.fov = lens
+    camera.updateProjectionMatrix()
     if (tracking) {
       const x = h.x + a.x - v.x + (h.id === 'crocodile' ? -0.57 : 0) * cos(a.yaw),
         z = v.z - a.z
@@ -343,7 +345,13 @@ function view(dt) {
     target.z = a.z + ahead * sin(a.yaw)
     target.y += [-0.09, 0.028, 0.01, 0.24, 0.06, -0.12, -0.084][h.slot]
   }
-  if (playing && !mode && !feeding) target.y -= 0.14
+  if (playing && !mode && !feeding) {
+    // The damped focus trails a running animal by roughly 1/7 second.
+    // Lead the orbit by its current velocity so the muzzle stays in frame.
+    target.x += (a.speed * cos(a.yaw)) / 7
+    target.z += (a.speed * sin(a.yaw)) / 7
+    target.y -= 0.14
+  }
   if (mode === 3) {
     target.x = h.x + a.x * 0.76
     target.z = a.z * 0.8 - (h.ocean ? 3.7 : 2.6)
@@ -407,13 +415,27 @@ function view(dt) {
     h.ocean ? 10.5 : 42
   )
   camera.position.set(ex, ey, ez)
+  // Near the viewing wall a clipped camera arm shortens the shot. Recover
+  // the requested scale without moving the camera through the glass.
+  const correction =
+    playing && !mode && !feeding ? clamp(d / max(0.1, camera.position.distanceTo(focus)), 1, 1.38) : 1
+  camera.fov = min(86, (360 / PI) * Math.atan(Math.tan((lens * PI) / 360) * correction))
+  camera.updateProjectionMatrix()
   camera.lookAt(focus)
 }
 let previous = 0
 function frame(ms) {
   const elapsed = previous ? clamp((ms - previous) / 1e3, 0.001, 0.15) : 0.016
   previous = ms
-  const dt = ui.paused ? 0 : elapsed,
+  // The map freezes the world. Keep the mixer current, but leave the GPU
+  // free for panning and pinching over the last rendered frame.
+  if (ui.paused) {
+    const a = animals[index]
+    ui.tick(a, label(a), playing, !!rigs[index], visitor.yaw, false, camera)
+    requestAnimationFrame(frame)
+    return
+  }
+  const dt = elapsed,
     k = motion.keys
   time += dt
   const drive = clamp(motion.dy + (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), -1, 1)
@@ -422,7 +444,7 @@ function frame(ms) {
     -1,
     1
   )
-  const run = k.ShiftLeft || k.ShiftRight
+  const run = motion.sprint || k.ShiftLeft || k.ShiftRight
   if (!playing) walk(dt, drive, side, run)
   for (const [i, a] of animals.entries()) {
     const active = i === index,
@@ -431,27 +453,25 @@ function frame(ms) {
     rig.group.root.visible = rig.root.visible =
       active || (Math.abs(a.h.x - visitor.x) < 37 && !playing && !mode)
     // Keep AI and meals running throughout the park. Only solve poses for visible rigs.
-    if (dt) {
-      rig.root.position.set(a.h.x + a.x, a.y, a.z)
-      const n = Math.ceil(dt / 0.025),
-        count = a.meals
-      for (let j = 0; j < n; j++) {
-        step(
-          a,
-          dt / n,
-          active && playing,
-          playing && active ? drive : 0,
-          playing && active ? side : 0,
-          playing && active && motion.held,
-          run
-        )
-        const winner = a.meal?.winner
-        const actor = winner ? { ...a, meal: null, roll: 0, eat: 0, bite: 0 } : a
-        if (rig.root.visible) rig.update(dt / n, active ? ui.pose(actor) : actor)
-        rig.group.update(dt / n, a, rig.root.visible)
-      }
-      if (active && count !== a.meals) ui.toast('Meal finished')
+    rig.root.position.set(a.h.x + a.x, a.y, a.z)
+    const n = Math.ceil(dt / 0.025),
+      count = a.meals
+    for (let j = 0; j < n; j++) {
+      step(
+        a,
+        dt / n,
+        active && playing,
+        playing && active ? drive : 0,
+        playing && active ? side : 0,
+        playing && active && motion.held,
+        run
+      )
+      const winner = a.meal?.winner
+      const actor = winner ? { ...a, meal: null, roll: 0, eat: 0, bite: 0 } : a
+      if (rig.root.visible) rig.update(dt / n, active ? ui.pose(actor) : actor)
+      rig.group.update(dt / n, a, rig.root.visible)
     }
+    if (active && count !== a.meals) ui.toast('Meal finished')
     rig.root.position.set(a.h.x + a.x, a.y, a.z)
     rig.root.rotation.y = -a.yaw
   }

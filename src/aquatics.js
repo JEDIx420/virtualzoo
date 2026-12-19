@@ -182,9 +182,8 @@ function crocodile(bones, root, variant, feedPoint) {
   const inverse = new T.Quaternion()
   let lastTime = 0
   const tail = Array.from({ length: 10 }, (_, i) => bones['Tail' + i])
-  const feet = crocodileSteps(bones)
-  let stride = 0,
-    wave = 0,
+  const feet = crocodileSteps(bones, variant, root)
+  let wave = 0,
     support = 0,
     coil = 0,
     jaw = 0
@@ -223,10 +222,12 @@ function crocodile(bones, root, variant, feedPoint) {
     const breath = sin(t * 1.14 + 0.26 * sin(0.64 * t)) + 0.12 * sin(t * 2.31)
     const chew = sin(eat * PI)
     const reach = smooth(eat * 12) * (1 - smooth((eat - 0.13) * 6))
-    stride += (elapsed * TAU * Math.hypot(speed, turn * 0.95)) / (0.585 + 0.27 * smooth((v - 0.33) / 1.52))
+    const gait = feet.advance(dt, a, fold, strike)
+    const stride = gait.cycle * TAU
+    const level = walk * (1 - 0.82 * gait.bound)
     wave += elapsed * (1.05 + min(6.8, v * 1.83) + spin * 3)
     const sway =
-      (gharial ? 0.13 : mugger ? 0.104 : 0.092) * sin(stride + 0.36) * walk + 0.056 * sin(wave) * swim
+      (gharial ? 0.13 : mugger ? 0.104 : 0.092) * sin(stride + 0.36) * level + 0.056 * sin(wave) * swim
     coil = damp(coil, turn, 4.2, dt)
     jaw = damp(jaw, bite, bite > jaw ? 16 : 32, dt)
     const alert = smooth(0.5 + 0.5 * sin(0.62 * t + 0.78 * sin(0.91 * t)))
@@ -254,19 +255,21 @@ function crocodile(bones, root, variant, feedPoint) {
     const nod = clamp((snout - (rise + 2 * slope)) * 0.8, -0.04, 0.29)
     // The gharial slides on its belly instead of lifting the trunk into a high walk.
     const lift = gharial ? 0.11 : alligator ? 1.13 : 1
-    Body.position.y = 0.25 + rise / 1.244 + lift * (0.062 + 0.017 * cos(stride * 2)) * walk + 0.032 * swim
-    Body.position.z = 0.037 * walk * cos(stride)
+    const thrust = gait.heave * (1 - fold)
+    const heave = lift * (0.062 + 0.017 * cos(stride * 2)) * walk * (1 - gait.run) + thrust / 1.244
+    Body.position.y = 0.25 + rise / 1.244 + heave + 0.032 * swim
+    Body.position.z = 0.037 * level * cos(stride)
     Body.position.x = 0.5 + 0.056 * reach + 0.094 * strike
     Body.rotation.set(
-      TAU * roll + lean + 0.053 * sin(stride) * walk,
+      TAU * roll + lean + 0.053 * sin(stride) * level,
       sway + 0.048 * coil,
-      slope - 0.009 * clamp(acceleration, -4, 4),
+      slope + gait.pitch - 0.009 * clamp(acceleration, -4, 4),
       'YXZ'
     )
     Chest.rotation.set(
       0.022 * breath - 0.08 * spin,
       -sway * 1.66 - 0.06 * coil,
-      0.013 * breath + 0.025 * chew
+      gait.flex + 0.013 * breath + 0.025 * chew
     )
     Neck.rotation.set(
       0.035 * sin(t * 0.92),
@@ -279,7 +282,9 @@ function crocodile(bones, root, variant, feedPoint) {
         0.022 * breath +
         0.128 * chew -
         0.092 * reach +
-        nod
+        nod -
+        0.56 * gait.pitch -
+        0.69 * gait.flex
     )
     Skull.rotation.z = 0.005 * breath + (live ? 0.58 : 0.46) * jaw + gape + 0.125 * tilt
     Jaw.rotation.z = -0.012 - 0.31 * jaw - 0.006 * breath - 0.19 * gape
@@ -344,13 +349,13 @@ function crocodile(bones, root, variant, feedPoint) {
     // trails along the shore even while the front half is already afloat.
     let tx = -0.36,
       tz = 0,
-      ty = rise - 0.52 * slope + 0.057 * walk
+      ty = rise - 0.52 * Body.rotation.z + 1.244 * heave
     let bend = sway,
-      pitch = slope
+      pitch = Body.rotation.z
     for (let i = 0; i < tail.length; i++) {
       const f = i / (tail.length - 1)
       const amp =
-        0.013 + 0.088 * walk + swim * (gharial ? 1.22 : alligator ? 0.89 : 1) * (0.073 + move * 0.112)
+        0.013 + 0.088 * level + swim * (gharial ? 1.22 : alligator ? 0.89 : 1) * (0.073 + move * 0.112)
       history[i] = damp(history[i], i ? history[i - 1] : turn, 6.3 + v * 3, dt)
       tail[i].rotation.y =
         amp *
@@ -360,13 +365,16 @@ function crocodile(bones, root, variant, feedPoint) {
       bend += tail[i].rotation.y
       tx -= 0.305 * cos(bend)
       tz += 0.305 * sin(bend)
-      const base = floor(tx, tz) + 0.093 * swim
+      // The lifting wave trails the pelvis down the tail. Keep the tip
+      // low as the hind toes leave the ground, then carry it over the bank.
+      const trail = smooth(cos(stride - TAU * (0.146 + 0.035 * i)))
+      const base = floor(tx, tz) + 0.093 * swim + 0.125 * gait.bound * (1 - f) * trail
       const incline = clamp((ty - base) / 0.46, -0.46, 0.46)
       tail[i].rotation.z = clamp(incline - pitch, -0.23, 0.23)
       pitch += tail[i].rotation.z
       ty -= 0.305 * sin(pitch)
     }
-    feet(dt, a, fold)
+    feet.place(dt, a, fold, gait)
   }
 }
 
@@ -384,11 +392,13 @@ function sharkSwim(bones, hammer, feedPoint) {
     trim = 0,
     aim = 0
   const arc = new Float32Array(10)
+  const climb = new Float32Array(10)
   const gillBase = GillR.position.z
   return (dt, a) => {
     const { time: t, speed, turn, bite, eat, pitch = 0, acceleration = 0, gaze = 0, meal } = a
     if (t < lastTime) {
       arc.fill(0)
+      climb.fill(pitch)
       power = bank = flex = phase = amplitude = dorsum = aim = lock = trim = 0
     }
     const elapsed = max(dt, t - lastTime)
@@ -421,7 +431,14 @@ function sharkSwim(bones, hammer, feedPoint) {
       ? sin(38 * eat + 2.1 * cos(12 * eat)) * smooth((eat - 0.054) * 14) * (1 - smooth((eat - 0.39) * 3.6))
       : 0
     const activity = min(1, abs(speed) / (hammer ? 4.75 : 5.6))
-    const coast = smooth(0.5 + 0.5 * cos(t * 0.99 + 0.4 * sin(0.68 * t))) * (1 - activity)
+    // Let momentum carry a descending or decelerating animal between beats.
+    const coast =
+      clamp(
+        0.3 - 0.84 * acceleration - 1.4 * pitch - 0.4 * power + 0.27 * cos(t * 0.99 + 0.4 * sin(0.68 * t)),
+        0,
+        1
+      ) *
+      (1 - activity)
     amplitude = damp(
       amplitude,
       (1 - 0.72 * coast) * (0.79 + activity * 0.52) + 0.39 * power + 0.12 * surge,
@@ -477,15 +494,26 @@ function sharkSwim(bones, hammer, feedPoint) {
     FinL.rotation.y = -0.069 * power + 0.075 * min(0, flex)
     FinR.rotation.y = 0.069 * power + 0.075 * max(0, flex)
     FinL.rotation.z = FinR.rotation.z = 0.075 * pitch - 0.041 * swallow
+    // Drive the heading along the spine, then take differences to obtain
+    // local joint angles. The previous beat travels aft under a new turn.
+    let previousYaw = 0
+    let previousPitch = pitch
+    const stroke = min(1.28, amplitude) * (1 - 0.22 * abs(flex))
     for (let i = 0; i < tail.length; i++) {
-      const f = i / (tail.length - 1)
-      arc[i] = damp(arc[i], i ? arc[i - 1] : turn, 7 + speed * 3, dt)
-      // White sharks concentrate thrust near the tail peduncle. A
-      // hammerhead flexes a longer section of its body on each stroke.
-      const thrust = hammer ? 0.014 + 0.137 * f * f : 0.007 + 0.174 * f * f * f
-      const bend = thrust * amplitude * sin(phase - i * (hammer ? 0.49 : 0.426))
-      tail[i].rotation.y = bend - (hammer ? 0.106 : 0.091) * arc[i] * (1 - f * 0.32)
-      tail[i].rotation.z = 0.032 * pitch * cos(0.24 * i) + 0.006 * sin(phase * 0.56 - i * 0.35)
+      const f = (i + 1) / tail.length
+      const rate = 7 + abs(speed) * 3
+      arc[i] = damp(arc[i], i ? arc[i - 1] : turn, rate, dt)
+      climb[i] = damp(climb[i], i ? climb[i - 1] : pitch, rate, dt)
+      // The white keeps a stiffer trunk. The hammer starts its stroke
+      // further forward. Both unload the fin just after the tail reverses.
+      const envelope = hammer ? 0.59 * f ** 1.22 : 0.68 * f ** 1.74
+      const lag = f * (hammer ? 3.27 : 2.64)
+      const heading =
+        stroke * (envelope * sin(phase - lag) - 0.265 * smooth((f - 0.77) / 0.23) * sin(phase - lag - 0.19))
+      tail[i].rotation.y = heading - previousYaw - (hammer ? 0.106 : 0.091) * arc[i] * (1 - f * 0.32)
+      tail[i].rotation.z = (climb[i] - previousPitch) * 0.86 + 0.006 * sin(phase * 0.56 - i * 0.35)
+      previousYaw = heading
+      previousPitch = climb[i]
     }
   }
 }

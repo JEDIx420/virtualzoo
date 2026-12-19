@@ -29,15 +29,15 @@ test('each exhibit is reachable from the walking route', () => {
     habitats.map((h) => h.key),
     [
       'crocodile',
+      'gharial',
+      'mugger',
+      'alligator',
       'tiger',
       'lion',
       'elephant',
       'hippo',
       'shark',
       'hammerhead',
-      'gharial',
-      'mugger',
-      'alligator',
     ]
   )
   for (const [i, h] of habitats.entries()) {

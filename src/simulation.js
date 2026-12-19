@@ -259,7 +259,7 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
   a.time += dt
   a.action = Math.max(0, a.action - dt)
   let speed = drive * (fast ? h.sprint : h.pace),
-    turn = steer * (h.ocean ? 0.83 : elephant ? 0.86 : 1.48),
+    turn = steer * (h.ocean ? 0.83 : elephant ? 0.86 : h.id === 'hippo' ? 1.02 : 1.48),
     mouth = held ? 1 : smooth(a.action / 0.36)
   const steerTo = (tx, tz, rate) => {
     let direction = atan2(tz - z, tx - x)
@@ -305,7 +305,7 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
         const dist = hypot(m.x - x, m.z - z)
         let err = abs(angle(atan2(m.z - z, m.x - x) - yaw))
         if (m.auto) {
-          err = steerTo(m.x, m.z, h.ocean ? 1.45 : elephant ? 0.94 : h.id === 'hippo' ? 1.27 : 1.86)
+          err = steerTo(m.x, m.z, h.ocean ? 1.45 : elephant ? 0.94 : h.id === 'hippo' ? 1.08 : 1.86)
           const gap = dist - h.reach
           const rate = m.stalk && gap > 1.9 ? (gap > 10 ? 1.92 : 1.09) : h.sprint
           const arc = smooth((1.6 - err) / 1.24)

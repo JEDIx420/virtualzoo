@@ -41,3 +41,11 @@ The first release tested game states, but its tests did not measure foot contact
 3. Add the gharial, mugger and alligator with separate anatomy, habitats and feeding behaviour. Preserve animal activity between visits and vary initial encounters.
 4. Refine the shark models, strikes and steering. Test depth changes, shoal movement, long hunts and turns.
 5. Check the phone and desktop layouts, guided cameras and sound. Test the reference roster and a smaller custom collection. Repeat the browser tour on GitHub Pages.
+
+## Park sections and animal movement
+
+1. Put the four crocodilian habitats first. Keep the numbered signs, arrows, visitor map and walking order in sync.
+2. Plot the ten habitats on an illustrated plan. Fit each section to the viewport and support mouse, keyboard and touch navigation while the scene is paused.
+3. Separate the saltwater and mugger bounds from the alligator trot and gharial slide. Measure stance, takeoff and landing. Check the cats’ paw timing and trunk motion and the larger herbivores’ foot contact during turns.
+4. Tune both sharks’ stroke, glide and tail reversal against skeletal motion tests. Check that fish still evade predators and that hunts finish.
+5. Exercise the whole route on the preview and public build. Check zoom, drag, touch input, all ten exhibits and the smaller custom collection.

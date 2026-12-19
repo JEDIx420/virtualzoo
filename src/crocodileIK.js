@@ -1,13 +1,12 @@
 import { Vector3, Quaternion, Matrix4, Euler } from 'three'
 import { smooth, ground, clamp, damp } from './simulation.js'
 
-const { sin, cos, PI, abs, max, hypot, sqrt } = Math
+const { sin, cos, PI, abs, max, min, hypot, sqrt } = Math
 const size = 5.6 / 4.5
 const v = () => new Vector3()
 const q = () => new Quaternion()
 const bind = new Matrix4().makeScale(size, size, size).setPosition(-0.46, -0.012, 0)
-const pose = new Matrix4(),
-  body = new Matrix4(),
+const body = new Matrix4(),
   chest = new Matrix4()
 
 // All solves take place in the shoulder/hip parent's space. Fold onto the
@@ -28,12 +27,12 @@ function chain(hip, knee, ankle, front, side) {
     rotate = q(),
     euler = new Euler()
   const inv = new Matrix4()
-  return (goal, frame, lift, step, weight) => {
+  return (goal, frame, lift, step, weight, run) => {
     axis.copy(goal).applyMatrix4(inv.copy(frame).invert()).sub(hip.position)
     const length = clamp(axis.length(), abs(L - M) + 0.001, L + M - 0.001)
     axis.normalize()
     const along = (L * L - M * M + length * length) / (2 * length)
-    pole.set(front ? -1 : 1, 0.04, side * 0.19)
+    pole.set(front ? -1 : 1, front ? 0.04 : 0.1 + run * 0.22, side * (0.19 + 0.25 * run))
     pole.addScaledVector(axis, -axis.dot(pole)).normalize()
     joint
       .copy(axis)
@@ -46,12 +45,87 @@ function chain(hip, knee, ankle, front, side) {
     knee.quaternion.slerp(rotate.setFromUnitVectors(lower, shin), weight)
     frame.decompose(axis, paw, joint)
     paw.multiply(hip.quaternion).multiply(knee.quaternion).invert()
-    paw.multiply(rotate.setFromEuler(euler.set(0, side * 0.075 * lift, -0.26 * sin(step * 2 * PI) * lift)))
+    paw.multiply(
+      rotate.setFromEuler(euler.set(0, side * 0.075 * lift, -(0.26 + run * 0.32) * sin(step * TAU) * lift))
+    )
     ankle.quaternion.slerp(paw, weight)
   }
 }
 
-export function crocodileSteps(bones) {
+// A bound starts at rear touchdown. The body gathers, the hind legs
+// extend, all four feet leave the bank, then the forelegs catch the load.
+// See Webb & Gans (1982), https://journals.australian.museum/webb-and-gans-1982-rec-aust-mus-3414-607618/
+// and Hutchinson et al. (2019), https://doi.org/10.1038/s41598-019-55768-6.
+// Timing is scaled for these adult rigs and their available running space.
+const takeoff = 0.274,
+  landing = 0.656
+const TAU = PI * 2
+function boundHeight(phase, hz, scale) {
+  const flight = landing - takeoff
+  // A parabolic free flight between two smooth contact arcs. Match the
+  // vertical velocity at both ends so neither footfall jerks the shoulders.
+  const peak = clamp((9.81 / (8 * scale)) * (flight / max(1.4, hz)) ** 2, 0.02, 0.087)
+  const ext = 0.095
+  const u = (phase - takeoff) / flight
+  if (u >= 0 && u <= 1) return ext + 4 * peak * u * (1 - u)
+  const push = 0.224
+  const v = clamp(1 - (phase < takeoff ? takeoff - phase : phase - landing) / push)
+  return ext * v * v * (3 - 2 * v) + ((4 * peak * push) / flight) * v * v * (v - 1)
+}
+
+// One gait clock drives the spine AND the toe contacts. Blend from a
+// walking diagonal sequence into nearly paired footfalls on short, fast
+// runs. Alligators keep a diagonal trot. Gharials propel a low belly slide.
+function gaitClock(variant, root) {
+  const bounding = !variant || variant === 'mugger'
+  const state = { cycle: 0, hz: 0, run: 0, bound: 0, heave: 0, pitch: 0, flex: 0, load: 0 }
+  let last = -1
+  return (dt, a, fold, strike) => {
+    const { time, speed, turn } = a
+    // The group applies a second size factor after creating its female.
+    const scale = root.scale.x * (root.parent?.scale.x || 1)
+    const pace = hypot(speed, turn * 0.95)
+    const elapsed = max(dt, time - last)
+    const reset = last < 0 || time < last || time - last > 0.45
+    last = time
+    // Use world speed for gait changes and rig speed for stride length.
+    const drive = variant === 'gharial' ? 0 : smooth((speed * scale - 1.42) / 1.34)
+    const agile = 1 - 0.73 * smooth((abs(turn) - 0.58) / 1.04)
+    const desired = drive * agile * (1 - smooth(fold * 3.5)) * (1 - 0.9 * smooth(strike))
+    // Limit how quickly the two sides converge so a change in pace
+    // cannot send a foot backwards through its swing.
+    const change = min(3.2, max(1.1, state.hz * 1.75)) * dt
+    state.run = reset ? desired : state.run + clamp(desired - state.run, -change, change)
+    state.bound = bounding ? state.run : 0
+    const { run, bound } = state
+    const walkLength = 0.585 + 0.27 * smooth((pace - 0.33) / 1.52)
+    const dashLength = 1.32 + 0.27 * smooth((pace - 1.66) / 3.2)
+    const leapLength = 1.84 + 0.44 * smooth((pace - 2.24) / 2.43)
+    const stride = walkLength + (dashLength - walkLength) * run + (leapLength - dashLength) * bound
+    const hz = pace / stride
+    const load = smooth(pace / 0.36)
+    state.load = reset ? load : damp(state.load, load, pace > 0.16 ? 15 : 8, dt)
+    state.hz = max(hz, state.load > 0.03 || state.run > 0.01 ? 0.94 : 0)
+    if (reset) state.cycle = time * state.hz
+    else state.cycle += elapsed * state.hz
+    state.reset = reset
+    const phase = (state.cycle + 0.35) % 1
+    const wave = sin(TAU * phase)
+    const arc = sin(TAU * (phase - 0.135))
+    const trot = run - bound
+    const push = boundHeight(phase, hz, scale)
+    const impact = smooth((-wave - 0.1) / 0.8)
+    state.heave =
+      bound * (0.047 + push - 0.027 * wave + 0.016 * impact) +
+      trot * (0.106 + 0.032 * cos(2 * TAU * state.cycle))
+    state.pitch = bound * (0.114 * wave + 0.057 * impact) + 0.021 * trot * cos(2 * TAU * state.cycle - 0.4)
+    state.flex = bound * (0.086 * arc + 0.028 * impact) - 0.029 * trot * sin(2 * TAU * state.cycle)
+    return state
+  }
+}
+
+export function crocodileSteps(bones, variant, root) {
+  const advance = gaitClock(variant, root)
   const limbs = []
   for (const side of [-1, 1])
     for (const front of [false, true]) {
@@ -68,85 +142,103 @@ export function crocodileSteps(bones) {
         ankle,
         solve: chain(hip, knee, ankle, front, side),
         phase: (side > 0 ? 0.5 : 0) + (front ? 0.56 : 0),
+        paired: 0.35 + (front ? 1 - landing : 0) + side * 0.012,
         pin: v(),
         start: v(),
         target: v(),
-        aim: v(),
         air: false,
+        settle: 0,
       })
     }
-  let last = -1,
-    cycle = 0,
-    load = 0
   const xyz = v()
-  return (dt, a, fold) => {
-    const { x, z, y, yaw, speed, turn, time } = a
+  function place(dt, a, fold, gait) {
     if (!a.h) return
+    const { x, z, y, yaw, speed, turn } = a
     const c = cos(yaw),
       s = sin(yaw)
     const pace = hypot(speed, turn * 0.95)
-    const reset = last < 0 || time < last || time - last > 0.45
-    last = time
-    const stride = 0.585 + 0.27 * smooth((pace - 0.33) / 1.52)
-    const duty = 0.68 - 0.19 * smooth((pace - 0.74) / 1.2)
-    const hz = pace / stride
-    cycle += dt * max(hz, load > 0.03 ? 0.87 : 0)
-    load = damp(load, smooth(pace / 0.36), pace > 0.16 ? 15 : 8, dt)
+    const { cycle, run, bound, reset, hz, load } = gait
+    const walking = 0.68 - 0.19 * smooth((pace - 0.74) / 1.2)
     bones.Body.updateMatrix()
     bones.Chest.updateMatrix()
     body.multiplyMatrices(bind, bones.Body.matrix)
     chest.multiplyMatrices(body, bones.Chest.matrix)
     for (const l of limbs) {
-      const { pin, front, side, hip, knee, ankle, target, start, aim } = l
-      const phase = (cycle + l.phase) % 1
-      const swing = clamp((phase - duty) / (1 - duty))
-      const lift = sin(PI * swing) ** 2 * load
-      const reach = front ? 1.127 : -0.186
-      const spread = (front ? 0.67 : 0.744) * side
-      const sole = 0.065
+      const { pin, front, side, hip, knee, ankle, target, start } = l
+      // The inside foot lands slightly sooner on a bend.
+      const offset = l.phase + (l.paired - l.phase) * bound - (front ? 0.06 : 0) * (run - bound)
+      const phase = (cycle + 1 + offset + 0.018 * run * side * turn) % 1
+      const duty = walking + (0.455 - walking) * run + ((front ? 1 - landing : takeoff) - 0.455) * bound
+      const reach = front ? 1.127 - 0.142 * run : -0.186 + 0.043 * run
+      const spread = (front ? 0.67 - 0.153 * run : 0.744 - 0.183 * run) * side
       const wx = x + c * reach - s * spread,
         wz = z + s * reach + c * spread
+      const sole = front ? 0.085 : 0.068
       const height = (px, pz) => ground(a.h, px, pz) + sole
-      if (reset || fold > 0.78 || hypot(pin.x - wx, pin.z - wz) > 0.62) {
+      const offsetFromRest = hypot(pin.x - wx, pin.z - wz)
+      if (reset || fold > 0.78 || offsetFromRest > 1.6) {
         pin.set(wx, height(wx, wz), wz)
         start.copy(pin)
         target.copy(pin)
         l.air = false
+        l.settle = 0
+      } else if (
+        !l.settle &&
+        !l.air &&
+        offsetFromRest > 0.37 &&
+        pace < 1.2 &&
+        (pace < 0.12 || a.acceleration < -0.2) &&
+        !fold &&
+        phase < duty - 0.22
+      ) {
+        // A decelerating stride can leave a foot too far back for a
+        // resting pose. Take a final short step instead of sliding it home.
+        l.settle = 0.001
+        start.copy(pin)
       }
-      if (swing > 0 && load > 0.025) {
+      const swing = l.settle || clamp((phase - duty) / (1 - duty))
+      const lift = sin(PI * swing) ** 2 * (l.settle ? 1 : load)
+      if (l.settle) {
+        pin.lerpVectors(start, target.set(wx, height(wx, wz), wz), smooth(l.settle))
+        l.air = l.settle < 1
+        l.settle = l.air ? min(1, l.settle + dt * 4.8) : 0
+      } else if (swing > 0 && load > 0.025) {
         if (!l.air) start.copy(pin)
-        // Predict the next footprint half a stance ahead. Rotate the footprint
-        // around the pelvis so the two sides take different strides in turns.
-        const lead = Math.min(0.45, (1 - phase + duty * 0.48) / max(hz, 0.6))
+        // Trace the arc to the middle of the next stance. Integrate
+        // translation at half the angle and orient the foot at contact.
+        const lead = min(0.48, (1 - phase + duty * 0.48) / max(hz, 0.6))
         const rot = yaw + turn * lead
-        const px = x + c * lead * speed + cos(rot) * reach - sin(rot) * spread
-        const pz = z + s * lead * speed + sin(rot) * reach + cos(rot) * spread
+        const tangent = 0.5 * (yaw + rot)
+        const px = x + cos(tangent) * lead * speed + cos(rot) * reach - sin(rot) * spread
+        const pz = z + sin(tangent) * lead * speed + sin(rot) * reach + cos(rot) * spread
         target.set(px, height(px, pz), pz)
         pin.lerpVectors(start, target, smooth(swing))
         l.air = true
       } else {
-        if (l.air) pin.copy(target)
+        if (l.air) pin.y = height(pin.x, pin.z)
         l.air = false
-        if (pace < 0.04) pin.lerp(aim.set(wx, height(wx, wz), wz), 1 - Math.exp(-dt * 5))
       }
       const dx = pin.x - x,
         dz = pin.z - z
+      const clearance = variant === 'gharial' ? 0.056 : (front ? 0.116 : 0.14) + 0.055 * run + 0.102 * bound
       xyz.set(
         dx * c + dz * s,
-        pin.y - y + lift * (front ? 0.116 : 0.14),
-        dz * c - dx * s + side * 0.05 * lift
+        pin.y - y + lift * clearance,
+        dz * c - dx * s + side * (0.05 + 0.11 * run) * lift
       )
       // Retract feet progressively when weight transfers from land to water.
       hip.rotation.set(-0.17 * side, -side * (front ? 0.86 : 0.97), 0, 'YXZ')
       knee.rotation.set(-0.21 * side, -side * (front ? 0.69 : 0.29), front ? 0.18 : -0.18)
       ankle.rotation.set(0, -side * 0.23, 0)
-      l.solve(xyz, front ? chest : body, lift, swing, 1 - smooth(fold))
+      l.solve(xyz, front ? chest : body, lift, swing, 1 - smooth(fold), run)
       ankle.userData.planted = !l.air && fold < 0.08
       ankle.userData.contact = pin
       const footprint = ankle.userData.stance
       footprint.x = pin.x
       footprint.z = pin.z
-      footprint.load = (1 - lift) * (1 - fold)
+      const contact = smooth(phase / 0.047) * smooth((duty - phase) / 0.076)
+      footprint.load = (1 - fold) * (l.settle ? 1 - lift : 1 + load * (contact - 1))
     }
   }
+  return { advance, place }
 }

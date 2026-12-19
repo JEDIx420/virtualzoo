@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { sectionName } from './park.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { habitats, extent, ground, title as zooTitle } from './simulation.js'
 
@@ -269,7 +270,7 @@ export function gallery(parent, h, i, data, batch) {
       0.625,
       n.name,
       n.place,
-      '↑     ' + stopNumber(i + s) + '     /     NEXT HABITAT',
+      '↑     ' + stopNumber(i + s) + '     /     ' + sectionName(n).toUpperCase(),
       (-s * PI) / 2
     )
     board(parent, x + s * 0.046, 3.08, 3.15, 2, 0.625, h.name, h.place, '↑     ' + number, (s * PI) / 2)

@@ -107,7 +107,7 @@ test('crocodile transitions to swimming, snaps, rolls its body and recovers', as
 })
 test('great white alternates gliding, banked turns and vertical travel without stopping', async () => {
   const rig = await load('shark')
-  const a = newAnimal(habitats[5]),
+  const a = newAnimal(habitats.find((h) => h.id === 'shark')),
     dt = 1 / 60
   const body = rig.root.getObjectByName('Body'),
     tip = rig.root.getObjectByName('Tail9')
@@ -272,5 +272,99 @@ for (const h of habitats.filter((h) => h.ocean)) {
       assert.ok(sign * body.rotation.x > 0.36 && Math.abs(body.rotation.x) < 0.74)
       assert.ok(sign * (left.rotation.y + right.rotation.y) > 0.045)
     }
+  })
+}
+
+for (const h of habitats.filter((h) => h.id === 'crocodile')) {
+  test(h.name + ' changes gait under sprint input on the dry bank', async () => {
+    const rig = await load(h.id, h.variant)
+    const body = rig.root.getObjectByName('Body')
+    const chest = rig.root.getObjectByName('Chest')
+    const feet = ['ForeLC', 'ForeRC', 'HindLC', 'HindRC'].map((name) => rig.root.getObjectByName(name))
+    for (const hz of [30, 60, 90]) {
+      const dt = 1 / hz
+      const a = newAnimal(h)
+      Object.assign(a, { x: -13.5, z: -4.65, yaw: 0 })
+      const prev = []
+      let low = Infinity,
+        high = -Infinity,
+        air = 0,
+        rear = 0,
+        fore = 0,
+        diagonal = 0,
+        catches = 0,
+        last = 15,
+        frames = 0
+      for (let i = 0; i < 4 * hz; i++) {
+        const t = i * dt
+        step(a, dt, true, t < 2.74 ? 1 : 0, 0, false, true)
+        pose(rig, a, dt)
+        const running = t > 0.7 && t < 2.7
+        let contact = 0
+        for (const [index, joint] of feet.entries()) {
+          const p = joint.getWorldPosition(new Vector3())
+          const planted = joint.userData.planted
+          if (planted) contact |= 1 << index
+          if (prev[index]) {
+            const drift = p.distanceTo(prev[index].p)
+            assert.ok(drift < 14 * dt, 'abrupt gait transition at ' + t)
+            if (running && planted && prev[index].planted) assert.ok(drift < 0.004, 'planted foot slid')
+          }
+          prev[index] = { planted, p }
+        }
+        if (!running) continue
+        frames++
+        const center = body.getWorldPosition(new Vector3()).lerp(chest.getWorldPosition(new Vector3()), 0.6)
+        const rise = center.y - ground(h, center.x, center.z)
+        low = Math.min(low, rise)
+        high = Math.max(high, rise)
+        // Contact bits in leg order: fore left, fore right, hind left, hind right.
+        if (!contact) air++
+        if (contact === 3) fore++
+        if (contact === 12) rear++
+        if (contact === 6 || contact === 9) diagonal++
+        if (!last && contact & 3) catches++
+        last = contact
+        const nose = rig.feedPoint.getWorldPosition(new Vector3())
+        assert.ok(nose.y - ground(h, nose.x, nose.z) > 0.1, 'head hit the bank')
+      }
+      if (h.variant === 'gharial') {
+        assert.ok(!air && high - low < 0.045, 'belly slide')
+      } else if (h.variant === 'alligator') {
+        assert.ok(diagonal > 0.68 * frames && air < 0.16 * frames && high - low > 0.045, 'fast diagonal trot')
+      } else {
+        assert.ok(air > 0.2 * frames && air < 0.5 * frames && high - low > 0.11, 'bounding flight')
+        assert.ok(fore > 0.19 * frames && rear > 0.16 * frames && catches >= 3, 'paired push and landing')
+      }
+    }
+  })
+}
+
+for (const id of ['shark', 'hammerhead']) {
+  test(id + ' transfers the swimming stroke aft while stabilizing the head', async () => {
+    const rig = id === 'hammerhead' ? await createAquatic(id) : await load(id)
+    const names = ['Skull', 'Tail3', 'Tail7', 'Tail9']
+    const body = rig.root.getObjectByName('Body')
+    const nodes = names.map((name) => rig.root.getObjectByName(name))
+    const axis = new Vector3(1, 0, 0),
+      point = new Vector3()
+    const sweep = names.map(() => [])
+    for (let frame = 1; frame <= 900; frame++) {
+      rig.update(1 / 60, { time: frame / 60, speed: 2.08, turn: 0, bite: 0, eat: 0, pitch: 0 })
+      if (frame <= 120) continue
+      rig.root.updateMatrixWorld(true)
+      // Remove roll to measure the stroke in the plane of the fins.
+      nodes.forEach((bone, i) => {
+        bone.getWorldPosition(point).applyAxisAngle(axis, -body.rotation.x)
+        sweep[i].push(point.z)
+      })
+    }
+    const [head, base, shaft, tip] = sweep.map((s) => Math.max(...s) - Math.min(...s))
+    assert.ok(head < 0.16 && base < 0.24 && shaft > base * 2 && tip > shaft)
+    assert.ok(tip > 0.64 && tip < 1.28, 'unexpected sweep in metres: ' + tip)
+    assert.ok(
+      sweep[3].slice(1).every((z, i) => Math.abs(z - sweep[3][i]) < 0.07),
+      'tail jumped'
+    )
   })
 }

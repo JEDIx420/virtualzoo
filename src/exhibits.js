@@ -300,4 +300,18 @@ export function buildZoo(config) {
 }
 
 // Reference collection for regression tests, independent of a fork's roster.
-export const standardZoo = buildZoo({ title: 'Virtual Zoo', exhibits: templates.map(templateName) })
+export const standardZoo = buildZoo({
+  title: 'Virtual Zoo',
+  exhibits: [
+    'crocodile',
+    'gharial',
+    'mugger',
+    'alligator',
+    'tiger',
+    'lion',
+    'elephant',
+    'hippo',
+    'shark',
+    'hammerhead',
+  ],
+})

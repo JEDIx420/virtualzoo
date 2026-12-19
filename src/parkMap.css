@@ -1,0 +1,367 @@
+/* Illustrated visitor plan */
+#panel[data-page='guide'] {
+  width: min(95vw, 150dvh, 1540px);
+  height: min(94dvh, calc(53vw + 116px), 980px);
+  max-height: none;
+  overflow: hidden;
+  background: #10201d;
+}
+#panel[data-page='guide'] #close {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  margin: 0;
+}
+#guide {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.atlasTop,
+.atlasBottom,
+#guide h2,
+#zones,
+.atlasBottom div {
+  display: flex;
+  align-items: center;
+}
+.atlasTop,
+.atlasBottom {
+  justify-content: space-between;
+  padding: 0 24px;
+}
+.atlasTop {
+  padding-right: 80px;
+  min-height: 64px;
+}
+#guide h2 {
+  margin: 0;
+  gap: 11px;
+  font-size: 32px;
+  white-space: nowrap;
+}
+#guide h2 img {
+  width: 32px;
+}
+#zones {
+  gap: clamp(16px, 2.35vw, 44px);
+  height: 64px;
+}
+#zones button {
+  height: 100%;
+  font-weight: 600;
+  font-size: 14px;
+  color: #efeaddbc;
+  border-bottom: 3px solid transparent;
+  padding-top: 3px;
+}
+#zones button:hover {
+  color: var(--ivory);
+}
+#zones button[aria-pressed='true'] {
+  color: var(--gold);
+  border-color: currentColor;
+}
+#mapViewport {
+  position: relative;
+  flex: 1;
+  overflow: clip;
+  touch-action: none;
+  isolation: isolate;
+  cursor: grab;
+  background: #466848;
+}
+#mapViewport:active {
+  cursor: grabbing;
+}
+#mapSheet,
+#mapSheet img,
+#mapSheet svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#mapSheet {
+  transform-origin: top left;
+}
+#mapSheet img {
+  filter: saturate(0.78) brightness(0.94);
+}
+#mapViewport::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 54%, #1723112b 105%);
+  box-shadow: inset 0 0 16px #1b241956;
+  pointer-events: none;
+}
+#trailLine {
+  vector-effect: non-scaling-stroke;
+  stroke: var(--line, #ffedc9);
+  stroke-dasharray: var(--dash, none);
+  stroke-linecap: round;
+  stroke-width: var(--width, 4px);
+}
+#mapSheet use {
+  --line: #644b2e;
+  --dash: 4 5;
+  --width: 2px;
+}
+#stops button {
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2);
+  border-radius: 100%;
+  z-index: 1;
+  --size: clamp(46px, min(5.7vw, 8dvh), 84px);
+  --paper: #fffaeb;
+  --text: #16211c;
+  touch-action: none;
+  box-shadow:
+    0 2px 1px 1px #16332363,
+    0 6px 10px #08120b44;
+}
+#stops canvas {
+  border-radius: 100%;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border: 3px solid var(--paper);
+  background: #12211d;
+}
+#stops b {
+  position: absolute;
+  left: -6px;
+  top: -3px;
+  background: var(--text);
+  color: var(--paper);
+  font-size: 11px;
+  width: 25px;
+  height: 25px;
+  border-radius: 100%;
+  border: 1.5px solid var(--paper);
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+#stops span {
+  position: absolute;
+  top: calc(100% - 5px);
+  transform: translateX(clamp(50% - var(--left) + 4px, 0px, var(--right) - 50% - 4px));
+  color: var(--text);
+  background: var(--paper);
+  padding: 5px 10px;
+  font-size: clamp(12px, 1.02vw, 16px);
+  font-weight: 740;
+  line-height: 1.15;
+  border-radius: 3px;
+  box-shadow:
+    0 1px 2px #09180b44,
+    0 4px 10px #101b1380;
+}
+#stops .flip span {
+  top: auto;
+  bottom: calc(100% + 3px);
+}
+#stops small {
+  display: none;
+  font-size: 0.87em;
+  font-weight: 530;
+  margin-top: 3px;
+}
+.detail #stops small {
+  display: block;
+}
+#stops button[aria-current='true'] {
+  --paper: #ffce7c;
+  z-index: 2;
+  outline: 2px solid var(--paper);
+  outline-offset: 4px;
+}
+#stops button:is(:focus-visible, :hover) {
+  z-index: 3;
+  transform: translateY(-3px);
+  --paper: #112a24;
+  --text: #ffedc2;
+}
+#stops button:focus-visible {
+  outline: 2px solid #fff;
+}
+.atlasBottom {
+  min-height: 54px;
+  font-size: 13px;
+}
+.atlasBottom div button {
+  width: 38px;
+  height: 38px;
+}
+.atlasBottom #zoomLevel {
+  width: 54px;
+  font-variant-numeric: tabular-nums;
+}
+.atlasBottom button:hover {
+  color: var(--gold);
+}
+.atlasBottom button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+#locate {
+  color: var(--gold);
+  min-height: 40px;
+}
+#locate b {
+  color: var(--ivory);
+  font-weight: 600;
+}
+#locate b::before {
+  content: '·';
+  margin-right: 9px;
+}
+#mapHint {
+  color: #f6efd9be;
+}
+@media (min-width: 901px) and (min-height: 611px) {
+  .detail #stops button {
+    --size: clamp(56px, min(7vw, 9.4dvh), 90px);
+  }
+}
+@media (max-width: 900px), (max-height: 610px) {
+  #mapHint {
+    display: none;
+  }
+  .atlasTop,
+  .atlasBottom {
+    padding: 0 14px;
+  }
+  .atlasTop {
+    padding-right: 60px;
+    min-height: 50px;
+  }
+  #guide h2 {
+    font-size: 25px;
+    gap: 6px;
+  }
+  #guide h2 img {
+    width: 25px;
+  }
+  #zones {
+    height: 50px;
+    gap: 14px;
+  }
+  #zones button {
+    font-size: 12px;
+  }
+  #panel[data-page='guide'] #close {
+    width: 32px;
+    height: 32px;
+    top: 9px;
+    right: 12px;
+  }
+  .atlasBottom {
+    min-height: 42px;
+  }
+  #stops button {
+    --size: 42px;
+  }
+  #stops b {
+    width: 20px;
+    height: 20px;
+    font-size: 10px;
+  }
+  #stops span {
+    font-size: 11px;
+    padding: 4px 6px;
+  }
+}
+@media (max-width: 690px) and (min-height: 521px) {
+  #panel[data-page='guide'] {
+    height: min(92dvh, calc(100vw + 142px));
+  }
+  .atlasTop {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 0 13px;
+  }
+  #guide h2 {
+    height: 50px;
+  }
+  #zones {
+    height: 38px;
+    gap: 7px;
+    justify-content: space-between;
+    width: 100%;
+  }
+  #zones button {
+    font-size: clamp(10px, 2.85vw, 13px);
+  }
+}
+@media (max-width: 690px) and (max-height: 520px) {
+  #guide h2 {
+    display: none;
+  }
+  #zones {
+    width: 100%;
+    justify-content: space-around;
+  }
+}
+@media (max-width: 690px) {
+  .atlasBottom {
+    font-size: 12px;
+    padding: 0 8px;
+  }
+  #locate span,
+  #locate b::before {
+    display: none;
+  }
+  #stops span {
+    white-space: normal;
+    width: max-content;
+    max-width: min(25vw, 94px);
+    overflow-wrap: anywhere;
+  }
+  .detail #stops span {
+    max-width: min(32vw, 134px);
+  }
+  #mapViewport:not(.detail) #stops span {
+    font-size: 0;
+    padding: 4px;
+  }
+  #mapViewport:not(.detail) #stops span::before {
+    content: attr(data-short);
+    font-size: clamp(10px, 2.78vw, 12px);
+  }
+  #stops button {
+    --size: clamp(34px, 10.4vw, 46px);
+  }
+  #stops canvas {
+    border-width: 2px;
+  }
+}
+@media (max-height: 520px) {
+  #panel[data-page='guide'] {
+    width: 97vw;
+    height: 97dvh;
+  }
+  #stops button {
+    --size: clamp(29px, 8.9dvh, 39px);
+  }
+  #stops span {
+    font-size: 10px;
+    padding: 3px 5px;
+  }
+  #stops b {
+    width: 17px;
+    height: 17px;
+    font-size: 9px;
+  }
+  #stops canvas {
+    border-width: 2px;
+  }
+  #zones {
+    gap: 8px;
+  }
+}

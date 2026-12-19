@@ -57,6 +57,9 @@ function soleSamples(mesh, bone) {
 for (const id of ['elephant', 'hippo']) {
   const habitat = habitats.find((h) => h.id === id)
   const elephant = id === 'elephant'
+  const joints = elephant
+    ? ['DEF-pad_foreL', 'DEF-pad_foreR', 'DEF-pad_hindL', 'DEF-pad_hindR']
+    : ['ForeLAnkle', 'ForeRAnkle', 'HindLAnkle', 'HindRAnkle']
   test(id + ' plants all four feet and clears the ground during the swing', async () => {
     const rig = await load(id),
       a = Object.assign(newAnimal(habitat), { x: -9, z: -5, yaw: 0, y: ground(habitat, -9, -5) })
@@ -64,9 +67,6 @@ for (const id of ['elephant', 'hippo']) {
     rig.update(dt, a)
     root.updateMatrixWorld(true)
     const mesh = root.getObjectByProperty('isSkinnedMesh', true)
-    const joints = elephant
-      ? ['DEF-pad_foreL', 'DEF-pad_foreR', 'DEF-pad_hindL', 'DEF-pad_hindR']
-      : ['ForeLAnkle', 'ForeRAnkle', 'HindLAnkle', 'HindRAnkle']
     const feet = joints.map((name) => ({
       name,
       sample: soleSamples(mesh, root.getObjectByName(name)),
@@ -100,12 +100,40 @@ for (const id of ['elephant', 'hippo']) {
       assert.ok(speed < 0.11, foot.name + ' contact drift ' + speed + ' m/s')
     }
   })
+  test(id + ' keeps the planted soles fixed in world space while turning', async () => {
+    const rig = await load(id)
+    const a = Object.assign(newAnimal(habitat), { x: -10, z: -5.3, yaw: 0, y: ground(habitat, -10, -5.3) })
+    const root = rig.root
+    rig.update(0, a)
+    root.updateMatrixWorld(true)
+    const mesh = root.getObjectByProperty('isSkinnedMesh', true)
+    const feet = joints.map((name) => ({ sample: soleSamples(mesh, root.getObjectByName(name)) }))
+    let contact = 0,
+      slip = 0
+    for (let i = 0; i < 240; i++) {
+      step(a, dt, true, 0, 1)
+      rig.update(dt, a)
+      root.position.set(a.x, a.y, a.z)
+      root.rotation.y = -a.yaw
+      root.updateMatrixWorld(true)
+      if (i < 18) continue
+      for (const foot of feet) {
+        const p = foot.sample()
+        p.y -= ground(habitat, p.x, p.z)
+        if (Math.abs(p.y) < 0.024 && Math.abs(foot.last?.y) < 0.024) {
+          contact++
+          slip += Math.hypot(p.x - foot.last.x, p.z - foot.last.z)
+        }
+        foot.last = p
+      }
+    }
+    assert.ok(contact > 240, 'no sustained stance in turn')
+    const speed = slip / (dt * contact)
+    assert.ok(speed < 0.14, 'turn contact drift ' + speed + ' m/s')
+  })
   test(id + ' steps round a pivot without crossing its stance', async () => {
     const rig = await load(id),
       a = Object.assign(newAnimal(habitat), { x: -5, z: -5, y: ground(habitat, -5, -5) })
-    const joints = elephant
-      ? ['DEF-pad_foreL', 'DEF-pad_foreR', 'DEF-pad_hindL', 'DEF-pad_hindR']
-      : ['ForeLAnkle', 'ForeRAnkle', 'HindLAnkle', 'HindRAnkle']
     const pads = joints.map((name) => rig.root.getObjectByName(name))
     const lifts = pads.map(() => 0)
     for (let i = 0; i < 300; i++) {

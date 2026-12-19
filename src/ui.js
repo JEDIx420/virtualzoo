@@ -1,3 +1,5 @@
+import { parkMap } from './parkMap.js'
+import { sectionName } from './park.js'
 import {
   Gamepad2,
   BookOpen,
@@ -33,7 +35,9 @@ import {
   Apple,
   LeafyGreen,
   Navigation,
-  ChevronRight,
+  ChevronsUp,
+  Plus,
+  Minus,
 } from 'lucide'
 import { habitats } from './simulation.js'
 import { hasVoice } from './calls.js'
@@ -75,6 +79,10 @@ export function interfaceFor(game) {
   createIcons({
     icons: {
       Gamepad2,
+      Navigation,
+      ChevronsUp,
+      Plus,
+      Minus,
       BookOpen,
       Footprints,
       AudioLines,
@@ -130,9 +138,11 @@ export function interfaceFor(game) {
     current = i
     playing = play
     motion.held = false
+    motion.sprint = false
     menu(false)
     $('toast').hidden = true
     document.body.classList.toggle('playing', play)
+    set($('zone'), sectionName(h))
     set($('place'), h.place)
     set($('name'), h.name)
     set($('species'), h.latin)
@@ -173,7 +183,6 @@ export function interfaceFor(game) {
     for (const [n, b] of [...$('stops').children].entries()) {
       $('track').children[n].setAttribute('aria-current', String(i === n))
       b.setAttribute('aria-current', String(i === n))
-      b.lastChild.replaceWith(createElement(i === n ? Navigation : ChevronRight))
     }
   }
   for (let i = -56; i <= 56; i++) {
@@ -198,7 +207,6 @@ export function interfaceFor(game) {
     place.textContent = h.place
     label.append(h.name, place)
     b.append(count, image, label)
-    b.append(createElement(ChevronRight))
     b.onclick = () => {
       panel.close()
       game.jump(i)
@@ -206,10 +214,12 @@ export function interfaceFor(game) {
     $('stops').append(b)
     const tick = document.createElement('button')
     tick.setAttribute('aria-label', 'Visit ' + h.name)
-    tick.title = h.name
+    tick.title = sectionName(h) + ' · ' + h.name
+    if (i && sectionName(habitats[i - 1]) !== sectionName(h)) tick.className = 'sectionStart'
     tick.onclick = () => game.jump(i)
     $('track').append(tick)
   }
+  const atlas = parkMap(habitats)
   $('track').hidden = habitats.length > 12
   document.querySelector('.pager').hidden = habitats.length === 1
   const hasHunts = habitats.some((h) => h.live)
@@ -224,11 +234,7 @@ export function interfaceFor(game) {
     panel.setAttribute('aria-label', $(section).querySelector('h2').textContent)
     panel.showModal()
     panel.scrollTop = 0
-    if (section === 'guide') {
-      const selected = $('stops').children[current]
-      selected.focus({ preventScroll: true })
-      selected.scrollIntoView({ block: 'nearest' })
-    }
+    if (section === 'guide') atlas.open(current)
   }
   $('map').onclick = () => openPanel('guide')
   $('help').onclick = () => openPanel('tips')
@@ -293,18 +299,9 @@ export function interfaceFor(game) {
     openPanel('journal')
   }
   panel.onkeydown = (e) => {
-    if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.code)) return
-    const forward = e.code === 'ArrowRight' || e.code === 'ArrowDown'
-    if (panel.dataset.page === 'guide') {
-      const stops = $('stops')
-      const track = getComputedStyle(stops).gridTemplateColumns.split(' ').length
-      const i = [...stops.children].indexOf(document.activeElement)
-      const amount = ['ArrowDown', 'ArrowUp'].includes(e.code) ? track : 1
-      stops.children[
-        ((i < 0 ? current : i) + (forward ? 1 : -1) * amount + habitats.length) % habitats.length
-      ].focus()
-      e.preventDefault()
-    } else if (panel.dataset.page === 'journal' && ['ArrowRight', 'ArrowLeft'].includes(e.code)) {
+    if (panel.dataset.page === 'guide') return atlas.keydown(e)
+    const forward = e.code === 'ArrowRight'
+    if (panel.dataset.page === 'journal' && ['ArrowRight', 'ArrowLeft'].includes(e.code)) {
       $(forward ? 'nextNote' : 'backNote').click()
       e.preventDefault()
     }
@@ -356,6 +353,11 @@ export function interfaceFor(game) {
   }
   $('camera').onclick = () => showCameras($('cameraList').hidden)
   $('feed').onclick = () => menu(foods.hidden)
+  $('sprint').onpointerdown = (e) => {
+    $('sprint').setPointerCapture(e.pointerId)
+    motion.sprint = true
+  }
+  $('sprint').onlostpointercapture = () => (motion.sprint = false)
   $('bite').onpointerdown = (e) => {
     $('bite').setPointerCapture(e.pointerId)
     motion.held = true
@@ -377,6 +379,7 @@ export function interfaceFor(game) {
     resetStick()
     motion.keys = {}
     motion.held = false
+    motion.sprint = false
     dragging = {}
     pinch = 0
     tap = null
@@ -466,7 +469,14 @@ export function interfaceFor(game) {
   })
   addEventListener('blur', reset)
   return {
-    ready: audio.calls.ready,
+    ready: Promise.all([
+      audio.calls.ready,
+      $('parkArt')
+        .decode()
+        .catch(() => {
+          $('parkArt').hidden = true
+        }),
+    ]),
     pose: audio.calls.pose,
     toast,
     thumbnail(i, source) {

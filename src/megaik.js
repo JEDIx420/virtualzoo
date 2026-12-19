@@ -2,8 +2,8 @@
 // yaw after posing the skeleton, so the previous frame's root transform must
 // never be included in the leg solve.
 import * as T from 'three'
-import { clamp, smooth, ground, damp } from './simulation.js'
-const { sin, cos, hypot, max, min, abs } = Math
+import { clamp, smooth, ground } from './simulation.js'
+const { sin, cos, max, min, abs, PI } = Math
 const vec = () => new T.Vector3(),
   rot = () => new T.Quaternion()
 const Y = new T.Vector3(0, 1, 0),
@@ -71,18 +71,20 @@ function solve(upper, lower, ankle, fore) {
   aim.subVectors(goal, hip)
   const distance = aim.length()
   aim.normalize()
-  // Allow a small amount of compression in the shoulder girdle on slopes.
-  // This avoids snapping the knee through the singular fully straight pose.
-  const reach = a + b - 0.0015
-  if (distance > reach) {
-    const extension = min(distance - reach, (a + b) * 0.033)
+  // Ease into full extension before the knee reaches its singularity.
+  // The shoulder girdle takes up the last centimetres of reach.
+  const reach = a + b - 0.004
+  const cushion = 0.047 * reach
+  let d = max(distance, abs(a - b) + 0.001)
+  if (d > reach - cushion) {
+    d = reach - cushion * Math.exp((reach - cushion - d) / cushion)
+    const extension = min(distance - d, (a + b) * 0.069)
     hip.addScaledVector(aim, extension)
     upper.position.addScaledVector(
       tmp.copy(aim).applyQuaternion(delta.copy(parentRotation).invert()),
       extension
     )
   }
-  const d = clamp(tmp.subVectors(goal, hip).length(), abs(a - b) + 0.001, reach)
   const along = (a * a - b * b + d * d) / (2 * d)
   const bend = Math.sqrt(max(0, a * a - along * along))
   pole.set(fore ? -1 : 1, 0, 0)
@@ -101,10 +103,10 @@ function solve(upper, lower, ankle, fore) {
   ankle.quaternion.copy(shinRotation).invert().multiply(ankleRotation)
 }
 
-// Each foot independently captures an absolute terrain point at touchdown
-// and releases it on toe-off. Ground clearance comes from the authored
-// elephant stride or the hippo's gait generator, depending on the rig.
-export function makeLeg(model, ankle, fore, sole) {
+// Hold a world-space print until toe-off. The next print is the point
+// under this leg halfway through its next stance. Predicting a circular
+// trajectory gives inside and outside feet different step lengths.
+export function makeLeg(model, ankle, fore, sole, x, z, aquatic = false) {
   const lower = ankle.parent,
     upper = lower.parent
   const contact = (ankle.userData.stance = { x: 0, z: 0, load: 0 })
@@ -113,15 +115,79 @@ export function makeLeg(model, ankle, fore, sole) {
   const anchor = vec(),
     rest = upper.position.clone()
   const neutral = ankle.getWorldQuaternion(rot())
-  const side = Math.sign(ankle.getWorldPosition(vec()).z)
-  let planted = false,
-    flex = 0
-  return function plant(a, dt, reset, step) {
-    const c = cos(a.yaw || 0),
-      s = sin(a.yaw || 0)
+  const side = Math.sign(z)
+  let lastSwing = 0,
+    wasMoving = false,
+    heading = 0
+  return function plant(a, dt, reset, cycle, duty, frequency, effort, clearance, float = 0) {
+    const yaw = a.yaw || 0
+    const c = cos(yaw),
+      s = sin(yaw)
     const ax = a.x || 0,
       az = a.z || 0
-    const aquatic = step?.weight != null
+    const swing = clamp((cycle - duty) / (1 - duty))
+    const arc = swing * swing * swing * (10 + swing * (6 * swing - 15))
+    const lift = sin(PI * swing) ** 1.24
+    const turning = clamp(abs(a.turn) / frequency)
+    const width = z + side * 0.148 * turning
+    const pivot = clamp((a.turn * duty) / (2 * frequency), -0.35, 0.35)
+    const stride = clamp((a.speed * duty) / (2 * frequency), aquatic ? -0.415 : -0.83, aquatic ? 0.415 : 0.83)
+    const reach = pivot * x + (stride * pivot) / 2
+    const dx = x * cos(pivot) - width * sin(pivot) + stride * (1 - (pivot * pivot) / 6)
+    const dz = width * cos(pivot) + clamp(reach, -0.33, 0.33)
+    const moving = effort > 0.018
+    if (reset) {
+      // A camera cut can land at any point in the stride.
+      const offset = ((duty / 2 - cycle + arc) * 2) / duty
+      const px = x + (dx - x) * offset
+      const pz = width + (dz - width) * offset
+      anchor.set(ax + px * c - pz * s, 0, az + px * s + pz * c)
+      heading = yaw
+    } else if (swing > 0 && (moving || wasMoving)) {
+      // Interpolate only the remaining part of the swing. Retargeting in
+      // flight now follows acceleration without dragging the loaded foot.
+      const t = ((1 - swing) / frequency) * (1 - duty)
+      const angle = a.turn * t,
+        ca = cos(angle),
+        sa = sin(angle)
+      const px = dx * ca - dz * sa + a.speed * t * (1 - (angle * angle) / 6)
+      const pz = dz * ca + dx * sa + (a.speed * t * angle) / 2
+      const dxWorld = ax + px * c - pz * s - anchor.x
+      const dzWorld = az + px * s + pz * c - anchor.z
+      const limit = (aquatic ? 9.4 : 12.9) * dt
+      const w = min(
+        clamp((arc - lastSwing) / max(1e-7, 1 - lastSwing)),
+        limit / max(1e-7, Math.hypot(dxWorld, dzWorld))
+      )
+      anchor.x += dxWorld * w
+      anchor.z += dzWorld * w
+      heading += Math.atan2(sin(yaw + angle + pivot - heading), cos(yaw + angle + pivot - heading)) * w
+    }
+    wasMoving = moving || (wasMoving && swing > 0)
+    lastSwing = arc
+
+    // Limit the exceptional reach needed after a sudden reversal or a
+    // collision. Preserve the supporting side and never cross the midline.
+    const rx = anchor.x - ax,
+      rz = anchor.z - az
+    const span = aquatic ? 0.47 : 0.94
+    pad.x = x + clamp(rx * c + rz * s - x, -span, span)
+    pad.z = side * clamp(side * (rz * c - rx * s), aquatic ? 0.192 : 0.223, 0.784)
+    anchor.x = ax + pad.x * c - pad.z * s
+    anchor.z = az + pad.x * s + pad.z * c
+    const support = height(a, anchor.x, anchor.z)
+    const water = aquatic ? smooth((-support - 0.045) / 0.24) * a.swim : 0
+    const weight = (1 - smooth(lift * effort * 3.1)) * (1 - water)
+    pad.y = support + (float - support) * water + lift * effort * clearance - (aquatic ? 0.005 : 0.009)
+    contact.x = anchor.x
+    contact.z = anchor.z
+    contact.load = weight
+
+    if (aquatic) {
+      upper.quaternion.identity()
+      lower.quaternion.identity()
+      ankle.quaternion.identity()
+    }
     upper.position.copy(rest)
     parentWorld.identity()
     for (const n of chain) {
@@ -140,75 +206,22 @@ export function makeLeg(model, ankle, fore, sole) {
     shinRotation.multiplyQuaternions(hipRotation, lower.quaternion)
     matrix.multiply(ankle.matrix)
     foot.setFromMatrixPosition(matrix)
-    ankleRotation.multiplyQuaternions(shinRotation, ankle.quaternion)
     hipAxis.subVectors(knee, hip).normalize()
     shinAxis.subVectors(foot, knee).normalize()
-    // The elephant's ankle marker follows the authored foot. The hippo's
-    // ankle has no embedded animation, so it follows the generated swing.
-    if (aquatic && step) {
-      pad.set(step.x, step.lift, step.z)
-      ankleRotation.setFromAxisAngle(tangent.set(0, 0, 1), step.roll)
-    } else {
-      pad.copy(sole).applyQuaternion(ankleRotation).add(foot)
-      pad.y -= model.position.y + model.rotation.z * pad.x - model.rotation.x * pad.z
-      if (step?.pivot) {
-        pad.x += (step.x - pad.x) * step.pivot
-        pad.z += (step.z - pad.z) * step.pivot
-        pad.y += (step.lift - pad.y) * step.pivot
-        ankleRotation.slerp(neutral, step.pivot)
-      }
-    }
-    const wx = ax + pad.x * c - pad.z * s,
-      wz = az + pad.x * s + pad.z * c
-    const bed = height(a, wx, wz)
-    const water = aquatic ? smooth((-bed - 0.035) / 0.27) : 0
-    const weight = (aquatic ? step.weight : 1 - smooth((pad.y - 0.034) / 0.064)) * (1 - water)
-    if (reset || weight < 0.01 || (wx - anchor.x) ** 2 + (wz - anchor.z) ** 2 > 0.56) {
-      planted = false
-    }
-    if (!planted && weight > 0.82) {
-      anchor.set(wx, 0, wz)
-      planted = true
-    }
-    if (planted) {
-      // Extreme pivot turns exceed the natural reach. Let the pad swivel
-      // around its load point until the next lift resets the contact.
-      const reach = (aquatic ? 0.18 : 0.29) * (1 - 0.78 * smooth(abs(a.turn) / 0.88))
-      const f = clamp((hypot(wx - anchor.x, wz - anchor.z) - reach) / reach)
-      anchor.x += (wx - anchor.x) * f
-      anchor.z += (wz - anchor.z) * f
-    }
-    const lock = planted ? weight : 0
-    let px = wx + (anchor.x - wx) * lock,
-      pz = wz + (anchor.z - wz) * lock
-    const dx = px - ax,
-      dz = pz - az
-    pad.x = dx * c + dz * s
-    // A pivot can bring left and right feet together. Release the medial
-    // component at the pad-width limit instead of crossing the stance.
-    pad.z = side * max(aquatic ? 0.207 : 0.241, side * (dz * c - dx * s))
-    px = ax + pad.x * c - pad.z * s
-    pz = az + pad.x * s + pad.z * c
-    const strideHeight = aquatic ? step.lift : max(0, pad.y) * smooth((pad.y - 0.01) / 0.026)
-    contact.x = px
-    contact.z = pz
-    contact.load = weight
-    const support = height(a, px, pz)
-    const afloat = step?.float || 0
-    flex = damp(flex, water, 12, dt)
-    if (reset) flex = water
-    pad.y = support * (1 - water) + water * afloat + strideHeight
-    // Estimate the terrain normal across the pad width. Ignore large
-    // discontinuities at a bank, where the foot is in suspension.
-    const rise = height(a, px + 0.17, pz) - height(a, px - 0.17, pz)
-    const tilt = height(a, px, pz + 0.17) - height(a, px, pz - 0.17)
+    // A loaded sole keeps its heading as the body banks above it. Roll
+    // over the toe at release, then show the heel just before contact.
+    const twist = clamp(Math.atan2(sin(yaw - heading), cos(yaw - heading)), -0.24, 0.24)
+    ankleRotation.copy(neutral).premultiply(delta.setFromAxisAngle(Y, twist))
+    const roll = -sin(2 * PI * swing) * lift * effort * (a.speed < 0 ? -0.34 : 0.34)
+    ankleRotation.premultiply(delta.setFromAxisAngle(tangent.set(0, 0, 1), roll - water * 0.29))
+    const rise = height(a, anchor.x + 0.17, anchor.z) - height(a, anchor.x - 0.17, anchor.z)
+    const tilt = height(a, anchor.x, anchor.z + 0.17) - height(a, anchor.x, anchor.z - 0.17)
     normal.set(-rise * c - tilt * s, 0.34, rise * s - tilt * c).normalize()
-    if (!aquatic) ankleRotation.slerp(neutral, weight)
     delta.setFromUnitVectors(Y, normal)
     ankleRotation.premultiply(delta.slerp(rotIdentity, 1 - weight * 0.78))
-    if (aquatic) ankleRotation.premultiply(delta.setFromAxisAngle(tangent.set(0, 0, 1), -0.36 * flex))
     marker.copy(sole).applyQuaternion(ankleRotation)
     goal.copy(pad).sub(marker)
+    goal.y = min(goal.y, hip.y - (aquatic ? 0.42 : 0.95))
     solve(upper, lower, ankle, fore)
   }
 }
