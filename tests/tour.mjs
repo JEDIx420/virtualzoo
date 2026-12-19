@@ -106,60 +106,103 @@ try {
   assert.deepEqual(models, expectedModels, 'Load exactly the selected models and prey before entry')
   assert.equal(await stops.count(), habitats.length)
   await assertStop(0)
-  await page.click('#map')
-  const previews = page.locator('#stops button canvas')
-  assert.equal(await previews.count(), habitats.length)
-  assert.ok(
-    await previews.evaluateAll((images) =>
-      images.every((canvas) => {
-        const ctx = canvas.getContext('2d')
-        const { width, height } = canvas
-        if (!ctx || !width || !height) return false
-        const pixels = new Uint32Array(ctx.getImageData(0, 0, width, height).data.buffer)
-        return pixels.some((pixel) => pixel !== pixels[0])
-      })
-    ),
-    'Each stop should show a rendered preview'
-  )
-  await page.locator('#parkArt').evaluate((img) => img.decode())
-  if (original) {
-    const buttons = page.locator('#zones button')
-    const zoom = page.locator('#zoomLevel')
-    assert.deepEqual(await buttons.allTextContents(), [
-      'Whole park',
-      'Crocodilians',
-      'Big cats',
-      'Giants',
-      'Aquarium',
-      'Bears',
-      'Aviaries',
-      'Snakes',
-    ])
-    for (let i = 1; i <= 7; i++) {
-      await buttons.nth(i).click()
-      await page.waitForTimeout(380)
-      assert.ok(parseInt(await zoom.textContent()) > 100)
-      assert.equal(await page.locator('#stops button:visible').count(), [0, 4, 2, 2, 4, 3, 2, 4][i])
+  const sections = page.locator('#zones button')
+  async function visitStop(i, touch = false) {
+    const press = (button) => (touch ? button.tap() : button.click())
+    await press(page.locator('#map'))
+    // Custom zoos can reorder or repeat habitats. Find the exact numbered stop.
+    const target = stops.nth(i)
+    const pages = await sections.count()
+    for (let n = 1; n < pages && !(await target.isVisible()); n++) {
+      await press(page.locator('#mapNext'))
     }
-    await page.keyboard.press('0')
-    await page.waitForFunction(() => document.getElementById('zoomLevel').textContent === '100%')
-    await page.mouse.move(530, 320)
-    await page.mouse.wheel(0, -190)
-    await page.waitForFunction(() => parseInt(document.getElementById('zoomLevel').textContent) > 120)
-    const sheet = page.locator('#mapSheet')
-    const before = await sheet.boundingBox()
-    const pin = await stops.nth(4).boundingBox()
-    await page.mouse.move(pin.x + 20, pin.y + 20)
-    await page.mouse.down()
-    await page.mouse.move(pin.x + 85, pin.y + 65, { steps: 6 })
-    await page.mouse.up()
-    assert.ok((await sheet.boundingBox()).x > before.x + 40, 'drag over a pin must pan, not jump')
-    await page.click('#locate')
-    await page.waitForTimeout(370)
-    assert.equal(await buttons.nth(1).getAttribute('aria-pressed'), 'true')
+    assert.ok(await target.isVisible(), 'Missing map stop ' + habitats[i].name)
+    await press(target)
+  }
+
+  const pageNames = ['crocodiles', 'big cats', 'giants', 'aquarium', 'bears', 'aviaries', 'snakes']
+  async function checkMapPage(i) {
+    await sections.nth(i).and(page.locator('[aria-pressed=true]')).waitFor({ state: 'attached' })
+    const expected = habitats.filter(
+      (h) => sectionName(h).toLowerCase().replace('crocodilians', 'crocodiles') === pageNames[i]
+    )
+    const visible = page.locator('#stops button:visible')
+    assert.equal(await visible.count(), expected.length, pageNames[i])
+    const entries = await visible.evaluateAll(async (buttons) => {
+      const map = document.getElementById('mapViewport')
+      await Promise.all(
+        map
+          .getAnimations({ subtree: true })
+          .filter((a) => a.effect.getTiming().iterations !== Infinity)
+          .map((a) => a.finished)
+      )
+      const frame = map.getBoundingClientRect()
+      // Read the local illustrations independently of the WebGL drawing buffer.
+      const sample = document.createElement('canvas')
+      sample.width = sample.height = 32
+      const ctx = sample.getContext('2d', { willReadFrequently: true })
+      return Promise.all(
+        buttons.map(async (b) => {
+          const img = b.querySelector('img')
+          await img.decode()
+          const rect = img.getBoundingClientRect()
+          const label = b.querySelector('span')
+          const text = label.getBoundingClientRect()
+          ctx.clearRect(0, 0, 32, 32)
+          ctx.drawImage(img, 0, 0, 32, 32)
+          const pixels = new Uint32Array(ctx.getImageData(0, 0, 32, 32).data.buffer)
+          return {
+            label: label.innerText.toLowerCase().replace(/\s+/g, ' '),
+            readable:
+              text.height > 15 &&
+              label.scrollWidth <= label.clientWidth + 1 &&
+              text.left >= frame.left - 1 &&
+              text.right <= frame.right + 1 &&
+              text.top >= frame.top - 1 &&
+              text.bottom <= frame.bottom + 1 &&
+              document
+                .elementFromPoint(text.x + text.width / 2, text.y + text.height / 2)
+                ?.closest('button') === b,
+            art: pixels.some((pixel) => pixel !== pixels[0]),
+            shown:
+              rect.width > 40 &&
+              rect.height > 30 &&
+              rect.left >= frame.left - 1 &&
+              rect.right <= frame.right + 1 &&
+              rect.top >= frame.top - 1 &&
+              rect.bottom <= frame.bottom + 1,
+          }
+        })
+      )
+    })
+    for (const [j, h] of expected.entries()) {
+      assert.ok(
+        entries[j].readable && entries[j].label.includes(h.name.toLowerCase()),
+        'Missing full label for ' + h.name
+      )
+      assert.ok(entries[j].art && entries[j].shown, 'Blank or clipped map illustration for ' + h.name)
+    }
+  }
+
+  await page.click('#map')
+  assert.equal(await page.locator('#stops canvas').count(), 0)
+  if (original) {
+    assert.deepEqual(
+      (await sections.allTextContents()).map((text) => text.trim().toLowerCase()),
+      pageNames
+    )
+    for (let i = 0; i < pageNames.length; i++) {
+      if (i) await sections.nth(i).click()
+      await checkMapPage(i)
+    }
     await page.keyboard.press('ArrowRight')
-    assert.ok(await stops.nth(1).evaluate((b) => b === document.activeElement))
-    console.log('Verified map sections, wheel, drag, location and keyboard navigation')
+    await checkMapPage(0)
+    await page.keyboard.press('ArrowLeft')
+    await checkMapPage(6)
+    await page.click('#locate')
+    await checkMapPage(0)
+    await assertStop(0)
+    console.log('Verified seven illustrated pages, direct selection and keyboard wraparound')
   }
   await page.click('#close')
 
@@ -238,8 +281,7 @@ try {
 
   // The counter distinguishes repeated exhibits even when the names match.
   async function walkBoundary(left) {
-    await page.click('#map')
-    await stops.nth(left).click()
+    await visitStop(left)
     for (const [key, index] of [
       ['d', left + 1],
       ['a', left],
@@ -264,26 +306,34 @@ try {
   await page.setViewportSize({ width: 390, height: 844 })
   if (original) {
     await page.tap('#map')
+    // Start on the current habitat, then swipe across the map without visiting a stop.
+    await checkMapPage(3)
     const touch = await page.context().newCDPSession(page)
-    const pinch = (type, points) =>
-      touch.send('Input.dispatchTouchEvent', {
+    const rect = await page.locator('#mapViewport').boundingBox()
+    for (const [type, x] of [
+      ['touchStart', 0.75],
+      ['touchMove', 0.25],
+      ['touchEnd', null],
+    ]) {
+      await touch.send('Input.dispatchTouchEvent', {
         type,
-        touchPoints: points.map((x, id) => ({ x, y: 414, id })),
+        touchPoints: x ? [{ x: rect.x + rect.width * x, y: rect.y + rect.height / 2 }] : [],
       })
-    await pinch('touchStart', [160, 230])
-    await pinch('touchMove', [110, 280])
-    await pinch('touchEnd', [])
-    await page.waitForFunction(() => parseInt(document.getElementById('zoomLevel').textContent) > 170)
+    }
     await touch.detach()
-    await page.tap('#zoomLevel')
-    await page.waitForFunction(() => document.getElementById('zoomLevel').textContent === '100%')
+    await checkMapPage(4)
+    await page.tap('#mapPrev')
+    await checkMapPage(3)
+    for (const i of [4, 5, 6, 0, 1, 2]) {
+      await page.tap('#mapNext')
+      await checkMapPage(i)
+    }
     await page.tap('#close')
-    console.log('Verified phone pinch zoom and reset')
+    console.log('Verified phone map swiping, paging, artwork and full animal names')
   }
   let toggles = 0
   for (const [i, h] of habitats.entries()) {
-    await page.tap('#map')
-    await stops.nth(i).tap()
+    await visitStop(i, true)
     await page.waitForSelector('#play:enabled')
     await assertStop(i)
     await page.tap('#learn')
@@ -409,8 +459,7 @@ try {
   )
   if (live !== -1) {
     if (live !== 0 || habitats.length === 1) {
-      await page.tap('#map')
-      await stops.nth(live).tap()
+      await visitStop(live, true)
     }
     await page.waitForSelector('#feed:enabled')
     await page.keyboard.press('h')

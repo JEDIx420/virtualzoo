@@ -750,7 +750,6 @@ async function init() {
   addEventListener('resize', resize)
   ui = interfaceFor({
     motion,
-    position,
     rig: () => rigs[index],
     station: () => visitor?.station,
     trailDistance: () =>
@@ -817,7 +816,7 @@ async function init() {
       displayPrey.warm(false)
     }
     // Capture a habitat portrait at the same aspect ratio on every device.
-    // The preview stays local to this map, including for newly added animals.
+    // The field guide keeps this portrait, including for newly added animals.
     const size = h.rigSize || 1
     const range = [4.5, 2.87, 3.18, 5.68, 4.03, 4.86, 4.76][h.slot] * size
     const lead = h.variant === 'gharial' ? 0.78 : [0.27, 0.12, 0.15, 0.68, 0.24, 0.48, 0.38][h.slot] * size

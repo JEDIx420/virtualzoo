@@ -45,8 +45,6 @@ import {
   LeafyGreen,
   Navigation,
   ChevronsUp,
-  Plus,
-  Minus,
 } from 'lucide'
 import { habitats } from './simulation.js'
 import { hasVoice } from './calls.js'
@@ -112,8 +110,6 @@ export function interfaceFor(game) {
       Coffee,
       Navigation,
       ChevronsUp,
-      Plus,
-      Minus,
       BookOpen,
       Footprints,
       AudioLines,
@@ -276,24 +272,14 @@ export function interfaceFor(game) {
     }
     $('scale').append(s)
   }
+  // Only the field guide uses a posed snapshot from the game's WebGL canvas.
+  const portraits = habitats.map(() => {
+    const tile = document.createElement('canvas')
+    tile.width = 560
+    tile.height = 350
+    return tile
+  })
   for (const [i, h] of habitats.entries()) {
-    const b = document.createElement('button')
-    const count = document.createElement('b'),
-      image = document.createElement('canvas')
-    count.textContent = number(i + 1)
-    image.width = 560
-    image.height = 350
-    image.setAttribute('aria-hidden', 'true')
-    const label = document.createElement('span'),
-      place = document.createElement('small')
-    place.textContent = h.place
-    label.append(h.name, place)
-    b.append(count, image, label)
-    b.onclick = () => {
-      panel.close()
-      game.jump(i)
-    }
-    $('stops').append(b)
     const tick = document.createElement('button')
     tick.setAttribute('aria-label', 'Visit ' + h.name)
     tick.title = sectionName(h) + ' · ' + h.name
@@ -301,7 +287,10 @@ export function interfaceFor(game) {
     tick.onclick = () => game.jump(i)
     $('track').append(tick)
   }
-  const atlas = parkMap(habitats, game.position)
+  const atlas = parkMap(habitats, (i) => {
+    panel.close()
+    game.jump(i)
+  })
   $('track').hidden = habitats.length > 12
   document.querySelector('.pager').hidden = habitats.length === 1
   const hasHunts = habitats.some((h) => h.live)
@@ -357,7 +346,7 @@ export function interfaceFor(game) {
     set($('latin'), h.latin)
     set($('location'), number(current + 1) + '   /   ' + h.place)
     set($('feature'), record.title)
-    const photo = $('stops').children[current].querySelector('canvas')
+    const photo = portraits[current]
     $('specimen').getContext('2d').drawImage(photo, 0, 0)
     let page = 0
     const size = record.notes.length
@@ -582,21 +571,14 @@ export function interfaceFor(game) {
   })
   addEventListener('blur', reset)
   return {
-    ready: Promise.all([
-      audio.calls.ready,
-      $('parkArt')
-        .decode()
-        .catch(() => {
-          $('parkArt').hidden = true
-        }),
-    ]),
+    ready: Promise.all([audio.calls.ready, atlas.ready]),
     startSound: () => {
       if (!audio.enabled) toggleSound()
     },
     pose: audio.calls.pose,
     toast,
     thumbnail(i, source) {
-      const tile = $('stops').children[i].querySelector('canvas')
+      const tile = portraits[i]
       tile.getContext('2d').drawImage(source, 0, 0, tile.width, tile.height)
     },
     view,

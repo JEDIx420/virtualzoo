@@ -1,215 +1,301 @@
-/* Illustrated visitor plan */
+/* Visitor foldout. The paper is the only backdrop for the printed stops. */
 #panel[data-page='guide'] {
-  width: min(95vw, 150dvh, 1540px);
-  height: min(94dvh, calc(53vw + 116px), 980px);
-  max-height: none;
+  width: min(95vw, 151dvh, 1390px);
+  height: min(93dvh, calc(56vw + 112px), 944px);
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  max-width: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right));
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow: hidden;
-  background: #10201d;
+  background: #10231f;
 }
 #panel[data-page='guide'] #close {
   position: absolute;
-  top: 14px;
-  right: 18px;
+  top: 12px;
+  right: 14px;
   margin: 0;
 }
 #guide {
-  height: 100%;
   display: flex;
   flex-direction: column;
+  height: 100%;
 }
 .atlasTop,
-.atlasBottom,
 #guide h2,
 #zones,
-.atlasBottom div {
+.atlasBottom,
+#mapPager {
   display: flex;
   align-items: center;
 }
 .atlasTop,
 .atlasBottom {
+  flex-shrink: 0;
   justify-content: space-between;
-  padding: 0 24px;
+  padding: 0 22px;
+  gap: 22px;
 }
 .atlasTop {
-  padding-right: 80px;
-  min-height: 64px;
+  padding-right: 70px;
+  min-height: 60px;
 }
 #guide h2 {
   margin: 0;
-  gap: 11px;
-  font-size: 32px;
+  font-size: 29px;
   white-space: nowrap;
+  gap: 10px;
+  padding-top: 4px;
 }
 #guide h2 img {
-  width: 32px;
+  width: 30px;
+  margin-top: -5px;
 }
 #zones {
-  gap: clamp(16px, 2.35vw, 44px);
-  height: 64px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: clamp(15px, 1.5vw, 25px);
 }
 #zones button {
-  height: 100%;
-  font-weight: 600;
-  font-size: 14px;
-  color: #efeaddbc;
-  border-bottom: 3px solid transparent;
-  padding-top: 3px;
-}
-#zones button:hover {
-  color: var(--ivory);
+  font-size: 13px;
+  font-weight: 630;
+  color: #faf3dfc9;
+  height: 44px;
+  border-bottom: 2px solid transparent;
 }
 #zones button[aria-pressed='true'] {
   color: var(--gold);
   border-color: currentColor;
 }
-#mapViewport {
-  position: relative;
-  flex: 1;
-  overflow: clip;
-  touch-action: none;
-  isolation: isolate;
-  cursor: grab;
-  background: #466848;
+#zones button:focus-visible {
+  outline-offset: -2px;
 }
-#mapViewport:active {
-  cursor: grabbing;
-}
-#mapSheet,
-#mapSheet img,
-#mapSheet svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-#mapSheet {
-  transform-origin: top left;
-}
-#mapSheet img {
-  filter: saturate(0.78) brightness(0.94);
-}
-#mapViewport::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at center, transparent 54%, #1723112b 105%);
-  box-shadow: inset 0 0 16px #1b241956;
-  pointer-events: none;
-}
-#trailLine {
-  vector-effect: non-scaling-stroke;
-  stroke: var(--line, #ffedc9);
-  stroke-dasharray: var(--dash, none);
-  stroke-linecap: round;
-  stroke-width: var(--width, 4px);
-}
-#mapSheet use {
-  --line: #644b2e;
-  --dash: 4 5;
-  --width: 2px;
-}
-#stops button {
-  position: absolute;
-  width: var(--size);
-  height: var(--size);
-  margin: calc(var(--size) / -2);
-  border-radius: 100%;
-  z-index: 1;
-  --size: clamp(46px, min(5.7vw, 8dvh), 84px);
-  --paper: #fffaeb;
-  --text: #16211c;
-  touch-action: none;
-  box-shadow:
-    0 2px 1px 1px #16332363,
-    0 6px 10px #08120b44;
-}
-#stops canvas {
-  border-radius: 100%;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border: 3px solid var(--paper);
-  background: #12211d;
-}
-#stops b {
-  position: absolute;
-  left: -6px;
-  top: -3px;
-  background: var(--text);
-  color: var(--paper);
-  font-size: 11px;
-  width: 25px;
-  height: 25px;
-  border-radius: 100%;
-  border: 1.5px solid var(--paper);
-  display: grid;
-  place-items: center;
-  line-height: 1;
-}
-#stops span {
-  position: absolute;
-  top: calc(100% - 5px);
-  transform: translateX(clamp(50% - var(--left) + 4px, 0px, var(--right) - 50% - 4px));
-  color: var(--text);
-  background: var(--paper);
-  padding: 5px 10px;
-  font-size: clamp(12px, 1.02vw, 16px);
-  font-weight: 740;
-  line-height: 1.15;
-  border-radius: 3px;
-  box-shadow:
-    0 1px 2px #09180b44,
-    0 4px 10px #101b1380;
-}
-#stops .flip span {
-  top: auto;
-  bottom: calc(100% + 3px);
-}
-#stops small {
-  display: none;
-  font-size: 0.87em;
-  font-weight: 530;
-  margin-top: 3px;
-}
-.detail #stops small {
-  display: block;
-}
-#stops button[aria-current='true'] {
-  --paper: #ffce7c;
-  z-index: 2;
-  outline: 2px solid var(--paper);
-  outline-offset: 4px;
-}
-#stops button:is(:focus-visible, :hover) {
-  z-index: 3;
-  transform: translateY(-3px);
-  --paper: #112a24;
-  --text: #ffedc2;
-}
-#stops button:focus-visible {
-  outline: 2px solid #fff;
-}
-.atlasBottom {
-  min-height: 54px;
-  font-size: 13px;
-}
-.atlasBottom div button {
-  width: 38px;
-  height: 38px;
-}
-.atlasBottom #zoomLevel {
-  width: 54px;
-  font-variant-numeric: tabular-nums;
-}
+#zones button:hover,
 .atlasBottom button:hover {
   color: var(--gold);
 }
-.atlasBottom button:disabled {
-  opacity: 0.4;
-  cursor: default;
+#mapViewport {
+  flex: 1;
+  position: relative;
+  background: #fff2d4;
+  isolation: isolate;
+  overflow: hidden;
+  container-type: size;
+  touch-action: pan-y;
+  color: #173b30;
+}
+#mapPortrait,
+[data-format='tall'] #mapPaper {
+  display: none;
+}
+[data-format='tall'] #mapPortrait {
+  display: block;
+}
+#mapPortrait,
+#mapPaper,
+.mapTrail,
+#stops {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#mapPortrait,
+#mapPaper,
+.mapTrail,
+.compassRose {
+  pointer-events: none;
+}
+#mapViewport::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  content: '';
+  background: linear-gradient(90deg, #8b5b1e00 43%, #9272370f 49.8%, #fffdf722 50%, #f5e6c100 57%) 0 0 / 50%
+    100%;
+  box-shadow: inset 0 0 14px #58310838;
+}
+#mapTitle {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  left: 0;
+  right: 0;
+  top: 4.5%;
+  margin: 0;
+  font:
+    550 clamp(25px, min(5.7cqw, 9.2cqh), 68px) / 1.12 News,
+    Georgia,
+    serif;
+  letter-spacing: -0.045em;
+}
+#mapTitle::before,
+#mapTitle::after {
+  content: '';
+  width: 7cqw;
+  margin: -0.14em 0.36em 0;
+  height: 6px;
+  background: linear-gradient(#ac803f, #ac803f) center/100% 1px no-repeat;
+  border-block: 1px solid #ad8a4e66;
+  mask-image: linear-gradient(to right, transparent, black);
+}
+#mapTitle::after {
+  transform: scaleX(-1);
+}
+.compassRose {
+  position: absolute;
+  right: 11%;
+  top: 3.5%;
+  width: min(7cqw, 12cqh);
+  height: auto;
+  stroke: currentColor;
+  stroke-width: 1;
+  fill: none;
+  color: #513f21;
+}
+.compassRose text {
+  font:
+    bold 14px Georgia,
+    serif;
+  fill: currentColor;
+  stroke: none;
+}
+.mapTrail {
+  mask-image: linear-gradient(90deg, transparent, black 13% 87%, transparent);
+  stroke-width: 8;
+  stroke-linecap: round;
+  stroke: #e1bd80;
+  fill: none;
+}
+.mapTrail path {
+  vector-effect: non-scaling-stroke;
+}
+.mapTrail path + path {
+  stroke-width: 2;
+  stroke: #8d5826;
+  stroke-dasharray: 4 7;
+}
+#stops {
+  --width: 39%;
+  --art: 50cqh;
+  --tag: clamp(28px, 5.7cqh, 42px);
+  --size: clamp(14px, min(2.3cqw, 3.4cqh), 24px);
+}
+[data-size='1'] #stops {
+  --width: 62%;
+  --art: 55cqh;
+}
+[data-size='3'] #stops {
+  --width: 28%;
+  --art: 37cqh;
+}
+[data-size='4'] #stops {
+  --width: 32%;
+  --art: 28cqh;
+  --size: clamp(13px, min(2cqw, 3.1cqh), 22px);
+}
+[data-format='wide'][data-size='4'] #stops {
+  --width: 21%;
+  --art: 39cqh;
+}
+#stops button {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  width: var(--width);
+  height: calc(var(--art) + var(--tag));
+  margin-left: calc(var(--width) / -2);
+  margin-top: calc(0px - var(--art) - var(--tag) / 2);
+  gap: 0;
+  touch-action: pan-y;
+}
+#stops img,
+#stops span {
+  animation: mapPrint 0.26s ease-out;
+}
+@keyframes mapPrint {
+  from {
+    opacity: 0.25;
+    transform: translateY(4px);
+  }
+}
+#stops img {
+  mix-blend-mode: multiply;
+  display: block;
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  object-fit: contain;
+  object-position: bottom;
+  transition: transform 0.2s ease-out;
+  pointer-events: none;
+}
+#stops span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--size);
+  font-weight: 780;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+  min-height: var(--tag);
+  max-width: 104%;
+  background: #fff3d7;
+  box-shadow:
+    0 0 0 1px #977740a1,
+    0 2px 0 #66430b38;
+  padding: 4px 13px 4px 5px;
+  border-radius: 4px;
+  white-space: normal;
+  text-wrap: balance;
+  color: #153c32;
+}
+#stops b {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: #fff;
+  border-radius: 50%;
+  background: #174333;
+  width: calc(var(--tag) - 8px);
+  height: calc(var(--tag) - 8px);
+  font-size: 0.75em;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+#stops button[aria-current='true'] span {
+  background: #124133;
+  color: white;
+  box-shadow:
+    0 0 0 2px white,
+    0 0 0 3px #194033;
+}
+#stops button[aria-current='true'] b {
+  background: #ffdf93;
+  color: #21332a;
+}
+#stops button:focus-visible {
+  outline: none;
+}
+#stops button:focus-visible span {
+  outline: 3px solid #ba4d12;
+  outline-offset: 4px;
+}
+@media (hover: hover) {
+  #stops button:hover img {
+    transform: translateY(-3%) scale(1.035);
+  }
+  #stops button:hover span {
+    text-decoration: underline;
+  }
+}
+.atlasBottom {
+  min-height: 58px;
+  font-size: 13px;
+  font-weight: 600;
 }
 #locate {
+  gap: 9px;
   color: var(--gold);
   min-height: 40px;
 }
@@ -219,255 +305,243 @@
 }
 #locate b::before {
   content: '·';
-  margin-right: 9px;
+  margin-right: 8px;
 }
 #mapHint {
-  color: #f6efd9be;
+  color: #fbf3dcc4;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
 }
-@media (min-width: 901px) and (min-height: 611px) {
-  .detail #stops button {
-    --size: clamp(56px, min(7vw, 9.4dvh), 90px);
-  }
+#mapPager {
+  gap: 10px;
 }
-@media (max-width: 900px), (max-height: 610px) {
-  #mapHint {
-    display: none;
+#mapCount {
+  word-spacing: 3px;
+  font-variant-numeric: tabular-nums;
+}
+#mapPager button {
+  width: 42px;
+  height: 42px;
+}
+#mapPager svg {
+  width: 22px;
+  height: 22px;
+}
+@media (max-width: 960px), (max-height: 640px) {
+  #panel[data-page='guide'] {
+    width: 97vw;
+    height: 94dvh;
   }
   .atlasTop,
   .atlasBottom {
-    padding: 0 14px;
+    padding-left: 14px;
+    gap: 16px;
   }
-  .atlasTop {
-    padding-right: 60px;
-    min-height: 50px;
+  .atlasBottom {
+    padding-right: 12px;
+    min-height: 48px;
   }
-  #guide h2 {
-    font-size: 25px;
-    gap: 6px;
-  }
-  #guide h2 img {
-    width: 25px;
+  #mapHint {
+    display: none;
   }
   #zones {
-    height: 50px;
     gap: 14px;
   }
   #zones button {
     font-size: 12px;
   }
-  #panel[data-page='guide'] #close {
-    width: 32px;
-    height: 32px;
-    top: 9px;
-    right: 12px;
-  }
-  .atlasBottom {
-    min-height: 42px;
-  }
-  #stops button {
-    --size: 42px;
-  }
-  #stops b {
-    width: 20px;
-    height: 20px;
-    font-size: 10px;
-  }
-  #stops span {
-    font-size: 11px;
-    padding: 4px 6px;
+  #guide h2 {
+    font-size: 24px;
   }
 }
-@media (max-width: 690px) and (min-height: 521px) {
-  #panel[data-page='guide'] {
-    height: min(92dvh, calc(100vw + 142px));
-  }
+@media (max-width: 780px) and (min-height: 501px) {
   .atlasTop {
     flex-direction: column;
-    align-items: flex-start;
-    padding: 0 13px;
+    align-items: stretch;
+    padding: 0 8px 6px;
+    gap: 0;
   }
   #guide h2 {
-    height: 50px;
+    align-self: center;
+    height: 51px;
+    font-size: 25px;
+  }
+  #guide h2 img {
+    width: 25px;
   }
   #zones {
-    height: 38px;
-    gap: 7px;
-    justify-content: space-between;
-    width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    column-gap: 5vw;
+    row-gap: 1px;
+    max-height: 82px;
+    overflow-y: auto;
   }
   #zones button {
-    font-size: clamp(10px, 2.85vw, 13px);
+    height: 36px;
+    font-size: clamp(12px, 3.65vw, 14px);
+  }
+  #panel[data-page='guide'] #close {
+    top: 7px;
+    right: 7px;
   }
 }
-@media (max-width: 690px) and (max-height: 520px) {
-  #guide h2 {
-    display: none;
-  }
+@media (max-width: 580px) and (min-height: 501px) {
   #zones {
-    width: 100%;
-    justify-content: space-around;
+    max-width: 24em;
+    column-gap: clamp(14px, 5.6vw, 25px);
+    align-self: center;
   }
 }
-@media (max-width: 690px) {
-  .atlasBottom {
-    font-size: 12px;
-    padding: 0 8px;
-  }
+@media (max-width: 580px) {
   #locate span,
   #locate b::before {
     display: none;
   }
-  #stops span {
+  #locate {
+    gap: 6px;
+    font-size: 12px;
+    text-align: left;
     white-space: normal;
-    width: max-content;
-    max-width: min(25vw, 94px);
-    overflow-wrap: anywhere;
   }
-  .detail #stops span {
-    max-width: min(32vw, 134px);
+  #locate svg {
+    width: 15px;
   }
-  #mapViewport:not(.detail) #stops span {
-    font-size: 0;
-    padding: 4px;
+  #mapPager {
+    gap: 0;
   }
-  #mapViewport:not(.detail) #stops span::before {
-    content: attr(data-short);
-    font-size: clamp(10px, 2.78vw, 12px);
-  }
-  #stops button {
-    --size: clamp(34px, 10.4vw, 46px);
-  }
-  #stops canvas {
-    border-width: 2px;
+  .atlasBottom {
+    padding: 0 6px 0 12px;
+    gap: 4px;
+    font-size: 12px;
   }
 }
-@media (max-height: 520px) {
-  #panel[data-page='guide'] {
-    width: 97vw;
-    height: 97dvh;
+@media (max-height: 500px) {
+  .atlasTop {
+    min-height: 42px;
+    padding-right: 50px;
   }
-  #stops button {
-    --size: clamp(29px, 8.9dvh, 39px);
+  #panel[data-page='guide'] #close {
+    top: 4px;
+    right: 6px;
+    width: 34px;
+    height: 34px;
+  }
+  .atlasBottom {
+    min-height: 40px;
+  }
+  #locate,
+  #mapPager button,
+  #zones button {
+    min-height: 38px;
+    height: 38px;
+  }
+  #guide h2 {
+    font-size: 20px;
+    gap: 6px;
+  }
+  #guide h2 img {
+    width: 22px;
+  }
+  #zones {
+    gap: 12px;
+  }
+}
+@media (max-width: 620px) and (max-height: 500px) {
+  #guide h2 {
+    font-size: 0;
+    gap: 0;
+  }
+  .atlasTop {
+    gap: 10px;
+  }
+  #zones {
+    flex-wrap: wrap;
+    justify-content: center;
+    column-gap: 2vw;
+    row-gap: 0;
+    max-height: 76px;
+    overflow-y: auto;
+  }
+}
+@media (max-width: 510px) and (max-height: 500px) {
+  #zones {
+    max-width: 305px;
+    margin-inline: auto;
+    column-gap: 13px;
+  }
+}
+[data-format='tall'] #stops {
+  --width: 60%;
+  --art: 27cqh;
+  --size: clamp(13px, 3.8cqw, 21px);
+}
+[data-format='tall'][data-size='3'] #stops {
+  --width: 44%;
+  --art: 19cqh;
+}
+[data-format='tall'][data-size='4'] #stops {
+  --width: 42%;
+  --art: 17cqh;
+  --size: clamp(13px, 3.6cqw, 20px);
+}
+[data-format='tall'] #mapTitle {
+  top: 3.2%;
+  font-size: min(10cqw, 7.6cqh);
+}
+[data-format='tall'] .compassRose {
+  right: 5%;
+  width: 10cqw;
+}
+@container (max-width: 680px) or (max-height: 340px) {
+  #stops {
+    --tag: 27px;
   }
   #stops span {
-    font-size: 10px;
-    padding: 3px 5px;
+    gap: 4px;
+    padding: 3px 7px 3px 3px;
+    font-size: clamp(12px, min(3.5cqw, 4.5cqh), 16px);
   }
   #stops b {
-    width: 17px;
-    height: 17px;
-    font-size: 9px;
+    font-size: 10px;
+    height: 20px;
+    width: 20px;
   }
-  #stops canvas {
-    border-width: 2px;
+  .mapTrail {
+    stroke-width: 6;
   }
-  #zones {
-    gap: 8px;
-  }
-}
-#panel[data-page='guide'] {
-  width: min(96vw, 120dvh, 1500px);
-  height: min(95dvh, calc(76vw + 134px));
-}
-#mapViewport {
-  container-type: size;
-}
-#zones {
-  flex-wrap: wrap;
-  gap: 0 clamp(8px, 1.3vw, 20px);
-  margin-left: 12px;
-  justify-content: center;
-  height: auto;
-}
-#zones button {
-  height: 32px;
-  font-size: clamp(11px, 1.34dvh, 14px);
-}
-#you {
-  position: absolute;
-  z-index: 3;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  pointer-events: none;
-  background: #1763c0;
-  border: 2px solid white;
-  box-shadow:
-    0 0 0 6px #1b76ff45,
-    0 2px 6px #0008;
-}
-#you:before {
-  content: '';
-  position: absolute;
-  top: -12px;
-  left: 0;
-  border-bottom: 8px solid #1763c0;
-  border-right: 5px solid transparent;
-  border-left: 5px solid transparent;
-  filter: drop-shadow(0 0 1px white);
-}
-#mapViewport:not(.detail) #stops button {
-  --size: clamp(31px, min(7cqw, 9cqh), 82px);
-}
-#mapViewport:not(.detail) #stops span {
-  font-size: 0;
-  white-space: nowrap;
-  padding: 4px 6px;
-  max-width: none;
-}
-#mapViewport:not(.detail) #stops span:before {
-  content: attr(data-short);
-  font-size: clamp(10px, 1.5cqw, 15px);
-}
-@container (width < 660px) or (height < 365px) {
-  #mapViewport:not(.detail) #stops span {
-    display: none;
-  }
-  #mapViewport #stops b {
-    width: 17px;
-    height: 17px;
-    font-size: 9px;
-  }
-  #mapViewport.detail #stops span {
-    max-width: 22cqw;
-    white-space: normal;
-    line-height: 1.1;
-    padding: 4px;
-    font-size: 11px;
+  .mapTrail path + path {
+    stroke-width: 1.6;
+    stroke-dasharray: 3 6;
   }
 }
-@media (max-width: 820px), (max-height: 610px) {
-  .atlasTop {
-    padding-right: 55px;
+@container (max-width: 550px) and (min-height: 340px) {
+  [data-size='3'] #stops,
+  [data-size='4'] #stops {
+    --tag: 32px;
   }
-  #zones {
-    gap: 0 12px;
-    margin: 0;
-  }
-  #zones button {
-    font-size: 11px;
-    height: 30px;
-  }
-  #guide h2 {
-    display: none;
+  #stops span {
+    max-width: 102%;
   }
 }
-@media (max-width: 620px) and (min-height: 521px) {
-  #panel[data-page='guide'] {
-    height: min(95dvh, calc(107vw + 170px));
+@container (max-height: 420px) {
+  [data-format='tall'] #stops {
+    --art: 23cqh;
   }
-  .atlasTop {
-    padding: 0 8px 4px;
+  [data-format='tall'][data-size='4'] #stops {
+    --art: 15cqh;
   }
-  #guide h2 {
-    display: flex;
+  [data-format='tall'][data-size='3'] #stops {
+    --art: 16cqh;
   }
-  #zones {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 0 5px;
+}
+@media (prefers-reduced-motion: reduce) {
+  #stops img,
+  #stops span {
+    animation: none;
   }
-  #zones button {
-    font-size: clamp(10px, 2.9vw, 13px);
+  #stops img {
+    transition: none;
   }
 }

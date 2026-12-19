@@ -4,11 +4,11 @@
 
 Choose **Welcome to the Jungle** once the 21 habitats finish loading. This starts the wildlife sounds and an original tropical score. Use the speaker to mute everything. The on-screen clock or **?** opens the time, weather and music controls. A full day takes about seven minutes, with sun, clouds, showers and mist. Choose a fixed time of day and weather independently or use **Cycle**.
 
-Start at the saltwater crocodiles. The route links **Crocodilians**, **Big cats**, **Giants**, **Aquarium**, **Bears**, **Aviaries** and **Snakes**. Follow the direction signs at the junctions. At each viewing shelter look for the numbered information board.
+Start at the saltwater crocodiles. Follow the signs at each junction and look for numbered information boards at the viewing shelters.
 
-Press **M** or choose **Zoo map**. The dotted paths come from the same coordinates as the walkable paths and the blue marker shows your position and direction. Zoom by section or tap a portrait to travel. Left and right arrows cycle through the collection in exhibit order.
+Press **M** or choose **Zoo map** to open an illustrated guide with seven pages. The sections run from **Crocodiles** through **Big cats**, **Giants**, **Aquarium**, **Bears**, **Aviaries** and **Snakes**. The map opens to your section and highlights your current habitat. Swipe or use the arrows to turn the page, or choose a section by name. Tap an animal to travel there.
 
-All models and the prey load before entry. The game draws each exhibit to prepare the graphics hardware and capture the local map portraits. Expect a longer wait the first time you load the park.
+All models and the prey load before entry. The game draws each exhibit to prepare the graphics hardware and capture the field guide portraits. Expect a longer wait the first time you load the park.
 
 **Content note** Live hunts include simulated blood and injury by default. Uncheck **Show blood and injury** in the feed menu or under **?** to turn the effects off. The browser remembers the setting when local storage is available.
 
@@ -28,7 +28,7 @@ The original Virtual Zoo code and documentation use the [MIT license](LICENSE). 
 | Look around | Drag with mouse | Drag the scene |
 | Zoom | | Scroll or pinch |
 | Choose a habitat | Left and right arrows on the trail, M for map | Map, route markers or arrows |
-| Explore the map | + and − to zoom, 0 to reset, arrows to select, Enter to visit | Select a section, scroll or pinch, drag to pan, tap the percentage to reset |
+| Explore the map | Left or right to turn pages, Tab and Enter to choose a stop, M or Esc to close | Swipe or use the page arrows, tap a section or animal |
 | Sprint as an animal | Hold Shift while moving | Hold Sprint and move with the joystick |
 | Play as an animal or return to the path | E | Play as / Back to trail |
 | Switch animal while playing | Q for next, Shift + Q for previous | Arrows beside the animal’s name |
@@ -110,12 +110,12 @@ npm run dev
 
 - `npm test` runs the simulation, aquatic and heavy animal rig tests, and aquarium tests. These include plant and swing phases, jaw closure, trunk delivery, the death roll, swimming, enclosure boundaries, pursuit, food choices and shoal avoidance. Group and prey tests cover the family sizes, companion movement, prey escape, catch alignment and repeated hunts across the full live prey menu. Contact tests sample five cat rigs from six angles. The suite also runs ten-minute observations at several hours, checks for repeated destinations, samples dawn and dusk flights, and tests repeated shark feeds and corner recoveries.
 - `node tests/feline-rigs.mjs` starts a temporary Vite server and samples each cat's loaded skin in Chrome at simulated update rates of 30, 60 and 90 Hz. It measures one vertex per paw, muzzle distance at pickup and joint stability. The rates describe the test inputs.
-- Run `npm run build`, start `npm run preview`, then run `npm run test:tour` in another terminal with Chrome installed. The browser test checks section zoom, drag, wheel, pinch, keyboard navigation, map previews, interactive guides, controls, sound and all nine GLB loads before entry, rapid switching without new asset requests, walking between habitats including all four aquarium windows, camera changes and the crocodile hunt and roll. It uses touch input at a phone viewport to complete feeding cycles and aviary walks. Set `ZOO_URL` to run against another deployment.
+- Run `npm run build`, start `npm run preview`, then run `npm run test:tour` in another terminal with Chrome installed. The browser test checks all seven map pages, habitat names and illustrations on desktop and phone layouts. It exercises keyboard navigation and touch gestures, interactive guides, controls, sound, loading all nine GLBs before entry, rapid switching without new asset requests, walking past all four aquarium windows, camera changes and the crocodile hunt and roll. It also uses touch input to complete feeding cycles and aviary walks. Set `ZOO_URL` to run against another deployment.
 
 ## Implementation
 
 - [Release plans](PLAN.md)
-- [Trails](src/trails.js) supplies the visitor geometry, map projection, movement boundaries and indoor aquarium lighting. [Boardwalk](src/boardwalk.js) renders the paths, rails and signboards.
+- [Trails](src/trails.js) supplies the visitor geometry, section names, movement boundaries and indoor aquarium lighting. [Boardwalk](src/boardwalk.js) renders the paths, rails and signboards.
 - [Climate](src/climate.js) controls daylight and weather. [Music](src/score.js) schedules an original instrumental loop in the browser.
 - [Bears](src/bears.js), [birds](src/aviary.js) and [snakes](src/snakes.js) support the nine additional habitats.
 - [Exhibits](src/exhibits.js) resolves the route, species templates and local assets. [Field guide](src/fieldGuide.js) contains the natural history and source links.
@@ -133,29 +133,11 @@ The [Pages workflow](.github/workflows/pages.yml) tests and builds pushes to mai
 
 ## Park map artwork
 
-The [park illustration](public/park-atlas.webp) was generated using OpenAI’s built-in imagegen tool and encoded as WebP. The scenery is illustrative. The [walking routes](src/trails.js) and [map controls](src/parkMap.js) draw the actual paths, stops and live position over it. The animal portraits come from the game.
-
-<details>
-<summary>Generation prompt</summary>
-
-Create a lush naturalist watercolor overhead illustrated zoo park landscape, 5:4 landscape canvas, bird's eye near straight down, for a premium wildlife park guide. FULL BLEED. High frequency fine crisp pen and watercolor miniature details, deep rich natural warm colors and sunlight as if a real painted tourist plan. No text, letters numbers or symbols, NO ANIMALS, no roads and no walking paths, those will be drawn separately. Lush continuous dark tropical park canopy of palm trees, flowering shrubs, winding streams and little open clearings with beautifully detailed individual habitats, little glass pavilions and wood viewing platforms. Compose in four horizontal bands separated by narrow rows of trees, exactly at the requested coordinates, with NO border. A very natural and organic illustration with irregularly rounded shapes and small timber pavilions on SOUTH edge of each habitat. View directly from overhead. Sky not visible.
-Top band y=12% across whole image: four SEPARATE small tropical snake gardens with emerald palms, boulders and ponds on the left 60%, two beautifully detailed separate large circular green glass geodesic aviary domes, each surrounded by palms on the right 35%, centres x=73%,88%.
-Upper middle band y=32%: far left two separate marshy sandy river pools x=12%,27%; across center a bamboo grove with clearing x=46%, a golden savanna exhibit with rocks and acacias x=61%, then a wide sunny elephant enclosure at x=83%.
-Lower middle band y=54%: far left 2 separate little teal lagoons with green riverbanks for crocodiles x=12%,27%; across center are 3 separate little alpine mountain rock and evergreen clearings with boulders for bears x=42%,57%,72%, then a hippo pool at x=88%.
-Bottom band y=80%: A pair of eye-catching deep marine blue oval ocean shark aquariums with crescent-shaped glass roofed viewing galleries, adjoining, centers at x=42% and 59%. Surrounded by dense trees. And at lower left x=12%, y=78%, a little welcome plaza with thatched roofs. Fill empty areas with intricate fine details, tiny flower beds, rock gardens, tropical palms, waterfalls. Entire thing is one continuous painted map without roads. No typography, characters or panels.
-
-</details>
-
-<details>
-<summary>Four-aquarium update prompt</summary>
-
-Edit the existing illustrated Virtual Zoo park atlas. Retain the same full bleed aspect ratio and natural history painterly illustration style. Preserve the entire upper 70 percent of the painting precisely as it is, all exhibit locations, details, building positions, colors and scale. Change ONLY the bottom row. Paint exactly FOUR separate, equally sized circular aquarium pools in one straight horizontal row, with distinct water and individual curved glass roofed galleries on the near side, in place of the two large existing pools. Their centers must be at 24%, 41%, 59% and 76% of image width, all at 84% of image height. Their front entrances are 94% down the picture. From left to right the water colors are deep ocean blue, turquoise coral shelf, jade green tidal estuary, clear blue with a bright coral drop-off. Narrow flowering shrubs between the four tanks. A small thatched entrance hut among palms on the far left of the bottom row, waterfall far right. No lettering, no symbols, no paths, no people, no animals. This artwork will sit under separately rendered game navigation.
-
-</details>
+The [map](src/parkMap.js) shows a schematic route between habitats, with spacing adjusted for readability. The [illustrations](public/map/) include portrait and landscape backgrounds and individual habitat scenes. They were generated with OpenAI’s built-in imagegen tool and encoded as WebP. The browser displays the image and habitat name independently of the 3D scene.
 
 ## Cover art
 
-The [tiger cover](public/field-cover.webp) was generated with OpenAI’s built-in imagegen tool and encoded as WebP. The habitat portraits are rendered in the browser from the game itself.
+The [tiger cover](public/field-cover.webp) was generated with OpenAI’s built-in imagegen tool and encoded as WebP.
 
 <details>
 <summary>Generation prompt</summary>

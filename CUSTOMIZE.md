@@ -41,12 +41,13 @@ export default {
 
 The order of `exhibits` sets the arrow-key order, exhibit numbers and section order. Repeat a template for a separate enclosure. Keys are generated automatically or you can supply a unique `key`. Set `enabled: false` to hide a stop. Keep at least one enabled.
 
-The complete 21-template collection uses the illustrated park and its junctions. Reordering the list keeps each species at its physical site. A subset or repeated template gets a generated loop and a plain route map. Both maps draw the same paths that visitors follow in 3D.
+The map groups exhibits by section in order of first appearance. A section with more than four stops continues on another page. The illustrated routes show the stops with spacing adjusted for readability.
 
-For a different park, edit the sites and curves in [src/trails.js](src/trails.js) and direction labels in [src/boardwalk.js](src/boardwalk.js). Coordinates are metres east and south from the anaconda window. Each viewing window faces south. The standard illustrated extent is 412 × 330 metres. Replace `public/park-atlas.webp` with matching overhead artwork. Use the desktop and phone checks below to check that labels and map pins stay accessible.
+The complete 21-template collection keeps each species at its physical site even if you reorder the list. A subset or repeated template gets a generated walking loop. To change the park layout, edit the sites and curves in [src/trails.js](src/trails.js) and direction labels in [src/boardwalk.js](src/boardwalk.js). Coordinates are metres east and south from the anaconda window. Each viewing window faces south.
 
 - `name`, `latin` and `place` label the animal, scientific name and habitat. `play` sets the word or phrase after “Play as”.
 - `notes` replaces the field guide entry with a nonempty array of short strings. When adding a different species, change `latin` to disable the template’s facts and recorded calls.
+- Map illustrations live in [public/map/](public/map/) under their template names. Changing `latin` selects `grove.webp` as a fallback for a new species. To supply your own illustration, save it as `public/map/my-animal.webp` and add `mapArt: 'map/my-animal.webp'` to the exhibit. Leave the name out of the image so the map can size the text for phones.
 - To add a portrait, place an image in `public/` and set `cover` alongside `title`. The three fields are `url`, `species` and `latin`. Paths start inside `public/`, as in `url: 'field-cover.webp'`.
 
 ## Pick a template and menu

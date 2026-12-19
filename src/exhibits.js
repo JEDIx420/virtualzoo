@@ -386,6 +386,10 @@ export function buildZoo(config) {
     const native = h.latin === base.latin
     h.voice = native ? templateName(base) : null
     h.profile = native ? templateName(base) : null
+    h.mapArt =
+      spec.mapArt === undefined
+        ? 'map/' + (h.profile || 'grove') + '.webp'
+        : localFile(spec.mapArt, path + '.mapArt')
     if (spec.notes !== undefined) {
       check(Array.isArray(spec.notes) && spec.notes.length > 0, path + '.notes should be a list of facts')
       h.notes = spec.notes.map((note) => text(note, path + '.notes'))

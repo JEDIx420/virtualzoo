@@ -61,7 +61,10 @@ try {
     asset('calls/flock.mp3')
     asset('calls/aviary-credits.txt')
   }
-  asset('park-atlas.webp')
+  asset('map/paper.webp')
+  asset('map/portrait.webp')
+  asset('map/grove.webp')
+  for (const h of habitats) asset(h.mapArt)
   for (const h of habitats) if (h.model) inspectModel(h)
   console.log(title + ' • ' + habitats.length + ' exhibits checked')
 } catch (error) {

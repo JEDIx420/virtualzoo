@@ -2,53 +2,62 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fullZoo } from './collection.mjs'
 import { buildZoo, extent } from '../src/exhibits.js'
-import { fitMap, parkLayout } from '../src/park.js'
+import { mapPages } from '../src/park.js'
+import { planTrails } from '../src/trails.js'
 
-test('all entrances, section buttons and boardwalk stops have the same order', () => {
-  const plan = parkLayout(fullZoo.habitats)
-  assert.ok(plan.trail)
-  assert.deepEqual(plan.zones, [
-    'Crocodilians',
-    'Big cats',
-    'Giants',
-    'Aquarium',
-    'Bears',
-    'Aviaries',
-    'Snakes',
-  ])
+test('the seven map pages cover all 21 numbered windows exactly once, with distinct art', () => {
+  const { habitats } = fullZoo
+  const pages = mapPages(habitats)
   assert.deepEqual(
-    plan.stops.map((s) => s.zone),
-    plan.zones.flatMap((z, i) => Array([4, 2, 2, 4, 3, 2, 4][i]).fill(z))
+    pages.map((p) => p.name),
+    ['Crocodiles', 'Big cats', 'Giants', 'Aquarium', 'Bears', 'Aviaries', 'Snakes']
   )
-  for (const [w, h] of [
-    [302, 326],
-    [810, 280],
-    [1180, 610],
-    [1530, 832],
-  ]) {
-    for (const zone of plan.zones) {
-      const points = plan.stops.filter((p) => p.zone === zone)
-      const { zoom, x, y } = fitMap(points, w, h)
-      assert.ok(zoom > 1 && zoom <= 4)
-      for (const p of points) {
-        const px = p.x * w * zoom + Math.max(w * (1 - zoom), Math.min(x, 0))
-        const py = p.y * h * zoom + Math.max(h * (1 - zoom), Math.min(y, 0))
-        assert.ok(px >= 20 && px <= w - 20 && py >= 20 && py <= h - 48, zone + ' has an unreachable target')
-      }
+  assert.deepEqual(
+    pages.map((p) => p.indices.length),
+    [4, 2, 2, 4, 3, 2, 4]
+  )
+  const trail = planTrails(habitats)
+  assert.ok(trail.standard)
+  assert.deepEqual(
+    pages.flatMap((p) => p.indices),
+    trail.stops.map((s) => s.i)
+  )
+  for (const { name, indices } of pages) {
+    for (const i of indices) {
+      assert.equal(trail.stops[i].zone, name === 'Crocodiles' ? 'Crocodilians' : name)
+      assert.equal(habitats[i].mapArt, 'map/' + habitats[i].key + '.webp')
     }
   }
 })
-test('a custom route labels only present sections and keeps duplicate exhibits separate', () => {
-  const { habitats } = buildZoo({ title: 'Wetlands', exhibits: ['hippo', 'alligator', 'hippo'] })
-  const plan = parkLayout(habitats)
-  assert.equal(plan.trail, false)
-  assert.deepEqual(plan.zones, ['Giants', 'Crocodilians'])
-  assert.equal(new Set(plan.stops.map((s) => s.x + ',' + s.y)).size, 3)
-  assert.deepEqual(fitMap([], 360, 485), { zoom: 1, x: 0, y: 0 })
+
+test('custom routes keep unique visits, split long sections and support local art', () => {
+  const { habitats } = buildZoo({
+    title: 'Wetlands',
+    exhibits: [
+      'hippo',
+      { template: 'alligator', mapArt: 'art/gator.webp' },
+      'hippo',
+      'elephant',
+      'elephant',
+      { template: 'hippo', latin: 'Choeropsis liberiensis' },
+    ],
+  })
+  assert.equal(planTrails(habitats).standard, false)
+  assert.deepEqual(mapPages(habitats), [
+    { name: 'Giants 1', indices: [0, 2, 3, 4] },
+    { name: 'Giants 2', indices: [5] },
+    { name: 'Crocodiles', indices: [1] },
+  ])
+  assert.equal(habitats[1].mapArt, 'art/gator.webp')
+  assert.equal(habitats[5].mapArt, 'map/grove.webp')
+  assert.throws(
+    () => buildZoo({ title: 'Park', exhibits: [{ template: 'lion', mapArt: '../x.jpg' }] }),
+    /mapArt/
+  )
 })
 
 test('one continuous network reaches every window, junction and aviary viewpoint without crossing a wall', () => {
-  const { layout } = parkLayout(fullZoo.habitats)
+  const layout = planTrails(fullZoo.habitats)
   const key = (p) => p.map((c) => c.toFixed(4)).join(',')
   const links = new Map()
   const join = (p, q) => {
@@ -97,7 +106,7 @@ test('one continuous network reaches every window, junction and aviary viewpoint
 import { railPoint } from '../src/boardwalk.js'
 import { climate } from '../src/climate.js'
 test('railings stay outside walking width at each aviary turn', () => {
-  const { layout } = parkLayout(fullZoo.habitats)
+  const layout = planTrails(fullZoo.habitats)
   for (const { points, indoors } of layout.paths)
     if (indoors) {
       for (const side of [-1, 1])
@@ -115,7 +124,7 @@ test('railings stay outside walking width at each aviary turn', () => {
     }
 })
 test('the corridor between sharks stays indoors in every season', () => {
-  const { layout } = parkLayout(fullZoo.habitats)
+  const layout = planTrails(fullZoo.habitats)
   const tanks = layout.stops.filter((s) => s.h.ocean)
   assert.deepEqual(
     tanks.map((s) => s.h.id),

@@ -138,28 +138,35 @@
       <section id="guide">
         <div class="atlasTop">
           <h2><img src="./mark.svg?v=2" alt="" />Zoo map</h2>
-          <div id="zones" role="group" aria-label="Zoom to section"></div>
+          <div id="zones" role="group" aria-label="Map sections"></div>
         </div>
-        <div id="mapViewport" aria-label="Park illustration" aria-describedby="mapHint">
-          <div id="mapSheet">
-            <img id="parkArt" src="./park-atlas.webp?v=21" alt="" draggable="false" />
-            <svg aria-hidden="true" viewBox="0 0 1672 941" preserveAspectRatio="none" fill="none">
-              <path id="trailLine"/>
-              <use href="#trailLine" />
-            </svg>
-          </div>
-          <div id="you" aria-label="Current position"></div>
+        <div id="mapViewport" role="group" aria-labelledby="mapTitle" aria-describedby="mapHint">
+          <img id="mapPortrait" src="./map/portrait.webp" alt="" draggable="false" />
+          <img id="mapPaper" src="./map/paper.webp" alt="" draggable="false" />
+          <h3 id="mapTitle" aria-live="polite"></h3>
+          <svg class="compassRose" aria-hidden="true" viewBox="-40 -52 80 92">
+            <text x="0" y="-39" text-anchor="middle">N</text>
+            <circle r="24"/><circle r="27" stroke-dasharray="1 3"/>
+            <path d="M-20 -20 0 -6 20 -20 6 0 20 20 0 6 -20 20 -6 0Z" />
+            <path fill="#fff3d8" d="M0 -35 6 -6 35 0 6 6 0 35 -6 6 -35 0 -6 -6Z" />
+            <path fill="currentColor" d="M0 -35 6 -6 0 0ZM35 0 6 6 0 0ZM0 35 -6 6 0 0ZM-35 0 -6 -6 0 0Z" />
+            <circle r="3" fill="#fff3d8"/>
+          </svg>
+          <svg class="mapTrail" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <path />
+            <path />
+          </svg>
           <div id="stops"></div>
         </div>
         <div class="atlasBottom">
-          <button id="locate" title="Zoom to your habitat">
-            <i data-lucide="navigation"></i><span>You are here</span><b></b>
+          <button id="locate" title="Return to your current section">
+            <i data-lucide="navigation"></i><span>Current stop</span><b></b>
           </button>
-          <span id="mapHint">Drag to pan · Select an animal to visit</span>
-          <div role="group" aria-label="Map zoom">
-            <button id="zoomOut" aria-label="Zoom out"><i data-lucide="minus"></i></button>
-            <button id="zoomLevel" title="Reset zoom" aria-label="Reset zoom"></button>
-            <button id="zoomIn" aria-label="Zoom in"><i data-lucide="plus"></i></button>
+          <span id="mapHint">Select an animal to visit</span>
+          <div id="mapPager" role="group" aria-label="Turn page">
+            <button id="mapPrev" aria-label="Previous page"><i data-lucide="arrow-left"></i></button>
+            <span id="mapCount"></span>
+            <button id="mapNext" aria-label="Next page"><i data-lucide="arrow-right"></i></button>
           </div>
         </div>
       </section>
