@@ -1,0 +1,16 @@
+Virtual Zoo bears
+
+Grizzly Bear mesh and textures by Grab3D, released under CC0 1.0
+https://grab3d.com/models/animals/grizzly-bear/
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The three bears share a reduced, compressed edition of the source mesh.
+Virtual Zoo adds a replacement skeleton, new skin weights, articulated jaws,
+a palate, tongue, teeth and eyes, body and coat variations, procedural
+locomotion, feeding, and synthesized vocalizations. The calls are original
+sound effects rather than recordings of wild animals.
+
+References for differences between brown and American black bears,
+and for grizzly bear footfall patterns
+https://www.nps.gov/glba/learn/nature/bear-identification.htm
+https://pubmed.ncbi.nlm.nih.gov/26254319/

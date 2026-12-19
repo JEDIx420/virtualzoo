@@ -950,12 +950,14 @@ function landscape(tank, stone, finish, reef, seaHunter) {
     patch(j * 8, -6, -60, 1.1, 3, 2)
   }
   const ridges = [
-    [-9, -14.8, 1.16],
-    [10.4, -17, 0.83],
-    [-16, -9, 0.68],
-    [18, -12, 1.26],
-    [-7.8, -24, 0.72],
-    [6.2, -27, 1],
+    // Tall stands flank the swimming lane. Shorter juvenile stands stay
+    // beneath the regular dive path, at their planted height in all views.
+    [-9, -12.5, 0.48],
+    [8.8, -12.6, 0.36],
+    [-24, -9, 1.18],
+    [24.8, -12, 1.26],
+    [-7.8, -26, 1.24],
+    [6.2, -27, 1.12],
     [16, -35, 0.77],
     [-19, -37, 1.22],
     [4, -44, 0.95],
@@ -992,21 +994,11 @@ function landscape(tank, stone, finish, reef, seaHunter) {
     float u=seaTime*.75+.17*delta.y+.73*delta.x+.29*delta.z;
     float height=max(0.,position.y);
     vec3 bend=vec3(.063*sin(u)+.026*sin(.56*u+2.),0.,.028*cos(.71*u))*height;
-    // Let foreground fronds bow below the camera-to-shark sightline.
-    // Scale complete blades from the holdfast to keep roots fixed.
-    vec3 lens=cameraPosition-modelMatrix[3].xyz;
-    vec3 line=seaHunter-lens;
-    vec3 anchor=instanceMatrix[3].xyz;
-    float along=clamp(dot(anchor.xz-lens.xz,line.xz)/max(.01,dot(line.xz,line.xz)),0.,1.);
-    vec3 sight=lens+along*line;
-    // Include the body and a margin for curved blades on either side of the head.
-    float close=1.-smoothstep(2.7,5.8,length(anchor.xz-sight.xz));
-    float fold=close*smoothstep(sight.y-3.4,sight.y-1.1,anchor.y+instanceMatrix[1].y*plantHeight);
-    transformed.y*=1.-.69*fold;
-    bend.x+=fold*height*.24;
+    // Keep the stipe anchored. Water displaced by a passing body bends
+    // only the flexible tips sideways, independent of the camera.
     vec3 apart=delta-seaHunter;
-    float push=(1.-smoothstep(.7,3.2,length(apart)))*smoothstep(.1,3.,height);
-    bend.xz+=normalize(apart.xz+vec2(.001))*push*1.46;
+    float push=(1.-smoothstep(.5,3.,length(apart)))*smoothstep(.25,4.6,height);
+    bend.xz+=apart.xz*inversesqrt(dot(apart.xz,apart.xz)+.64)*push*.35;
     transformed+=vec3(dot(bend,instanceMatrix[0].xyz)/dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz),0.,
                       dot(bend,instanceMatrix[2].xyz)/dot(instanceMatrix[2].xyz,instanceMatrix[2].xyz));
   `
@@ -1016,7 +1008,7 @@ function landscape(tank, stone, finish, reef, seaHunter) {
     const material = immerse(
       new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.74 }),
       'uniform vec3 seaHunter;',
-      flow.replace('plantHeight', geo.boundingBox.max.y.toFixed(3)),
+      flow,
       '',
       { seaHunter }
     )

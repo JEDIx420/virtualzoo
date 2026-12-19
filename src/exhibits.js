@@ -136,6 +136,80 @@ const crocodilians = [
   },
 ]
 for (const traits of crocodilians) templates.push({ ...templates[0], ...traits })
+// Specialized rigs use the same habitat contract and local units as the original collection.
+const additions = [
+  {
+    id: 'grizzly',
+    name: 'Grizzly bear',
+    latin: 'Ursus arctos horribilis',
+    place: 'Granite creek',
+    height: 0.92,
+    reach: 0.88,
+    pace: 1.23,
+    sprint: 4.32,
+  },
+  {
+    id: 'brownBear',
+    name: 'Eurasian brown bear',
+    latin: 'Ursus arctos arctos',
+    place: 'Pine ravine',
+    height: 0.83,
+    reach: 0.8,
+    pace: 1.14,
+    sprint: 4.23,
+  },
+  {
+    id: 'blackBear',
+    name: 'American black bear',
+    latin: 'Ursus americanus',
+    place: 'Cedar hollow',
+    height: 0.72,
+    reach: 0.68,
+    pace: 1.3,
+    sprint: 4.5,
+  },
+]
+for (const h of additions)
+  templates.push({ ...h, play: h.name.toLowerCase(), bear: true, slot: 1, z: -5.5, food: ['Fish', 'Apples'] })
+for (const [id, name, latin, place] of [
+  ['aviary', 'Tropical aviary', 'Macaws, toucans & more', 'Canopy walk'],
+  ['vultures', 'Vulture heights', 'Condors & vultures', 'Cliffside aerie'],
+])
+  templates.push({
+    id,
+    name,
+    latin,
+    place,
+    aviary: true,
+    slot: 1,
+    z: -4,
+    height: 2,
+    pace: 0,
+    sprint: 0,
+    reach: 1,
+    food: [],
+  })
+for (const [id, name, latin, place] of [
+  ['anaconda', 'Green anaconda', 'Eunectes murinus', 'Amazon backwater'],
+  ['reticulated', 'Reticulated python', 'Malayopython reticulatus', 'Rainforest floor'],
+  ['rockpython', 'Indian rock python', 'Python molurus', 'Deccan outcrop'],
+  ['cobra', 'King cobra', 'Ophiophagus hannah', 'Monsoon grove'],
+])
+  templates.push({
+    id,
+    name,
+    latin,
+    place,
+    snake: true,
+    slot: 1,
+    z: -5.65,
+    height: 0,
+    pace: 0,
+    sprint: 0,
+    reach: 1,
+    food: id === 'cobra' ? ['Snake'] : ['Rabbit', 'Rat'],
+    live: id === 'cobra' ? ['Live snake'] : ['Live rabbit', 'Live rat'],
+  })
 const templateName = (h) => h.variant ?? h.id
 
 export function extent(h) {
@@ -249,7 +323,7 @@ export function buildZoo(config) {
         '". Choose ' +
         templates.map(templateName).join(', ')
     )
-    const slot = templates.findIndex((t) => t.id === base.id)
+    const slot = base.slot ?? templates.findIndex((t) => t.id === base.id)
     const h = { ...base, slot }
     let key = templateName(base)
     if (spec.key !== undefined) key = text(spec.key, path + '.key')
@@ -271,7 +345,10 @@ export function buildZoo(config) {
       h[field] = value
     }
     check(h.sprint >= h.pace, path + '.sprint must be at least pace')
-    if (spec.model !== undefined) h.model = modelSpec(spec.model, path + '.model')
+    if (spec.model !== undefined) {
+      check(!h.snake && !h.aviary, path + ' needs a walking or swimming template to use a custom GLB')
+      h.model = modelSpec(spec.model, path + '.model')
+    }
     const native = h.latin === base.latin
     h.voice = native ? templateName(base) : null
     h.profile = native ? templateName(base) : null
@@ -279,7 +356,7 @@ export function buildZoo(config) {
       check(Array.isArray(spec.notes) && spec.notes.length > 0, path + '.notes should be a list of facts')
       h.notes = spec.notes.map((note) => text(note, path + '.notes'))
     }
-    h.food = menu(spec.food ?? base.food, base.food, path + '.food')
+    h.food = base.aviary ? [] : menu(spec.food ?? base.food, base.food, path + '.food')
     // Imported clips have no automatic knowledge of the template's prey
     // skeleton. Allow explicit opt-in after checking jaw alignment.
     const live = spec.live ?? (h.model ? false : base.live)

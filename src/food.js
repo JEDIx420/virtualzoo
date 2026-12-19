@@ -122,6 +122,11 @@ function item(id) {
     group.add(fish)
   } else if (['Mutton', 'Chicken', 'Melon'].includes(id)) {
     group.add(portion(id))
+  } else if (id === 'Apple') {
+    // The bear grasps one fruit in its jaw.
+    part(0xad2517, 0, 0, 0, 0.083, 0.082, 0.083)
+    part(0x51321e, -0.004, 0.088, 0, 0.005, 0.019, 0.005, 0.26)
+    part(0x547223, 0.017, 0.098, 0, 0.028, 0.005, 0.012, 0.31)
   } else if (id === 'Apples') {
     for (let j = 0; j < 5; j++)
       part(
@@ -156,21 +161,24 @@ export function mealDisplay(scene) {
   return (a, rig) => {
     const { meal: m, h, eat: u } = a
     if (current) current.visible = false
-    if (!m || m.live) return
-    if (!models.has(m.food)) {
-      const o = item(m.food)
-      models.set(m.food, o)
+    if (!m || m.live || h.snake) return
+    const serving = h.bear && m.food === 'Apples' ? 'Apple' : m.food
+    if (!models.has(serving)) {
+      const o = item(serving)
+      models.set(serving, o)
       scene.add(o)
     }
-    current = models.get(m.food)
+    current = models.get(serving)
     const elephant = h.id === 'elephant',
       lift = elephant ? 0.22 : 0.05
-    const alpha = 1 - smooth((u - (elephant ? 0.51 : rig.feedPoint ? 0.44 : 0.09)) / 0.1)
+    const alpha = h.bear
+      ? 1 - smooth((u - 0.34) / 0.15)
+      : 1 - smooth((u - (elephant ? 0.51 : rig.feedPoint ? 0.44 : 0.09)) / 0.1)
     current.visible = alpha > 0
     if (!current.visible) return
     const cat = h.id === 'tiger' || h.id === 'lion'
     const grip = smooth((u - lift) / 0.14)
-    current.scale.setScalar(alpha * (1 - grip * (cat ? 0.38 : h.ocean ? 0.29 : 0.13)))
+    current.scale.setScalar(alpha * (1 - grip * (cat || h.bear ? 0.38 : h.ocean ? 0.29 : 0.13)))
     const v = m.stage === 'flight' ? clamp(m.age / 1.35) : 1
     current.position.set(
       h.x + m.x * v,
@@ -181,6 +189,13 @@ export function mealDisplay(scene) {
       -0.74 * (1 - v) + m.z * v
     )
     current.rotation.set(0, 0.46 + grip * (-a.yaw + 1.1), v * Math.PI * 2 - 0.38 * grip, 'YXZ')
+    if (h.bear && serving === 'Fish') {
+      // Present the fish crosswise so the pectoral fins clear the snout.
+      m.present ??= Math.PI / 2 - Math.atan2(m.z - a.z, m.x - a.x)
+      const turn = Math.PI / 2 - a.yaw - m.present
+      current.rotation.y = m.present + Math.atan2(Math.sin(turn), Math.cos(turn)) * grip
+      current.rotation.z += 0.27 * grip
+    }
     if (a.roll) current.rotation.set(0, -a.yaw + 1.55, a.roll * Math.PI * 2, 'YXZ')
     if (u > lift) {
       if (rig.feedPoint) rig.feedPoint.getWorldPosition(target)

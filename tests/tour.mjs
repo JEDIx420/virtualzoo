@@ -7,10 +7,11 @@ import { isDeepStrictEqual } from 'node:util'
 import { fieldRecord } from '../src/fieldGuide.js'
 import { hasVoice } from '../src/calls.js'
 import { sectionName } from '../src/park.js'
-import { standardZoo } from '../src/exhibits.js'
+import { fullZoo } from './collection.mjs'
+import { aviaryViews } from '../src/aviaryLayout.js'
 import { cover, habitats, title } from '../src/simulation.js'
 
-const original = isDeepStrictEqual(habitats, standardZoo.habitats)
+const original = isDeepStrictEqual(habitats, fullZoo.habitats)
 const number = (n) => String(n).padStart(2, '0')
 const counter = (i) => number(i + 1) + ' / ' + number(habitats.length)
 const browser = await chromium.launch({
@@ -41,9 +42,14 @@ try {
     const h = habitats[i]
     assert.equal(await page.locator('h1').textContent(), h.name)
     assert.equal(await page.locator('#zone').textContent(), sectionName(h))
-    assert.equal(await page.locator('#place').textContent(), h.place)
+    const place = await page.locator('#place').textContent()
+    if (place.startsWith('Nearest stop')) assert.match(place, /^Nearest stop · [0-9]+ m$/)
+    else assert.equal(place, h.place)
     assert.equal(await page.locator('#species').textContent(), h.latin)
-    assert.equal(await page.locator('#play span').textContent(), 'Play as ' + h.play)
+    assert.equal(
+      await page.locator('#play span').textContent(),
+      h.aviary ? 'Next viewpoint' : h.snake ? 'Close-up' : 'Play as ' + h.play
+    )
     assert.equal(await page.locator('#count').textContent(), counter(i))
     assert.equal(await stops.nth(i).getAttribute('aria-current'), 'true')
     assert.ok(await page.locator('#play').isEnabled())
@@ -58,7 +64,12 @@ try {
   }))
   assert.ok(loading.visible && loading.locked, 'Keep the HUD inactive while the loading screen is up')
   assert.ok(loading.progress > 0 && loading.progress < 1, 'Show loading progress before entry')
+  await page.waitForSelector('#continue:visible,#error:visible', { timeout: 120000 })
+  assert.equal(await page.locator('#error').isVisible(), false, errors.join('\n'))
+  assert.equal(await page.locator('#progress').getAttribute('value'), '100')
+  await page.click('#continue')
   await page.waitForSelector('#loading', { state: 'hidden', timeout: 60000 })
+  assert.equal(await page.locator('#sound').getAttribute('aria-pressed'), 'true')
   assert.equal(await page.locator('#error').isVisible(), false, errors.join('\n'))
   assert.equal(await page.title(), title.replace(/\s+/g, ' ') + ' — Wildlife Explorer')
   if (cover) {
@@ -73,14 +84,15 @@ try {
   const required = new Set()
   for (const h of habitats) {
     if (h.model) required.add(h.model.src)
-    else if (h.id !== 'hammerhead') required.add('animals/' + h.id + '.glb')
+    else if (h.bear) required.add('animals/bear.glb')
+    else if (!h.snake && !h.aviary && h.id !== 'hammerhead') required.add('animals/' + h.id + '.glb')
     if (h.live?.includes('Live chicken')) required.add('animals/chicken.glb')
     if (h.live?.includes('Deer')) required.add('animals/deer.glb')
   }
   const expectedModels = new Set(
     [...required].map((path) => decodeURIComponent(new URL(path, page.url()).pathname))
   )
-  if (original) assert.equal(models.size, 8, 'All eight animal models should be ready before entry')
+  if (original) assert.equal(models.size, 9, 'All nine animal models should be ready before entry')
   assert.deepEqual(models, expectedModels, 'Load exactly the selected models and prey before entry')
   assert.equal(await stops.count(), habitats.length)
   await assertStop(0)
@@ -109,12 +121,15 @@ try {
       'Big cats',
       'Giants',
       'Aquarium',
+      'Bears',
+      'Aviaries',
+      'Snakes',
     ])
-    for (let i = 1; i <= 4; i++) {
+    for (let i = 1; i <= 7; i++) {
       await buttons.nth(i).click()
       await page.waitForTimeout(380)
       assert.ok(parseInt(await zoom.textContent()) > 100)
-      assert.equal(await page.locator('#stops button:visible').count(), i === 1 ? 4 : 2)
+      assert.equal(await page.locator('#stops button:visible').count(), [0, 4, 2, 2, 2, 3, 2, 4][i])
     }
     await page.keyboard.press('0')
     await page.waitForFunction(() => document.getElementById('zoomLevel').textContent === '100%')
@@ -134,7 +149,7 @@ try {
     assert.equal(await buttons.nth(1).getAttribute('aria-pressed'), 'true')
     await page.keyboard.press('ArrowRight')
     assert.ok(await stops.nth(1).evaluate((b) => b === document.activeElement))
-    console.log('Verified four sections, wheel, drag, location and keyboard navigation')
+    console.log('Verified seven sections, wheel, drag, location and keyboard navigation')
   }
   await page.click('#close')
 
@@ -158,7 +173,16 @@ try {
     await page.keyboard.press('ArrowRight')
     await assertStop(0)
   }
+  await page.click('#climate')
+  await page.selectOption('#weather', 'Rain')
+  await page.selectOption('#lighting', 'Dusk')
+  await page.uncheck('#music')
+  await page.click('#close')
+  await page.waitForFunction(() => document.querySelector('#climate').textContent.includes('Rain'))
   await page.click('#help')
+  await page.selectOption('#weather', 'Sun')
+  await page.selectOption('#lighting', 'Day')
+  await page.check('#music')
   assert.equal(await page.locator('#bindings section').count(), 3)
   await page.click('#close')
   let stop = 0
@@ -200,8 +224,8 @@ try {
     await page.click('#map')
     await stops.nth(left).click()
     for (const [key, index] of [
-      ['d', left + 1],
-      ['a', left],
+      [original && habitats[left].ocean ? 'a' : 'd', left + 1],
+      [original && habitats[left].ocean ? 'd' : 'a', left],
     ]) {
       await page.keyboard.down('Shift')
       await page.keyboard.down(key)
@@ -258,15 +282,29 @@ try {
       await page.waitForSelector('#listen[aria-pressed=true]', { timeout: 5000 })
     }
     await page.tap('#observe')
-    assert.equal(await view.textContent(), { 1: 'Follow', 2: 'Close-up', 4: 'Overhead' }[record.view])
+    assert.equal(
+      await view.textContent(),
+      h.aviary ? aviaryViews[record.view].name : { 1: 'Follow', 2: 'Close-up', 4: 'Overhead' }[record.view]
+    )
     if (hasVoice(h)) await page.tap('#sound')
     await page.tap('#camera')
     const cameras = page.locator('#cameraList button')
     assert.equal(await cameras.count(), 5)
     await cameras.nth(3).tap()
+    if (h.aviary) {
+      assert.equal(await view.textContent(), 'Lookout')
+      await page.tap('#play')
+      assert.equal(await view.textContent(), 'Skywatch')
+      assert.equal(await page.isVisible('#feed'), false)
+      await page.keyboard.down('w')
+      await page.waitForFunction(() => document.querySelector('#camera span').textContent === 'Visitor')
+      await page.keyboard.up('w')
+      console.log(h.name, 'viewpoints and free walk passed')
+      continue
+    }
     assert.equal(await view.textContent(), 'Far view')
     await page.tap('#play')
-    assert.equal(await view.textContent(), 'Orbit')
+    assert.equal(await view.textContent(), h.snake ? 'Visitor' : 'Orbit')
     await page.keyboard.press('3')
     assert.equal(await view.textContent(), 'Close-up')
     await page.keyboard.press('1')
@@ -306,12 +344,12 @@ try {
       await page.waitForFunction(() => document.querySelector('#species').textContent === 'Feeding', null, {
         timeout: 45000,
       })
-      if (h.live && !h.ocean) {
+      if (h.live && !h.ocean && !h.snake) {
         await page.waitForFunction(() => document.getElementById('toast').textContent.includes('caught the'))
       }
       await page.waitForSelector('#feed:enabled', { timeout: 30000 })
     }
-    await page.tap('#leave')
+    await page.tap(h.snake ? '#play' : '#leave')
     assert.equal(await view.textContent(), 'Visitor')
     console.log(h.name, 'loaded and playable')
   }

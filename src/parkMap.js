@@ -3,15 +3,29 @@ import { parkLayout, fitMap } from './park.js'
 const $ = (id) => document.getElementById(id)
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
 
-export function parkMap(habitats) {
-  const { stops, zones, trail } = parkLayout(habitats)
+export function parkMap(habitats, position) {
+  const { stops, zones, trail, layout } = parkLayout(habitats)
   const viewport = $('mapViewport'),
     sheet = $('mapSheet'),
     pins = [...$('stops').children]
-  sheet.querySelector('svg').style.display = trail ? '' : 'none'
+  const f = layout.frame
+  sheet.querySelector('svg').setAttribute('viewBox', [f.left, f.top, f.width, f.height].join(' '))
+  $('parkArt').hidden = !trail
+  $('trailLine').setAttribute(
+    'd',
+    layout.paths
+      .map((p) => 'M' + p.points.map(([x, z]) => x.toFixed(2) + ' ' + z.toFixed(2)).join(' L'))
+      .join(' ')
+  )
   // Use short common names in the phone overview. Keep the full name
   // accessible and show it again when someone selects a section.
   const shortNames = {
+    'Eurasian brown bear': 'Brown bear',
+    'American black bear': 'Black bear',
+    'Reticulated python': 'Reticulated',
+    'Indian rock python': 'Rock python',
+    'Green anaconda': 'Anaconda',
+    'Tropical aviary': 'Tropical birds',
     'Saltwater crocodile': 'Saltwater croc',
     'American alligator': 'Alligator',
     'Mugger crocodile': 'Mugger',
@@ -36,8 +50,15 @@ export function parkMap(habitats) {
     x = clamp(x, width * (1 - zoom), 0)
     y = clamp(y, height * (1 - zoom), 0)
     view = { x, y, zoom }
+    const p = position(),
+      you = layout.mapPoint(p.x, p.z)
+    Object.assign($('you').style, {
+      left: x + width * zoom * you.x + 'px',
+      top: y + height * zoom * you.y + 'px',
+      transform: 'translate(-50%,-50%) rotate(' + p.yaw + 'rad)',
+    })
     sheet.style.transform = `translate(${x}px,${y}px) scale(${zoom})`
-    viewport.classList.toggle('detail', !!selected || zoom > 1.4)
+    viewport.classList.toggle('detail', !!selected || zoom > (width < 700 ? 1.68 : 1.4))
     $('zoomLevel').textContent = Math.round(zoom * 100) + '%'
     $('zoomOut').disabled = zoom <= 1
     $('zoomIn').disabled = zoom >= 4

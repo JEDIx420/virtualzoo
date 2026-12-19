@@ -49,3 +49,10 @@ The first release tested game states, but its tests did not measure foot contact
 3. Separate the saltwater and mugger bounds from the alligator trot and gharial slide. Measure stance, takeoff and landing. Check the cats’ paw timing and trunk motion and the larger herbivores’ foot contact during turns.
 4. Tune both sharks’ stroke, glide and tail reversal against skeletal motion tests. Check that fish still evade predators and that hunts finish.
 5. Exercise the whole route on the preview and public build. Check zoom, drag, touch input, all ten exhibits and the smaller custom collection.
+
+## Connected park and expanded collection
+
+1. Keep visitor movement in park coordinates. Use a shared route network for map paths, paving, collision limits, junctions, the location marker and the two aviary trails. Keep each habitat's animation in local metres.
+2. Keep all animals active off screen. Draw nearby exhibits, warm each model before entry and start the sound mix on Continue. Vary light, weather and water across a simulated day. Keep the adjoining aquarium galleries sheltered.
+3. Add the three bears, two walk-through aviaries and four giant snakes. Provide observation points for birds, species-specific snake feeding and field guide notes for each new stop.
+4. Check turn clearance, gradual starts, paw loading, shark curvature, wake direction and rooted kelp. Exercise all 19 stops on desktop and phone layouts, then verify the published build and the example fork.

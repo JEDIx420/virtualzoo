@@ -42,7 +42,7 @@ function elephantLeg(scene, ankle, fore, side, sole) {
       0.191 * running -
       (fore ? 0 : 0.021) -
       0.12 * (1 - running) * smooth((abs(a.turn) / rate) * 1.45)
-    stance(a, dt, reset, cycle, duty, rate, effort, (fore ? 0.18 : 0.158) + 0.083 * running)
+    return stance(a, dt, reset, cycle, duty, rate, effort, (fore ? 0.18 : 0.158) + 0.083 * running)
   }
 }
 
@@ -96,6 +96,7 @@ function elephant(scene, clips) {
     gaze = 0,
     browsing = 0,
     lastBrowse = 0,
+    transferSide = 0,
     lean = 0
   function update(dt, a) {
     const { speed, turn, bite, eat, meal, time: t, distance } = a
@@ -103,6 +104,7 @@ function elephant(scene, clips) {
     if (reset) {
       phase = ((distance || 0) / 2.25) % 2
       reach = 0
+      transferSide = 0
       lean = 0
       gaze = 0
       idle.time = (t || 0) % idle.getClip().duration
@@ -112,7 +114,8 @@ function elephant(scene, clips) {
     const young = 1 - (a.h?.rigScale ?? 1)
     const running = smooth((abs(speed) - 1.42) / 2.06)
     const moving = smooth(pace / 0.68)
-    const stride = 2.25 + (3.47 - 2.25) * running
+    const stride =
+      2.25 + (3.47 - 2.25) * running + (1 - running) * (0.086 * sin(t * 1.12) + 0.046 * sin(t * 2.37))
     const rate = max(0.416 + young * 0.21, pace / stride, abs(turn) * (1.29 + 0.18 * smooth(pace / 1.57)))
     const exertion = smooth(pace / 0.35)
     effort = reset ? exertion : damp(effort, exertion, exertion > effort ? 13 : 5.9, dt)
@@ -144,12 +147,19 @@ function elephant(scene, clips) {
 
     const floor = support(a, dt, reset)
     lean = damp(lean, clamp((a.acceleration || 0) * 0.006, -0.025, 0.025), 5, dt)
-    scene.rotation.set(floor.roll - 0.019 * turn * speed, PI / 2, floor.pitch - lean, 'ZXY')
     const step = 2 * PI * phase
     const balance = effort * (1 - feeding)
-    scene.position.y = floor.y - balance * (0.025 + 0.019 * sin(2 * step - 0.59))
-    scene.position.z = -0.036 * balance * sin(step - 0.48)
-    for (const plant of legs) plant(a, dt, reset, phase, rate, effort, running)
+    const ready = (a.prepare || 0) * (1 - feeding)
+    // Carry the centre of mass over the feet that actually took the
+    // load. The shoulders follow with a delay, particularly in a pivot.
+    const side = transferSide * balance
+    scene.rotation.set(floor.roll - 0.019 * turn * speed + 0.013 * side, PI / 2, floor.pitch - lean, 'ZXY')
+    scene.position.x = 0.042 * ready - 0.013 * balance * cos(2 * step - 0.71)
+    scene.position.y = floor.y - balance * (0.025 + 0.019 * sin(2 * step - 0.59)) - 0.021 * ready
+    scene.position.z = -0.024 * balance * sin(step - 0.48) + 0.041 * side + 0.025 * ready * gaze
+    let pressure = 0
+    for (const plant of legs) pressure += plant(a, dt, reset, phase, rate, effort, running)
+    transferSide = damp(transferSide, pressure, 6.2, dt)
 
     // The source idle and walking tracks leave the jaw dropped. Close it
     // while the trunk works, release only as the tip reaches the mouth.
@@ -180,7 +190,7 @@ function elephant(scene, clips) {
     })
     // Pass acceleration and head motion down the full trunk chain.
     // Distal joints still curl as momentum carries the tip past centre.
-    let lateral = -0.14 * turn - 0.26 * glance + 0.087 * balance * sin(step)
+    let lateral = -0.14 * turn - 0.26 * glance + 0.087 * balance * sin(step) - 0.071 * side
     let fore = 6.5 * lean + 0.071 * balance * cos(2 * step)
     const follow = reset ? 1 : 1 - Math.exp(-29 * dt)
     const curl = smooth((sin(clock * 0.71) + 0.47 * sin(clock * 1.23) - 0.34) * 1.44)
@@ -219,7 +229,7 @@ function hippoLeg(scene, fore, left) {
     const duty = 0.647 - 0.213 * trot - 0.159 * pivot - water * (0.245 - 0.13 * trot)
     const lift = 0.137 + 0.064 * trot + water * 0.044
     const afloat = push + 0.082 - 0.115 * effort * sin(2 * PI * cycle)
-    plant(a, dt, reset, cycle, duty, freq, effort, lift, afloat)
+    return plant(a, dt, reset, cycle, duty, freq, effort, lift, afloat)
   }
 }
 
@@ -245,6 +255,7 @@ function hippo(scene) {
     wet = 0,
     water = 0,
     bend = 0,
+    supportTwist = 0,
     loading = 0,
     effort = 0
   function update(dt, a) {
@@ -258,6 +269,7 @@ function hippo(scene) {
       resting = 0
       wet = water = swim
       bend = 0
+      supportTwist = 0
       loading = 0
     }
     const floor = support(a, dt, reset)
@@ -269,11 +281,8 @@ function hippo(scene) {
     const trot = smooth((abs(speed) - 1.23) / 1.72)
     const exertion = smooth(pace / 0.36)
     effort = reset ? exertion : damp(effort, exertion, exertion > effort ? 16 : 7, dt)
-    const freq = max(
-      0.56 + 0.19 * young,
-      abs(turn) * 1.66,
-      (pace / (1.07 + trot * 0.72)) * (1 - water * 0.29)
-    )
+    const strideLength = 1.07 + trot * 0.72 + (1 - trot) * (0.041 * sin(t * 1.27) + 0.023 * cos(0.74 * t))
+    const freq = max(0.56 + 0.19 * young, abs(turn) * 1.66, (pace / strideLength) * (1 - water * 0.29))
     phase = (phase + dt * freq) % 1
     const stride = 2 * PI * phase
     const shift = (1 - 0.62 * water) * effort
@@ -285,16 +294,25 @@ function hippo(scene) {
       -(0.017 + 0.027 * trot) * shift * (0.72 + sin(2 * stride - 0.31)) + 0.022 * water * sin(t * 2.2)
     const breathing = sin(t * 1.49 + 0.34 * sin(t * 0.61))
     const gulp = eat ? sin(PI * smooth(eat * 1.45)) : 0
+    const ready = (a.prepare || 0) * (1 - water)
     loading = damp(loading, clamp((a.acceleration || 0) * 0.008, -0.045, 0.04), 7, dt)
     bend = damp(bend, clamp(turn * 0.064, -0.092, 0.092), 5, dt)
     scene.position.y = floor.y * (1 - 0.6 * swim)
     scene.rotation.set(floor.roll * (1 - 0.86 * swim), 0, floor.pitch * (1 - 0.7 * swim), 'ZXY')
-    torso.position.y = rest.y + bob + 0.008 * breathing + push
-    torso.position.z = rest.z + 0.031 * shift * cos(stride) + 0.55 * bend
+    torso.position.x = rest.x + 0.026 * ready - 0.012 * shift * cos(2 * stride)
+    torso.position.y = rest.y + bob + 0.008 * breathing + push - 0.018 * ready
+    torso.position.z = rest.z + 0.026 * shift * cos(stride) + 0.55 * bend + 0.025 * supportTwist
     torso.rotation.x = 0.036 * sin(stride) * shift + 0.011 * breathing - bend * clamp(speed * 0.3, -1, 1)
-    torso.rotation.y = bend * 0.58 + 0.029 * shift * sin(stride + 0.5)
+    torso.rotation.y = bend * 0.58 + 0.029 * shift * sin(stride + 0.5) - 0.021 * supportTwist
     torso.rotation.z = -loading + 0.013 * cos(stride * 2) * effort - 0.025 * gulp + 0.24 * push
-    for (const leg of legs) leg(a, dt, reset, phase, freq, effort, trot, push, water)
+    // The loaded diagonal braces the forward shoulder while the opposite
+    // hip pushes off. Buoyancy gradually unloads both feet.
+    let diagonal = 0
+    for (let i = 0; i < legs.length; i++) {
+      const side = legs[i](a, dt, reset, phase, freq, effort, trot, push, water)
+      diagonal += (i < 2 ? 0.62 : -0.38) * side
+    }
+    supportTwist = damp(supportTwist, diagonal, 8, dt)
 
     resting = effort > 0.06 || a.meal || bite > 0.04 ? 0 : resting + dt
     const yawn = smooth((resting - 2.2) / 1.14) * smooth((5.2 - resting) / 1.25) * (1 - swim)

@@ -4,7 +4,9 @@ import { habitats, ground, smooth, extent } from './simulation.js'
 import { ocean } from './ocean.js'
 import { gallery, materials } from './gallery.js'
 import { plants, grow, wind } from './habitat.js'
-import { daylight, reserve } from './reserve.js'
+import { aviaryLandscape } from './aviary.js'
+import { climate } from './climate.js'
+import { daylight, reserve, specialGarden } from './reserve.js'
 import { estuary } from './water.js'
 
 const { sin, cos, PI } = Math
@@ -91,7 +93,7 @@ async function assets() {
   mats.soil.map = mats.soil.map.clone()
   mats.soil.map.repeat.set(7.5, 2)
   mats.concrete = new T.MeshStandardMaterial({ color: 0x243036, roughness: 0.78 })
-  return { textures, geo, mats, floors, terrain: [] }
+  return { textures, geo, mats, floors, terrain: {} }
 }
 
 // A sphere around a long planted strip also encloses the camera on the
@@ -160,7 +162,7 @@ function batch(parent, { geo, mats }) {
   return { add, finish }
 }
 // Short-range occlusion under each torso complements the directional shadow.
-function groundShade(material, i, parent, textures, bank) {
+function groundShade(material, i, parent, textures, bank, bear) {
   const pose = new T.Vector4(0, 0, 1, 0)
   const members = Array.from({ length: 4 }, () => new T.Vector4(100, 100, 1, 0))
   const pads = Array.from({ length: 20 }, () => new T.Vector4(0, 0, 0, [0.19, 0.15, 0.16, 0.35, 0.24][i]))
@@ -175,7 +177,7 @@ function groundShade(material, i, parent, textures, bank) {
   parent.userData.pose = pose
   parent.userData.pads = pads
   parent.userData.members = members
-  const ledge = i === 1 || i === 2
+  const ledge = !bear && (i === 1 || i === 2)
   material.customProgramCacheKey = () => (ledge ? 'rock-shelf' : 'terrain')
   material.onBeforeCompile = (shader) => {
     shader.uniforms.auxGround = {
@@ -300,9 +302,17 @@ function landscape(parent, h, i, assets) {
   const { textures, floors, terrain } = assets
   // The simulation uses one height field per template. Share its indexed
   // mesh and normals, including all four crocodilian banks.
-  const g = (terrain[i] ??= terrainGeometry(h, i))
+  const key = h.snake || h.aviary ? 'flat' : h.bear ? 'woodland' : i
+  const g = (terrain[key] ??= terrainGeometry(h, i))
   const bank = banks[h.variant]
-  const id = bank?.floor ?? floors[h.ocean ? 0 : i]
+  const id =
+    h.id === 'rockpython'
+      ? 'dry_ground_01'
+      : h.id === 'grizzly'
+        ? 'brown_mud_rocks_01'
+        : h.id === 'blackBear'
+          ? 'grass_ground'
+          : (bank?.floor ?? floors[h.ocean ? 0 : i])
   const mat = new T.MeshStandardMaterial({
     color: bank?.tint ?? 0xffffff,
     map: textures[id + '_Diffuse'],
@@ -311,15 +321,17 @@ function landscape(parent, h, i, assets) {
     vertexColors: true,
     roughness: 0.91,
   })
-  if (!h.ocean) groundShade(mat, i, parent, textures, bank)
+  if (!h.ocean && !h.aviary && !h.snake) groundShade(mat, i, parent, textures, bank, h.bear)
   mesh(parent, g, mat)
 }
 
-export async function buildWorld(scene) {
+export async function buildWorld(scene, layout) {
   const data = await assets()
   materials(data)
-  if (habitats.some((h) => !h.ocean)) grow(data, rng(169))
-  const park = reserve(scene, data, batch, rng)
+  grow(data, rng(169))
+  const campus = new T.Group()
+  scene.add(campus)
+  const park = reserve(scene, campus, data, batch, rng, layout)
   const waterColor = new T.Color(0x015b77)
   scene.environment = daylight()
   const sun = new T.DirectionalLight(0xffebc7, 2.75)
@@ -338,12 +350,16 @@ export async function buildWorld(scene) {
   const halfWidths = habitats.map((h) => extent(h).width / 2)
   const exhibits = habitats.map((h, i) => {
     const parent = new T.Group()
-    parent.position.x = h.x
-    scene.add(parent)
+    const site = layout.stops[i]
+    parent.position.set(site.x, 0, site.z)
+    campus.add(parent)
     // Terrain, plantings and contact shadows belong to the template.
     // Only the route and wayfinding use the stop's position in the list.
     landscape(parent, h, h.slot, data)
-    if (!h.ocean) plants(parent, h, h.slot, data, batch, rng)
+    if (h.snake || h.aviary) {
+      specialGarden(parent, h, i, data, batch, rng)
+      if (h.aviary) aviaryLandscape(parent, h, data, batch)
+    } else if (!h.ocean) plants(parent, h, h.slot, data, batch, h.bear ? (s) => rng(s + i * 54) : rng)
     else {
       const tank = new T.Group()
       parent.add(tank)
@@ -352,9 +368,9 @@ export async function buildWorld(scene) {
       parent.userData.oceanTick = ocean(tank, add, finish, h.reef)
     }
     const deck = new T.Group()
-    deck.position.x = h.x
-    scene.add(deck)
-    gallery(deck, h, i, data, batch)
+    deck.position.copy(parent.position)
+    campus.add(deck)
+    if (!h.aviary) gallery(deck, h, i, data, batch)
     decks.push(deck)
     if (h.wet) {
       const pond = mesh(
@@ -384,57 +400,59 @@ export async function buildWorld(scene) {
     }
     return contacts.get(rig)
   }
-  let last = -1
-  function update(i, x, a, time, inside, animals, rigs) {
-    const h = habitats[i]
-    const other = habitats[i + Math.sign(x - h.x)]
-    const edge = halfWidths[i] - Math.abs(x - h.x)
-    // From an aquarium looking out, keep the neighboring outdoor gallery
-    // visible through the entrance as the indoor light takes over.
-    const entrance = h.ocean && !inside && other && !other.ocean
-    const immersion = !h.ocean ? 0 : entrance ? smooth(edge / 14) : 1
-    if (last !== i) {
-      scene.background = h.ocean ? mist.color : air.color
-      scene.environmentIntensity = h.ocean ? 0.25 : 0.36
-      scene.fog = h.ocean ? mist : air
-      sun.color.set(h.reef ? 0xbfffee : h.ocean ? 0x9bedff : (banks[h.variant]?.sun ?? 0xffe6bd))
-      sun.intensity = h.reef ? 2.84 : h.ocean ? 2.42 : 3.46
-      sky.color.set(h.ocean ? 0x90faff : 0xe2f6ff)
-      sky.groundColor.set(h.reef ? 0x50a395 : h.ocean ? 0x23759f : 0xddcaa2)
-
-      if (water) water.visible = !!h.wet
-      last = i
-    }
-    if (h.ocean) {
-      mist.color.copy(air.color).lerp(waterColor, immersion)
-      mist.density = T.MathUtils.lerp(air.density, 0.071, immersion)
-    }
-    park(x, time, immersion)
+  const tint = new T.Color()
+  function update(i, x, a, time, inside, animals, rigs, visitorZ = 3, camera) {
+    const h = habitats[i],
+      site = layout.stops[i]
+    campus.position.set(h.x - site.x, 0, -site.z)
+    const px = site.x + x - h.x + (inside ? a.x : 0),
+      pz = site.z + (inside ? a.z : visitorZ)
+    const immersion = inside ? Number(!!h.ocean) : layout.galleryLight(px, pz)
+    const { day, warm, east, cloud, fog, rain } = climate
+    const bright = (0.19 + 0.81 * day) * (1 - 0.38 * cloud)
+    air.density = 0.018 + fog * 0.038 + rain * 0.013
+    air.color
+      .set(0x233655)
+      .lerp(tint.set(0xb0c9c6), day)
+      .lerp(tint.set(0xf2ad77), warm * 0.63)
+    mist.color.copy(air.color).lerp(waterColor, immersion)
+    mist.density = T.MathUtils.lerp(air.density, 0.071, immersion)
+    scene.fog = mist
+    scene.background = mist.color
+    scene.environmentIntensity = T.MathUtils.lerp(0.36 * bright, 0.25, immersion)
+    sun.color
+      .set(0xabcaff)
+      .lerp(tint.set(banks[h.variant]?.sun ?? 0xffe6bd), day)
+      .lerp(tint.set(0xff9748), warm)
+      .lerp(tint.set(h.reef ? 0xbfffee : 0x9bedff), immersion)
+    sun.intensity = T.MathUtils.lerp(3.46 * bright * (1 - 0.71 * cloud), h.reef ? 2.84 : 2.42, immersion)
+    sky.color.set(0xe2f6ff).lerp(tint.set(0x90faff), immersion)
+    sky.groundColor.set(0xddcaa2).lerp(tint.set(h.reef ? 0x50a395 : 0x23759f), immersion)
+    sky.intensity = T.MathUtils.lerp(1.48 * bright + 0.48 * cloud, 1.48, immersion)
+    if (water) water.visible = !!h.wet && (inside || (Math.abs(x - h.x) < 30 && Math.abs(visitorZ) < 16))
+    park(px, pz, time, immersion, camera)
     wind(time)
     const cx = inside ? h.x + a.x : x,
-      cz = inside ? Math.min(-9, a.z) : -8
+      cz = inside ? Math.min(-9, a.z) : visitorZ - 10
     sun.target.position.set(cx, 0, cz)
-    sun.position.set(cx + 17, 25, cz + (h.ocean ? 12 : 4))
-    // Blend the light across the actual join between adjacent tanks.
-    // Standing at either window must give the same result after reordering.
-    let reefLight = Number(!!h.reef)
-    if (h.ocean && !inside && other?.ocean && Boolean(other.reef) !== Boolean(h.reef)) {
-      const light = smooth((4 + edge) / 8)
-      reefLight = h.reef ? light : 1 - light
-    }
+    sun.position.set(
+      cx + T.MathUtils.lerp(26 * east, 17, immersion),
+      6 + 19 * Math.max(day, immersion),
+      cz + 4 + 8 * immersion
+    )
     for (let j = 0; j < exhibits.length; j++) {
       const p = exhibits[j],
-        dx = Math.abs(habitats[j].x - x),
-        margin = dx - halfWidths[j]
-      const marine = habitats[j].ocean
-      p.visible = inside ? j === i : marine ? margin < 9 : margin < 11
-      if (marine) {
-        p.userData.tank.visible = p.visible && (h.ocean || margin < 4)
-        if (p.userData.tank.visible)
-          p.userData.oceanTick(time, animals[j], h.ocean ? reefLight : Number(!!habitats[j].reef))
+        s = layout.stops[j]
+      const dx = Math.abs(s.x - px) - halfWidths[j],
+        dz = pz - s.z
+      const margin = Math.hypot(Math.max(0, dx), Math.max(dz - 6, 0, -extent(s.h).depth - dz))
+      p.visible = inside ? i === j : margin < 32
+      decks[j].visible = inside ? i === j : margin < 80
+      if (s.h.ocean) {
+        p.userData.tank.visible = p.visible && (inside || margin < 14)
+        if (p.userData.tank.visible) p.userData.oceanTick(time, animals[j], Number(!!s.h.reef))
       }
-      decks[j].visible = h.ocean && inside ? j === i : dx < 106
-      if (p.userData.pond) p.userData.pond.visible = i !== j
+      if (p.userData.pond) p.userData.pond.visible = i !== j || !water?.visible
       const b = animals[j]
       if (p.userData.pose) {
         p.userData.pose.set(b.x, b.z, cos(b.yaw), sin(b.yaw))

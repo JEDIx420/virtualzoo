@@ -281,6 +281,7 @@ function memberState(h, spec, i) {
     distance: 0,
     speed: 0,
     drive: 0,
+    launch: 0,
     acceleration: 0,
     swim: 0,
     drift: 0,
@@ -454,6 +455,8 @@ function steer(h, m, members, a, dt) {
   const calf = i > 0 && (hippo || elephant)
   const predator = lion || h.id === 'tiger' || h.id === 'crocodile'
   const live = a.meal?.live && predator
+  const patrol = !live && h.id !== 'crocodile'
+  const heavy = elephant || hippo
   const chasing = live && a.meal.stage !== 'eat'
   const alert = live ? a.meal : a
   if (live && alert.winner === m) {
@@ -548,7 +551,9 @@ function steer(h, m, members, a, dt) {
   const turnRate = chasing ? (h.wet ? 2.19 : 2.93) : elephant ? 0.72 : hippo ? 0.84 : 1.37
   const aim =
     live || (speed > 0 && dist > stop) ? clamp(err * (chasing ? 4.62 : 2.35), -turnRate, turnRate) : 0
-  m.turn = damp(m.turn, aim, chasing ? 9.17 : 5.2, dt)
+  const desired = damp(m.turn, aim, chasing ? 9.17 : 5.2, dt)
+  const limit = (heavy && !calf ? 1.65 : 2.83) * dt
+  m.turn = patrol ? m.turn + clamp(desired - m.turn, -limit, limit) : desired
   m.yaw = angle(m.yaw + m.turn * dt)
   speed *= (chasing ? 1 : smooth((dist - stop) / 1.24)) * (0.1 + 0.9 * smooth((2.1 - abs(err)) / 1.71))
   if (live && !chasing && dist < stop) {
@@ -556,11 +561,21 @@ function steer(h, m, members, a, dt) {
     // leaves room for the deer to fall or the crocodile to roll.
     speed = -min(h.wet ? 0.47 : 0.93, (stop - dist) * 2.9) * smooth(1.5 - abs(err))
   }
+  // Shorter-legged calves spring away more quickly. The adults shift
+  // weight and look down the path in the last part of a pause.
+  const windup = calf ? 0.37 : heavy ? 0.87 : 0.62
+  const ready = patrol && m.wait > 0 ? smooth(1 - m.wait / windup) : 0
+  m.pose.prepare = sin(PI * ready)
+  if (patrol) {
+    m.launch = m.wait > 0 ? 0 : min(1, m.launch + dt / windup)
+    speed *= smooth(m.launch)
+  }
   m.drive = damp(m.drive, speed, live ? (!chasing || gap < 1 ? 10 : 6.9) : elephant ? 2.1 : 4, dt)
   m.x += m.drive * dt * cos(m.yaw)
   m.z += m.drive * dt * sin(m.yaw)
   const focus = live || speed < 0.14 ? alert : calf ? members[0] : null
-  const glance = focus ? angle(atan2(focus.z - m.z, focus.x - m.x) - m.yaw) : err
+  let glance = focus ? angle(atan2(focus.z - m.z, focus.x - m.x) - m.yaw) : err
+  if (ready) glance += (err - glance) * ready
   m.gaze = damp(m.gaze, clamp(glance, -1.12, 1.12) * (live ? 0.95 : 0.62) + 0.13 * sin(1.56 * t), 3.5, dt)
 }
 
@@ -618,7 +633,7 @@ function pose(h, m, dt, visible = true) {
 export async function createGroup(h, leaderRig) {
   const root = new T.Group()
   root.position.x = h.x
-  const specs = families[h.id]
+  const specs = families[h.id] ?? []
   const members = specs.map((spec, i) => {
     const member = memberState(h, spec, i)
     member.rig = makeRig(h, leaderRig, member)

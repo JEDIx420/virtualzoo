@@ -1,0 +1,133 @@
+import { readFile } from 'node:fs/promises'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Scene, Vector3 } from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { clone } from 'three/addons/utils/SkeletonUtils.js'
+import { rigBear } from '../src/bears.js'
+import { bearCall } from '../src/bearCall.js'
+import { newAnimal, step, toss, ground } from '../src/simulation.js'
+import { buildZoo } from '../src/exhibits.js'
+import { mealDisplay } from '../src/food.js'
+
+const { habitats } = buildZoo({ title: 'Bear test', exhibits: ['grizzly', 'brownBear', 'blackBear'] })
+async function source() {
+  const data = await readFile(new URL('../public/animals/bear.glb', import.meta.url))
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  globalThis.self = globalThis
+  globalThis.createImageBitmap = async () => ({ width: 1, height: 1 })
+  try {
+    const { scene } = await loader.parseAsync(
+      data.buffer.slice(data.byteOffset, data.byteOffset + data.length),
+      ''
+    )
+    return scene
+  } finally {
+    delete globalThis.self
+    delete globalThis.createImageBitmap
+  }
+}
+const model = await source()
+for (const h of habitats) {
+  test(h.name + ' plants each paw through a turn, picks up food and chews', () => {
+    const rig = rigBear(h, clone(model)),
+      a = newAnimal(h),
+      dt = 1 / 60
+    const legs = ['ForeLPaw', 'ForeRPaw', 'HindLPaw', 'HindRPaw'].map((name) => ({
+      joint: rig.root.getObjectByName(name),
+      samples: 0,
+      slip: 0,
+      error: 0,
+      lift: 0,
+    }))
+    const jaw = rig.root.getObjectByName('Jaw')
+    const scene = new Scene()
+    const showFood = mealDisplay(scene)
+    function update() {
+      rig.update(dt, a)
+      rig.root.position.set(a.x, a.y, a.z)
+      rig.root.rotation.y = -a.yaw
+      rig.root.updateMatrixWorld(true)
+    }
+    for (let i = 0; i < 360; i++) {
+      step(a, dt, true, 1, i > 180 ? 0.48 : 0)
+      update()
+      for (const l of legs) {
+        const p = l.joint.localToWorld(new Vector3(0.036, -0.13, 0))
+        const height = p.y - ground(h, p.x, p.z)
+        if (l.joint.userData.stance.load > 0.98) {
+          assert.ok(
+            rig.contacts.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 0.032),
+            'contact shadow under paw'
+          )
+          if (l.last) {
+            l.samples++
+            l.slip += l.last.distanceTo(p)
+          }
+          l.last = p
+          l.error = Math.max(l.error, Math.abs(height))
+        } else {
+          l.last = null
+          l.lift = Math.max(l.lift, height)
+        }
+      }
+    }
+    for (const l of legs) {
+      assert.ok(l.samples > 160 && l.lift > 0.08 && l.error < 0.042, l.joint.name + ' contact')
+      assert.ok(l.slip / (l.samples * dt) < 0.087, l.joint.name + ' slip')
+    }
+    for (const food of h.food) {
+      assert.ok(toss(a, food))
+      let grasped = false,
+        raised = false,
+        chewed = false
+      for (let i = 0; i < 1100 && a.meal; i++) {
+        step(a, dt)
+        update()
+        const p = rig.feedPoint.getWorldPosition(new Vector3())
+        showFood(a, rig)
+        if (a.eat > 0.14 && a.eat < 0.42) {
+          const serving = scene.children.find((o) => o.visible)
+          assert.ok(serving.position.distanceTo(p) < 0.001, 'meal follows the jaw')
+          if (food === 'Apples') assert.ok(serving.children.length < 5, 'single apple portion')
+        }
+        assert.ok(Number.isFinite(p.length()))
+        if (a.eat > 0.033 && a.eat < 0.105) {
+          assert.ok(p.distanceTo(a.meal) < 0.066, 'food and muzzle should meet before the bite')
+          grasped ||= jaw.rotation.z < -0.22
+        }
+        if (a.eat > 0.51 && a.eat < 0.77) {
+          raised ||= p.y - a.y > 0.68
+          chewed ||= jaw.rotation.z < -0.16
+        }
+      }
+      assert.ok(grasped && raised && chewed && !a.meal, food)
+    }
+  })
+}
+test('bear growls start and end at silence and stay within the mix headroom', () => {
+  let starts = 0
+  const context = {
+    createBuffer(channels, n, rate) {
+      const data = new Float32Array(n)
+      return { getChannelData: () => data, rate }
+    },
+    createBufferSource() {
+      return {
+        connect() {},
+        start() {
+          const pcm = this.buffer.getChannelData(0)
+          let peak = 0
+          for (const v of pcm) peak = Math.max(peak, Math.abs(v))
+          assert.ok(peak > 0.3 && peak < 0.4)
+          assert.ok(pcm[0] === 0 && pcm.at(-1) === 0)
+          assert.ok(pcm.length / this.buffer.rate > 0.8)
+          starts++
+        },
+      }
+    },
+  }
+  for (const h of habitats) bearCall(context, {}, h)
+  assert.equal(starts, 3)
+})

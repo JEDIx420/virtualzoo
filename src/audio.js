@@ -1,8 +1,11 @@
 // A shared noise buffer supplies the wind, water, insects and short transients.
+import { climate } from './climate.js'
+import { bearCall } from './bearCall.js'
+import { islandScore } from './score.js'
 import { makeCalls } from './calls.js'
 export function makeAudio(habitats) {
   const calls = makeCalls(habitats)
-  let context, master, noise, wind, stream, insects, depths
+  let context, master, noise, wind, stream, insects, depths, rain, score, aviary
   let enabled = false,
     lastMeal,
     lastStage,
@@ -45,6 +48,8 @@ export function makeAudio(habitats) {
       master.gain.setTargetAtTime(0.62, context.currentTime, 0.07)
     } else {
       calls.stop()
+      aviary?.audio(context, master, false)
+      aviary = null
       master.gain.setTargetAtTime(0, context.currentTime, 0.035)
       suspendTimer = setTimeout(() => context.suspend().catch(() => {}), 185)
     }
@@ -62,6 +67,8 @@ export function makeAudio(habitats) {
       noise = context.createBuffer(1, 5 * context.sampleRate, context.sampleRate)
       const channel = noise.getChannelData(0)
       for (let i = 0; i < channel.length; i++) channel[i] = random(-1, 1)
+      score = islandScore(context, master, noise)
+      rain = layer(2950, 0.47, 0.04)
       wind = layer(420, 1.15, -0.29)
       stream = layer(1850, 0.65, 0.33)
       insects = layer(6400, 11, -0.64)
@@ -135,10 +142,16 @@ export function makeAudio(habitats) {
     }
   }
 
-  function update(a, walking, camera = null, paused = false) {
+  function update(a, walking, camera = null, paused = false, rig, music) {
     if (!enabled || !a || document.hidden) return
     const { h, meal } = a
-    const sea = h.ocean
+    const sea = h.ocean && Math.abs(camera.position.x - h.x) < 37 && camera.position.z < 7.4
+    const nearby = camera.position.distanceTo({ x: h.x + a.x, y: a.y, z: a.z }) < 24
+    const birdsHere = h.aviary && camera.position.z < 7 && Math.abs(camera.position.x - h.x) < 18 ? rig : null
+    if (aviary && birdsHere !== aviary) aviary.audio(context, master, false)
+    aviary = birdsHere
+    aviary?.audio(context, master, true, camera)
+    score(music, aviary || meal || calls.playing)
     const forest = h.id === 'tiger' || h.id === 'crocodile'
     const now = context.currentTime
     // Dot the horizontal source direction with the camera's right axis.
@@ -161,12 +174,17 @@ export function makeAudio(habitats) {
     }
     if (now >= nextMix) {
       const breeze = 1 + 0.18 * Math.sin(now * 1.1) + 0.12 * Math.sin(now * 0.45)
-      wind.setTargetAtTime(sea ? 0.038 : 0.22 * breeze, now, 0.35)
-      stream.setTargetAtTime(sea ? 0.006 : h.wet ? 0.072 * breeze : 0.018, now, 0.35)
+      rain.setTargetAtTime(sea ? 0 : 0.138 * climate.rain, now, 0.25)
+      wind.setTargetAtTime(sea ? 0.038 : 0.146 * breeze, now, 0.35)
+      stream.setTargetAtTime(sea ? 0.006 : h.wet ? 0.046 * breeze : 0.013, now, 0.35)
       insects.setTargetAtTime(sea ? 0 : (forest ? 0.024 : 0.009) * (1 + 0.5 * Math.sin(now * 17)), now, 0.04)
-      depths.setTargetAtTime(sea ? 0.65 * breeze : 0.07, now, 0.32)
+      depths.setTargetAtTime(sea ? 0.45 * breeze : 0.044, now, 0.32)
       nextMix = now + 0.04
     }
+    if (h.snake && nearby && meal && meal !== lastMeal) {
+      sound(now, 0.91, 0.02, 0.23, [3500, 4300, 2900], 0.83)
+    }
+    if (nearby && h.bear && meal && meal !== lastMeal) bearCall(context, master, h)
     if (now > nextCall) {
       if (sea) {
         const side = random(-0.85, 0.85)
@@ -174,7 +192,7 @@ export function makeAudio(habitats) {
           const f = random(160, 485)
           sound(now + random(0, 0.65), random(0.09, 0.28), side, 0.012, [f, 1.9 * f])
         }
-      } else birds(now, forest)
+      } else if (!birdsHere) birds(now, forest)
       nextCall = now + (sea || forest ? random(2.8, 6.5) : random(5.3, 10.8))
     }
     if (walking && now > nextStep) {

@@ -1550,10 +1550,10 @@ dialog .eyebrow svg {
   touch-action: none;
 }
 @media (pointer: coarse) {
-  .playing #sprint {
+  #sprint {
     display: flex;
   }
-  .playing #sprint:active {
+  #sprint:active {
     background: var(--gold);
     color: var(--ink);
   }
@@ -1565,5 +1565,81 @@ dialog .eyebrow svg {
   }
   .identity .rule {
     display: none;
+  }
+}
+
+#continue {
+  margin-bottom: 20px;
+  min-height: 54px;
+  padding: 0 26px;
+  gap: 16px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-size: 19px;
+}
+#continue span {
+  font-weight: 500;
+  font-size: 14px;
+}
+.ready .loader,
+.ready #progress {
+  display: none;
+}
+#conditions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 15px 26px;
+  padding: 16px 0;
+  margin-top: 12px;
+  border-top: 1px solid #e1dcbc44;
+  border-bottom: 1px solid #e1dcbc44;
+}
+#conditions select {
+  margin-left: 12px;
+  color: var(--gold);
+  background: #122522;
+  padding: 8px;
+  border: 1px solid #dfc59652;
+  border-radius: 4px;
+  font: inherit;
+}
+#conditions .effects {
+  margin: 0;
+}
+#climate {
+  position: absolute;
+  top: 65px;
+  right: 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  height: 35px;
+  letter-spacing: 0.04em;
+  padding: 0 16px;
+}
+@media (max-width: 920px) {
+  .playing #climate {
+    display: none;
+  }
+  #climate {
+    left: 0;
+    right: auto;
+    top: 48px;
+    font-size: 11px;
+    height: 31px;
+    padding: 0 10px;
+  }
+}
+@media (max-height: 440px) {
+  #climate {
+    display: none;
+  }
+}
+@media (max-height: 560px) {
+  #continue {
+    min-height: 40px;
+    margin: 0;
+    font-size: 16px;
   }
 }

@@ -55,6 +55,13 @@ function inspectModel(h) {
 try {
   const { title, habitats, cover } = buildZoo(config)
   if (cover) asset(cover.url)
+  if (habitats.some((h) => h.bear)) asset('animals/bear.glb')
+  if (habitats.some((h) => h.id === 'aviary')) {
+    asset('calls/canopy.mp3')
+    asset('calls/flock.mp3')
+    asset('calls/aviary-credits.txt')
+  }
+  asset('park-atlas.webp')
   for (const h of habitats) if (h.model) inspectModel(h)
   console.log(title + ' • ' + habitats.length + ' exhibits checked')
 } catch (error) {

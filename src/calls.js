@@ -1,5 +1,9 @@
 // Source and editing notes for these short, local excerpts are in credits.txt.
+import { bearCall } from './bearCall.js'
 const voices = {
+  grizzly: ['grizzly'],
+  brownBear: ['brownBear'],
+  blackBear: ['blackBear'],
   crocodile: ['crocodile'],
   gharial: ['buzz'],
   alligator: ['alligator', 'alligator-low'],
@@ -59,7 +63,7 @@ export function makeCalls(habitats) {
   const files = new Map()
   for (const h of habitats) {
     for (const file of voices[h.voice] || []) {
-      if (file === 'buzz' || files.has(file)) continue
+      if (h.bear || file === 'buzz' || files.has(file)) continue
       const url = (import.meta.env.BASE_URL || './') + 'calls/' + file + '.mp3'
       files.set(
         file,
@@ -103,6 +107,10 @@ export function makeCalls(habitats) {
       clips.set(
         name,
         (async () => {
+          if (h.bear) {
+            const sample = bearCall(context, null, h)
+            return { sample, levels: envelope(sample) }
+          }
           const raw = await files.get(name)
           if (!raw && name !== 'buzz') return null
           const sample = name === 'buzz' ? buzz(context) : await context.decodeAudioData(raw)
@@ -161,9 +169,11 @@ export function makeCalls(habitats) {
         ? a.h.variant === 'gharial'
           ? 0.045
           : 0.14
-        : a.h.id === 'elephant'
-          ? 0.44
-          : 0.77
+        : a.h.bear
+          ? 0.46
+          : a.h.id === 'elephant'
+            ? 0.44
+            : 0.77
     return { ...a, bite: Math.max(a.bite, amp * strength) }
   }
   return {

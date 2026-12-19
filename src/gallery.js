@@ -1,7 +1,7 @@
 import * as T from 'three'
-import { sectionName } from './park.js'
+import { placard } from './boardwalk.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { habitats, extent, ground, title as zooTitle } from './simulation.js'
+import { extent, ground } from './simulation.js'
 
 const { PI } = Math
 export function materials({ geo, mats, textures }) {
@@ -155,7 +155,8 @@ export function gallery(parent, h, i, data, batch) {
   const center = marine ? 3.5 : 1.72
   for (let x = start; x < end; x += bay) {
     const cx = x + bay / 2
-    add('deck', cx, 0.17, 3.18, bay, 0.32, 6.42, 0, marine ? 0x697478 : 0xe9d4bd)
+    if (marine || Math.abs(cx) < 12)
+      add('deck', cx, 0.17, 3.18, bay, 0.32, 6.42, 0, marine ? 0x697478 : 0xe9d4bd)
     add('retaining', cx, -1.28, 0, bay, 3.65, 0.34)
     add('metal', cx, 0.57, 0, bay, 0.145, 0.32)
     add('metal', cx, H, 0, bay, 0.22, 0.32)
@@ -164,7 +165,7 @@ export function gallery(parent, h, i, data, batch) {
     add('metal', x, 0.76, 0.47, 0.084, 0.85, 0.082)
     for (const y of [0.57, 0.81, 1.035]) add('line', cx, y, 0.47, bay, 0.014, 0.014)
     if (!marine) {
-      add('soil', cx, -0.15, 9.5, bay, 0.81, 6.5)
+      if (Math.abs(cx) > 8) continue
       add('retaining', cx, 0.51, 6.19, bay, 0.77, 0.4)
       add('oak', cx, 0.95, 6.18, bay, 0.137, 0.51)
     } else {
@@ -242,61 +243,6 @@ export function gallery(parent, h, i, data, batch) {
   add('metal', 0, (H + feedHeight) / 2, -0.42, 0.59, H - feedHeight + 0.12, 0.88)
   add('trim', 0, feedHeight + 0.04, -0.48, 0.64, 0.073, 1.01)
   add('iron', 0, feedHeight, -0.74, 0.59, 0.15, 0.56)
-  const number = stopNumber(i) + '     /     ' + h.place.toUpperCase()
-  for (const x of [-8.4, 8.4]) {
-    add('metal', x, 1.66, 0.31, 2.04, 0.68, 0.095)
-    add('metal', x, 1, 0.27, 0.13, 1.4, 0.11)
-  }
-  // The two plaques share one canvas and GPU texture.
-  const plaque = board(parent, -8.4, 1.66, 0.365, 2, 0.63, h.name, h.latin, number)
-  const opposite = plaque.clone()
-  opposite.position.x = 8.4
-  parent.add(opposite)
-  for (let s of [-1, 1]) {
-    const n = habitats[i + s]
-    if (!n) continue
-    const x = s * (end - 6)
-    add('metal', x, 3.08, 3.15, 2.05, 0.66, 0.083, PI / 2)
-    for (let f of [-1, 1]) {
-      add('line', x, (3.38 + H) / 2, 3.15 + f * 0.8, H - 3.38, 0.048, 0.048, 0, 0xffffff, PI / 2)
-    }
-    add('metal', x, H, 3.15, 0.25, 0.17, 6.46)
-    board(
-      parent,
-      x - s * 0.046,
-      3.08,
-      3.15,
-      2,
-      0.625,
-      n.name,
-      n.place,
-      '↑     ' + stopNumber(i + s) + '     /     ' + sectionName(n).toUpperCase(),
-      (-s * PI) / 2
-    )
-    board(parent, x + s * 0.046, 3.08, 3.15, 2, 0.625, h.name, h.place, '↑     ' + number, (s * PI) / 2)
-  }
-  // A one-stop collection needs both end walls.
-  for (const side of [-1, 1]) {
-    if (habitats[i + side]) continue
-    const x = side * end
-    add('stoneWall', x, 2.27, 3.18, 6.46, 5.6, 0.52, PI / 2)
-    add('panel', x - side * 0.28, 2.47, 3.2, 4.6, 4, 0.13, PI / 2)
-    board(
-      parent,
-      x - side * 0.36,
-      2,
-      3.1,
-      3,
-      0.94,
-      zooTitle,
-      side > 0
-        ? 'Return along the boardwalk'
-        : habitats.length === 1
-          ? h.name
-          : 'Explore ' + habitats.length + ' habitats along this trail',
-      'WILDLIFE GALLERY',
-      (-side * PI) / 2
-    )
-  }
+  placard(parent, add, h, i)
   finish()
 }

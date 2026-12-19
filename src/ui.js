@@ -1,3 +1,5 @@
+import { climate } from './climate.js'
+import { aviaryViews } from './aviary.js'
 import { parkMap } from './parkMap.js'
 import { sectionName } from './park.js'
 import {
@@ -146,7 +148,11 @@ export function interfaceFor(game) {
     set($('place'), h.place)
     set($('name'), h.name)
     set($('species'), h.latin)
-    set($('play').querySelector('span'), 'Play as ' + h.play)
+    $('feed').hidden = !!h.aviary
+    set(
+      $('play').querySelector('span'),
+      h.aviary ? 'Next viewpoint' : h.snake ? 'Close-up' : 'Play as ' + h.play
+    )
     set($('move'), play ? 'Move' : 'Walk')
     set($('drag'), play ? 'Drag to orbit' : 'Drag to look')
     set($('bite').querySelector('span'), h.id === 'elephant' ? 'Reach' : 'Bite')
@@ -219,7 +225,7 @@ export function interfaceFor(game) {
     tick.onclick = () => game.jump(i)
     $('track').append(tick)
   }
-  const atlas = parkMap(habitats)
+  const atlas = parkMap(habitats, game.position)
   $('track').hidden = habitats.length > 12
   document.querySelector('.pager').hidden = habitats.length === 1
   const hasHunts = habitats.some((h) => h.live)
@@ -236,6 +242,14 @@ export function interfaceFor(game) {
     panel.scrollTop = 0
     if (section === 'guide') atlas.open(current)
   }
+  $('climate').onclick = () => {
+    openPanel('tips')
+    $('conditions').scrollIntoView({ block: 'center' })
+  }
+  for (const k of ['lighting', 'weather'])
+    $(k).onchange = () => {
+      climate[k] = $(k).value
+    }
   $('map').onclick = () => openPanel('guide')
   $('help').onclick = () => openPanel('tips')
   $('close').onclick = () => panel.close()
@@ -291,7 +305,10 @@ export function interfaceFor(game) {
     set($('listen').querySelector('span'), 'Hear call')
     $('reference').hidden = !record.source
     $('reference').href = record.source || ''
-    set($('observe').querySelector('span'), { 1: 'Follow', 2: 'Close-up', 4: 'Overhead' }[record.view])
+    set(
+      $('observe').querySelector('span'),
+      h.aviary ? aviaryViews[record.view].name : { 1: 'Follow', 2: 'Close-up', 4: 'Overhead' }[record.view]
+    )
     $('observe').onclick = () => {
       panel.close()
       game.changeCamera(record.view)
@@ -322,8 +339,14 @@ export function interfaceFor(game) {
     if (open) menu(false)
   }
   function view(mode) {
-    const names = [playing ? 'Orbit' : 'Visitor', 'Follow', 'Close-up', 'Far view', 'Overhead']
-    set($('camera').querySelector('span'), names[mode])
+    const h = habitats[current]
+    if (h.snake) set($('play').querySelector('span'), mode ? 'Back to trail' : 'Close-up')
+    const names = h.aviary
+      ? aviaryViews.map((v) => v.name)
+      : h.snake
+        ? ['Visitor', 'Side view', 'Close-up', 'Far view', 'Overhead']
+        : [playing ? 'Orbit' : 'Visitor', 'Follow', 'Close-up', 'Far view', 'Overhead']
+    set($('camera').querySelector('span'), h.aviary && !game.station() ? 'Visitor' : names[mode])
     $('cameraList').replaceChildren()
     names.forEach((name, i) => {
       const option = document.createElement('button')
@@ -451,7 +474,7 @@ export function interfaceFor(game) {
     if (/^Digit[1-5]$/.test(c)) game.changeCamera(Number(c.at(-1)) - 1)
     if (c === 'KeyE') game.switchMode()
     if (c === 'KeyH' && habitats[current].live && !$('feed').disabled) order(habitats[current].live[0])
-    if (c === 'KeyF' && !$('feed').disabled) order(habitats[current].food[0])
+    if (c === 'KeyF' && !habitats[current].aviary && !$('feed').disabled) order(habitats[current].food[0])
     if (c === 'Escape') {
       if (!$('cameraList').hidden) showCameras(false)
       else if (!foods.hidden) menu(false)
@@ -477,6 +500,9 @@ export function interfaceFor(game) {
           $('parkArt').hidden = true
         }),
     ]),
+    startSound: () => {
+      if (!audio.enabled) toggleSound()
+    },
     pose: audio.calls.pose,
     toast,
     thumbnail(i, source) {
@@ -489,7 +515,10 @@ export function interfaceFor(game) {
       return panel.open
     },
     tick(a, status, play, ready, yaw, walking, camera) {
-      if (play) set($('species'), status)
+      set($('climate'), climate.clock)
+      const distance = game.trailDistance()
+      set($('place'), distance > 13 ? 'Nearest stop · ' + Math.round(distance) + ' m' : a.h.place)
+      if (play || a.h.snake) set($('species'), play || a.meal ? status : a.h.latin)
       $('play').disabled = !ready
       $('feed').disabled = !!a.meal || !ready
       set(
@@ -505,7 +534,7 @@ export function interfaceFor(game) {
             : 'Feed'
       )
       $('scale').style.transform = 'translateX(' + (-yaw * 312) / Math.PI + 'px)'
-      audio.update(a, walking && !panel.open, camera, panel.open)
+      audio.update(a, walking && !panel.open, camera, panel.open, game.rig(), $('music').checked)
       if (panel.open && panel.dataset.page === 'journal') {
         $('listen').setAttribute('aria-pressed', String(audio.calls.playing))
       }

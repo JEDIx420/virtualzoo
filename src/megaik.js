@@ -109,6 +109,8 @@ function solve(upper, lower, ankle, fore) {
 export function makeLeg(model, ankle, fore, sole, x, z, aquatic = false) {
   const lower = ankle.parent,
     upper = lower.parent
+  // Short limbs have a smaller reachable step, even on dry ground.
+  const compact = aquatic || lower.position.length() + ankle.position.length() < 1
   const contact = (ankle.userData.stance = { x: 0, z: 0, load: 0 })
   const chain = []
   for (let n = upper.parent; n && n !== model.parent; n = n.parent) chain.unshift(n)
@@ -118,6 +120,7 @@ export function makeLeg(model, ankle, fore, sole, x, z, aquatic = false) {
   const side = Math.sign(z)
   let lastSwing = 0,
     wasMoving = false,
+    swingEffort = 0,
     heading = 0
   return function plant(a, dt, reset, cycle, duty, frequency, effort, clearance, float = 0) {
     const yaw = a.yaw || 0
@@ -127,11 +130,15 @@ export function makeLeg(model, ankle, fore, sole, x, z, aquatic = false) {
       az = a.z || 0
     const swing = clamp((cycle - duty) / (1 - duty))
     const arc = swing * swing * swing * (10 + swing * (6 * swing - 15))
-    const lift = sin(PI * swing) ** 1.24
+    // Pick up the heel early, spend longer extending the toes into the
+    // next print. A braking foot finishes its arc before taking the load.
+    const recovery = swing + 0.047 * sin(PI * swing)
+    const lift = sin(PI * recovery) ** 1.47
+    swingEffort = swing > 0 && !reset ? max(swingEffort, effort) : effort
     const turning = clamp(abs(a.turn) / frequency)
     const width = z + side * 0.148 * turning
     const pivot = clamp((a.turn * duty) / (2 * frequency), -0.35, 0.35)
-    const stride = clamp((a.speed * duty) / (2 * frequency), aquatic ? -0.415 : -0.83, aquatic ? 0.415 : 0.83)
+    const stride = clamp((a.speed * duty) / (2 * frequency), compact ? -0.415 : -0.83, compact ? 0.415 : 0.83)
     const reach = pivot * x + (stride * pivot) / 2
     const dx = x * cos(pivot) - width * sin(pivot) + stride * (1 - (pivot * pivot) / 6)
     const dz = width * cos(pivot) + clamp(reach, -0.33, 0.33)
@@ -154,7 +161,7 @@ export function makeLeg(model, ankle, fore, sole, x, z, aquatic = false) {
       const pz = dz * ca + dx * sa + (a.speed * t * angle) / 2
       const dxWorld = ax + px * c - pz * s - anchor.x
       const dzWorld = az + px * s + pz * c - anchor.z
-      const limit = (aquatic ? 9.4 : 12.9) * dt
+      const limit = (compact ? 9.4 : 12.9) * dt
       const w = min(
         clamp((arc - lastSwing) / max(1e-7, 1 - lastSwing)),
         limit / max(1e-7, Math.hypot(dxWorld, dzWorld))
@@ -170,25 +177,32 @@ export function makeLeg(model, ankle, fore, sole, x, z, aquatic = false) {
     // collision. Preserve the supporting side and never cross the midline.
     const rx = anchor.x - ax,
       rz = anchor.z - az
-    const span = aquatic ? 0.47 : 0.94
+    const span = compact ? 0.47 : 0.94
     pad.x = x + clamp(rx * c + rz * s - x, -span, span)
-    pad.z = side * clamp(side * (rz * c - rx * s), aquatic ? 0.192 : 0.223, 0.784)
+    pad.z = side * clamp(side * (rz * c - rx * s), compact ? 0.192 : 0.223, 0.784)
     anchor.x = ax + pad.x * c - pad.z * s
     anchor.z = az + pad.x * s + pad.z * c
     const support = height(a, anchor.x, anchor.z)
     const water = aquatic ? smooth((-support - 0.045) / 0.24) * a.swim : 0
-    const weight = (1 - smooth(lift * effort * 3.1)) * (1 - water)
-    pad.y = support + (float - support) * water + lift * effort * clearance - (aquatic ? 0.005 : 0.009)
+    const weight = (1 - smooth(lift * swingEffort * 3.1)) * (1 - water)
+    pad.y = support + (float - support) * water + lift * swingEffort * clearance - (compact ? 0.005 : 0.009)
     contact.x = anchor.x
     contact.z = anchor.z
     contact.load = weight
 
-    if (aquatic) {
+    if (compact) {
       upper.quaternion.identity()
       lower.quaternion.identity()
       ankle.quaternion.identity()
     }
     upper.position.copy(rest)
+    if (compact) {
+      // Slide the shoulder blade along the rib cage as the forefoot
+      // advances. A smaller pelvic displacement keeps the hind knee
+      // from locking at the end of a long downhill stride.
+      upper.position.x += (fore ? 0.21 : 0.105) * (pad.x - x)
+      upper.position.z += 0.16 * (pad.z - z)
+    }
     parentWorld.identity()
     for (const n of chain) {
       n.updateMatrix()
@@ -212,7 +226,7 @@ export function makeLeg(model, ankle, fore, sole, x, z, aquatic = false) {
     // over the toe at release, then show the heel just before contact.
     const twist = clamp(Math.atan2(sin(yaw - heading), cos(yaw - heading)), -0.24, 0.24)
     ankleRotation.copy(neutral).premultiply(delta.setFromAxisAngle(Y, twist))
-    const roll = -sin(2 * PI * swing) * lift * effort * (a.speed < 0 ? -0.34 : 0.34)
+    const roll = -sin(2 * PI * recovery) * lift * swingEffort * (a.speed < 0 ? -0.34 : 0.34)
     ankleRotation.premultiply(delta.setFromAxisAngle(tangent.set(0, 0, 1), roll - water * 0.29))
     const rise = height(a, anchor.x + 0.17, anchor.z) - height(a, anchor.x - 0.17, anchor.z)
     const tilt = height(a, anchor.x, anchor.z + 0.17) - height(a, anchor.x, anchor.z - 0.17)
@@ -221,7 +235,8 @@ export function makeLeg(model, ankle, fore, sole, x, z, aquatic = false) {
     ankleRotation.premultiply(delta.slerp(rotIdentity, 1 - weight * 0.78))
     marker.copy(sole).applyQuaternion(ankleRotation)
     goal.copy(pad).sub(marker)
-    goal.y = min(goal.y, hip.y - (aquatic ? 0.42 : 0.95))
+    goal.y = min(goal.y, hip.y - (compact ? 0.42 : 0.95))
     solve(upper, lower, ankle, fore)
+    return side * weight
   }
 }

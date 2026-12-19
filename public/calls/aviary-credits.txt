@@ -1,0 +1,21 @@
+Aviary sound recordings
+
+canopy.mp3
+Adapted from “Chaguaramal aves.ogg” by Wilfredo Rodríguez (Wilfredor).
+https://commons.wikimedia.org/wiki/File:Chaguaramal_aves.ogg
+Tropical forest birds near Chaguaramal, Venezuela. Trimmed, normalized,
+faded and converted from Vorbis to MP3. Original and this adaptation
+licensed under CC BY-SA 3.0.
+https://creativecommons.org/licenses/by-sa/3.0/
+
+flock.mp3
+Adapted from “Ara militaris - Military Macaw XC250486.mp3” by Niels Krabbe.
+https://commons.wikimedia.org/wiki/File:Ara_militaris_-_Military_Macaw_XC250486.mp3
+https://xeno-canto.org/250486
+Military macaws. Excerpted, high-pass filtered, faded and converted to
+mono MP3. Original and this adaptation licensed under CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/
+
+The recordings have their own licenses and are separate from the project’s
+MIT code. They provide an ambient soundscape rather than call identification.
+Wingbeats, vulture hisses and beak clicks are synthesized.

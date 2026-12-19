@@ -215,6 +215,7 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
     neckTurn = damp(neckTurn, glance, 5.2, dt)
     bank = damp(bank, clamp(a.speed * turn * 0.021, -0.182, 0.182), 6.4, dt)
     const push = clamp((a.acceleration ?? 0) / 12, -1, 1)
+    const ready = (a.prepare || 0) * still * (1 - folded)
     // A planted paw absorbs the impact on its own end of the body.
     // The diagonal trot lifts both girdles together. At gallop the spine
     // rounds as the hind feet gather, extending on the way into flight.
@@ -223,8 +224,21 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
     const rebound = motion * trot * 0.026 * cos(2 * step + 0.43)
     const foreDip = motion * (0.405 - g.frontLoad) * (0.074 + 0.076 * run)
     const hipDip = motion * (0.405 - g.rearLoad) * (0.059 + 0.072 * run)
-    const foreStride = rebound + foreDip - 0.059 * motion * run * cos(step - 0.98)
-    const hipStride = rebound + hipDip + 0.064 * motion * run * cos(step - 0.96)
+    // The hindquarter rises just before push-off. The shoulder follows
+    // the arriving paw, then compresses under the cat's weight.
+    const walk = motion * (1 - g.trot) * (1 - 0.62 * stalking)
+    const foreStride =
+      rebound +
+      foreDip -
+      0.059 * motion * run * cos(step - 0.98) -
+      0.013 * walk * sin(2 * step + 0.37) -
+      0.016 * ready
+    const hipStride =
+      rebound +
+      hipDip +
+      0.064 * motion * run * cos(step - 0.96) +
+      0.011 * walk * sin(2 * step - 0.39) -
+      0.025 * ready
     const front =
       -(tiger ? 0.41 : 0.469) * reclining +
       0.098 * launch -
@@ -251,13 +265,18 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
       0.061 * run +
       hipStride -
       0.029 * push
-    const sway = 0.009 * still * sin(t * 0.79)
+    const sway = 0.009 * still * sin(t * 0.79) + 0.023 * ready * rotate
     const spineBob = (front + back) * 0.43 + 0.054 * gather
     g.spineBob = spineBob
     Spine.position.y = spineY + spineBob
     Chest.scale.set(1, 1 + 0.009 * breath, 1 + 0.024 * breath)
     Chest.position.set(
-      chestRest.x - 0.058 * gather + 0.032 * reach + 0.065 * brace,
+      chestRest.x -
+        0.058 * gather +
+        0.032 * reach +
+        0.065 * brace +
+        0.028 * ready -
+        0.011 * walk * cos(2 * step + 0.46),
       chestRest.y + front - spineBob,
       g.foreSway + sway + 0.35 * bank
     )
@@ -273,8 +292,11 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
     // During a pounce, lead with the muzzle before curling the neck down.
     const tug =
       0.085 * chew * sin(eat * tau * 3.7) + 0.078 * brace * sin(eat * 42) * smooth(cos(eat * 16) + 0.4)
+    const scent = walk * (1 - tension) * smooth((cos(scan * 1.46 + 1.31) - 0.72) * 3.6)
     const sniff =
-      0.061 * sin(2.1 * t) * still + 0.044 * sin(t * 6.5) * still * smooth((cos(0.92 * t) - 0.6) * 3)
+      0.061 * sin(2.1 * t) * still +
+      0.044 * sin(t * 6.5) * still * smooth((cos(0.92 * t) - 0.6) * 3) -
+      scent * (0.078 + 0.014 * sin(t * 11.3))
     Neck.position.z = neckRest.z
     Neck.position.x =
       neckRest.x + 0.093 * launch + 0.034 * stalking + 0.257 * reach + 0.055 * tension + tug * 0.38
@@ -286,6 +308,7 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
       -0.33 * reclining -
       0.075 * reclining * sigh +
       0.089 * launch -
+      0.108 * scent -
       0.115 * stalking +
       0.56 * slope -
       0.674 * reach -

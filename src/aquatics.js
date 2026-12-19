@@ -7,6 +7,7 @@ import { crocodilians, sculptCrocodilian, maleFeatures } from './crocodilians.js
 import { templates } from './exhibits.js'
 import { crocodileSteps } from './crocodileIK.js'
 import { ground, damp, smooth } from './simulation.js'
+import { cruiseEffort } from './swim.js'
 
 const { sin, cos, PI, abs, min, max } = Math
 const TAU = PI * 2
@@ -391,9 +392,24 @@ function sharkSwim(bones, hammer, feedPoint) {
     lock = 0,
     trim = 0,
     aim = 0
+  // Sample the turn and the ascent as they travel along the animal.
+  // A joint receives the previous joint's orientation after moving one
+  // joint spacing, at any swimming speed. Store curvature in rad/m.
+  const span = abs(tail[1].position.x) * (hammer ? 1 : 1.08)
   const arc = new Float32Array(10)
   const climb = new Float32Array(10)
   const gillBase = GillR.position.z
+  function transport(distance, curve, pitch) {
+    const steps = Math.ceil(distance / span)
+    if (!steps) return
+    const mix = distance / (steps * span)
+    for (let n = 0; n < steps; n++) {
+      for (let i = arc.length - 1; i >= 0; i--) {
+        arc[i] += ((i ? arc[i - 1] : curve) - arc[i]) * mix
+        climb[i] += ((i ? climb[i - 1] : pitch) - climb[i]) * mix
+      }
+    }
+  }
   return (dt, a) => {
     const { time: t, speed, turn, bite, eat, pitch = 0, acceleration = 0, gaze = 0, meal } = a
     if (t < lastTime) {
@@ -403,7 +419,9 @@ function sharkSwim(bones, hammer, feedPoint) {
     }
     const elapsed = max(dt, t - lastTime)
     lastTime = t
-    const strike = meal?.live ? meal.strike : 0
+    const velocity = abs(speed)
+    const moving = smooth(velocity / 1.25)
+    const strike = meal?.live ? meal.strike || 0 : 0
     const feeding = meal?.stage === 'eat'
     // Approach with the jaw at prey depth. Shifting the body pitch before
     // contact avoids pitching the head through the fish as the shark rises.
@@ -423,53 +441,63 @@ function sharkSwim(bones, hammer, feedPoint) {
     // The hammerhead periodically glides banked, using its large dorsal
     // fin for lift. Level the cephalofoil when homing on a target.
     const roll =
-      hammer && !meal ? Math.tanh(2.25 * sin(t * 0.216 + 0.36 * sin(t * 0.13))) * smooth((t - 1.5) / 3.6) : 0
-    dorsum = damp(dorsum, roll * (1 - smooth(abs(turn) / 0.49)), meal ? 2.25 : 0.7, dt)
+      hammer && !meal
+        ? moving * Math.tanh(2.25 * sin(t * 0.216 + 0.36 * sin(t * 0.13))) * smooth((t - 1.5) / 3.6)
+        : 0
+    dorsum = damp(dorsum, roll * (1 - smooth(abs(turn) / 0.37)), meal ? 1.74 : 0.68, dt)
     power = damp(power, clamp(acceleration * 0.19 + abs(turn) * 0.34 + strike * 0.7, 0, 1), 5.6, dt)
-    const surge = smooth(0.5 + 0.5 * cos(0.81 * t + 0.74 * sin(0.64 * t)))
+    const surge = smooth(cruiseEffort(t))
     const shake = meal?.live
       ? sin(38 * eat + 2.1 * cos(12 * eat)) * smooth((eat - 0.054) * 14) * (1 - smooth((eat - 0.39) * 3.6))
       : 0
     const activity = min(1, abs(speed) / (hammer ? 4.75 : 5.6))
     // Let momentum carry a descending or decelerating animal between beats.
     const coast =
-      clamp(
-        0.3 - 0.84 * acceleration - 1.4 * pitch - 0.4 * power + 0.27 * cos(t * 0.99 + 0.4 * sin(0.68 * t)),
-        0,
-        1
-      ) *
-      (1 - activity)
-    amplitude = damp(
-      amplitude,
-      (1 - 0.72 * coast) * (0.79 + activity * 0.52) + 0.39 * power + 0.12 * surge,
-      4,
-      dt
-    )
-    phase += elapsed * (1.55 + (hammer ? 1.17 : 0.94) * abs(speed) + 1.08 * power) * (1 - 0.31 * coast)
+      clamp(0.59 * (1 - surge) - 0.6 * acceleration - 0.95 * pitch - 0.46 * power, 0, 1) * (1 - activity)
+    const drive = (0.82 + activity * 0.51 + 0.125 * surge) * (1 - 0.7 * coast) + 0.28 * power
+    amplitude = damp(amplitude, drive * moving, 3.7, dt)
+    // Do not freeze a bent tail at the end of a group of beats. Thrust
+    // eases out first, then the beat frequency falls as the animal glides.
+    const beat = (1.54 + (hammer ? 1.08 : 0.92) * velocity + 0.68 * power) * (1 - 0.32 * coast)
+    phase += elapsed * beat * moving
     // Bank into the turn. Lateral acceleration is forward speed times
     // angular velocity, so a slow turn produces a shallow lean.
-    const lateral = turn * abs(speed)
-    const desiredBank = Math.atan2(lateral, hammer ? 4.65 : 4.92) + 0.065 * gaze
-    bank = damp(bank, clamp(desiredBank, -0.64, 0.64), 3.3, dt)
-    flex = damp(flex, turn, 5.7, dt)
-    const glide = sin(phase) * (hammer ? 0.057 : 0.037) * amplitude
+    const lateral = turn * velocity
+    const desiredBank = Math.atan2(lateral, hammer ? 4.06 : 4.15) + 0.048 * gaze * moving
+    const bankTarget = clamp(desiredBank, -0.62, 0.62) * (1 - 0.72 * lock)
+    bank += clamp(damp(bank, bankTarget, 3.05, dt) - bank, -1.25 * dt, 1.25 * dt)
+    flex = damp(flex, turn * moving, 5.7, dt)
+    const curve = clamp(flex / max(1.21, velocity), -0.375, 0.375)
+    if (elapsed > 0.3) {
+      // The camera returned after several seconds of background motion.
+      arc.fill(curve)
+      climb.fill(pitch)
+    } else transport(velocity * elapsed, curve, pitch)
+    const glide = sin(phase) * (hammer ? 0.052 : 0.034) * amplitude
     const swallow = sin(PI * eat)
-    const sweep = hammer ? 0.083 * sin(0.68 * phase - 0.73) * (1 - lock) * (1 - smooth(abs(turn))) : 0
-    const pitchTarget = pitch + 0.022 * cos(t * 0.82) + 0.044 * swallow
+    const sweep = hammer
+      ? 0.067 * sin(0.68 * phase - 0.73) * (1 - lock) * (1 - smooth(abs(turn))) * moving
+      : 0
+    const pitchTarget = pitch + 0.018 * cos(t * 0.82) + 0.044 * swallow
     const free = 1 - lock
     const target = lock * aim * (hammer ? 1.12 : 1)
+    // Apply roll around the animal's inclined long axis. Rolling in
+    // world space would swing the nose sideways every time it pitched up.
+    const lean = bank * (1 - abs(dorsum)) + dorsum * 0.886 + 0.018 * sin(phase * 0.57) + 0.044 * shake
     Body.rotation.set(
-      bank * (1 - 0.74 * lock) * (1 - abs(dorsum)) +
-        dorsum * 0.89 +
-        0.026 * sin(phase * 0.57) +
-        0.054 * shake,
-      (glide + 0.13 * flex) * free - 0.44 * target,
+      lean,
+      (glide - 0.21 * curve) * free - 0.44 * target,
       pitchTarget + (trim - pitchTarget) * lock,
-      'YXZ'
+      'YZX'
     )
-    Chest.rotation.y = (-0.68 * glide - 0.16 * flex - 0.036 * gaze) * free - 0.395 * target + 0.034 * shake
-    Neck.rotation.y =
-      sweep + 0.112 * shake - (0.14 * flex + 0.39 * glide + 0.087 * gaze) * free - 0.77 * target
+    const cosBank = cos(lean),
+      sinBank = sin(lean)
+    const chestBend = (0.54 * curve + 0.024 * gaze * moving) * free + 0.395 * target
+    const neckBend = (0.64 * curve + 0.052 * gaze * moving) * free + 0.77 * target
+    Chest.rotation.y = -0.68 * glide * free - chestBend * cosBank + 0.034 * shake
+    Chest.rotation.z = chestBend * sinBank
+    Neck.rotation.y = sweep + 0.112 * shake - 0.39 * glide * free - neckBend * cosBank
+    Neck.rotation.z = neckBend * sinBank
     // Clamp once at contact, then compress the throat in two smaller pulses.
     const grip = feeding ? smooth(11 * eat) * (1 - smooth((eat - 0.43) * 4)) : 0
     const gulp = grip * (0.5 + 0.5 * cos(PI * eat * 8))
@@ -498,20 +526,22 @@ function sharkSwim(bones, hammer, feedPoint) {
     // local joint angles. The previous beat travels aft under a new turn.
     let previousYaw = 0
     let previousPitch = pitch
-    const stroke = min(1.28, amplitude) * (1 - 0.22 * abs(flex))
+    const stroke = min(1.21, amplitude) * (1 - 0.24 * abs(flex))
     for (let i = 0; i < tail.length; i++) {
       const f = (i + 1) / tail.length
-      const rate = 7 + abs(speed) * 3
-      arc[i] = damp(arc[i], i ? arc[i - 1] : turn, rate, dt)
-      climb[i] = damp(climb[i], i ? climb[i - 1] : pitch, rate, dt)
       // The white keeps a stiffer trunk. The hammer starts its stroke
       // further forward. Both unload the fin just after the tail reverses.
       const envelope = hammer ? 0.59 * f ** 1.22 : 0.68 * f ** 1.74
       const lag = f * (hammer ? 3.27 : 2.64)
       const heading =
         stroke * (envelope * sin(phase - lag) - 0.265 * smooth((f - 0.77) / 0.23) * sin(phase - lag - 0.19))
-      tail[i].rotation.y = heading - previousYaw - (hammer ? 0.106 : 0.091) * arc[i] * (1 - f * 0.32)
-      tail[i].rotation.z = (climb[i] - previousPitch) * 0.86 + 0.006 * sin(phase * 0.56 - i * 0.35)
+      // Aft bones point along -X. Their positive local yaw therefore
+      // brings the tail *inside* a positive turn, onto the previous path.
+      // Undo the bank when translating that path into local yaw and pitch.
+      const bend = span * arc[i] * (i ? 0.96 : 0.68)
+      const rise = (climb[i] - previousPitch) * 0.88
+      tail[i].rotation.y = heading - previousYaw + bend * cosBank + rise * sinBank
+      tail[i].rotation.z = rise * cosBank - bend * sinBank
       previousYaw = heading
       previousPitch = climb[i]
     }

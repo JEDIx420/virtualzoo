@@ -39,9 +39,11 @@ export default {
 }
 ```
 
-The order of `exhibits` sets the boardwalk, signs and map. Repeat a template for a separate enclosure. Keys are generated automatically or you can supply a unique `key`. Set `enabled: false` to hide a stop. Keep at least one enabled.
+The order of `exhibits` sets the arrow-key order, exhibit numbers and section order. Repeat a template for a separate enclosure. Keys are generated automatically or you can supply a unique `key`. Set `enabled: false` to hide a stop. Keep at least one enabled.
 
-The map groups each stop by its template. The section buttons follow the order in which the sections first appear. Unique templates use the coordinates in [src/park.js](src/park.js). The dashed walking route is specific to the original ten-stop order and disappears on other routes. Repeating a template switches the pins to separate positions in trail order. To design a different park, replace `public/park-map.webp`, update the centres in `src/park.js` in the 1672 × 941 reference space and adapt the path in `index.html`. Check the phone view as well as the desktop view.
+The complete 19-template collection uses the illustrated park and its junctions. Reordering the list keeps each species at its physical site. A subset or repeated template gets a generated loop and a plain route map. Both maps draw the same paths that visitors follow in 3D.
+
+For a different park, edit the sites and curves in [src/trails.js](src/trails.js) and direction labels in [src/boardwalk.js](src/boardwalk.js). Coordinates are metres east and south from the anaconda window. Each viewing window faces south. The standard illustrated extent is 412 × 330 metres. Replace `public/park-atlas.webp` with matching overhead artwork. Use the desktop and phone checks below to check that labels and map pins stay accessible.
 
 - `name`, `latin` and `place` label the animal, scientific name and habitat. `play` sets the word or phrase after “Play as”.
 - `notes` replaces the field guide entry with a nonempty array of short strings. When adding a different species, change `latin` to disable the template’s facts and recorded calls.
@@ -63,6 +65,12 @@ Each template supplies its habitat, movement, hunting or feeding behaviour and m
 | `gharial` | Gharial | Fish | Live fish |
 | `mugger` | Mugger crocodile | Fish, Chicken, Mutton | Live fish, Live chicken |
 | `alligator` | American alligator | Fish, Chicken, Mutton | Live fish, Live chicken |
+| `grizzly`, `brownBear`, `blackBear` | Grizzly, Eurasian brown, American black bear | Fish, Apples | None |
+| `aviary`, `vultures` | Tropical aviary, Vulture heights | None | None |
+| `anaconda`, `reticulated`, `rockpython` | Green anaconda, reticulated python, Indian rock python | Rabbit, Rat | Live rabbit, Live rat |
+| `cobra` | King cobra | Snake | Live snake |
+
+The aviaries use observation points and the snakes use custom feeding rigs. For GLB imports use a walking or swimming template.
 
 ## Bring your own animated animal
 

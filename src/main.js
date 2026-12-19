@@ -1,4 +1,9 @@
 import * as T from 'three'
+import { createBear } from './bears.js'
+import { createSnake } from './snakes.js'
+import { createAviary, aviaryViews } from './aviary.js'
+import { planTrails } from './trails.js'
+import { climate } from './climate.js'
 import { createCustomAnimal } from './customAnimal.js'
 import { createGroup } from './groups.js'
 import { createPreyDisplay } from './prey.js'
@@ -10,13 +15,11 @@ import { createMegafauna } from './megafauna.js'
 import {
   habitats,
   extent,
-  trail,
   newAnimal,
   startLife,
   clamp,
   damp,
   angle,
-  nearest,
   ground,
   toss,
   act,
@@ -31,6 +34,18 @@ const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(47, 1, 0.045, 106)
 const animals = habitats.map(newAnimal),
   rigs = []
+const park = planTrails(habitats)
+function position() {
+  const site = park.stops[index]
+  return { x: site.x + visitor.x - site.h.x, z: site.z + visitor.z, yaw: visitor.yaw }
+}
+function poseRoot(rig, a) {
+  if (a.h.aviary || a.h.snake) rig.root.position.set(a.h.x, 0, 0)
+  else {
+    rig.root.position.set(a.h.x + a.x, a.y, a.z)
+    rig.root.rotation.y = -a.yaw
+  }
+}
 let displayPrey
 const $ = (s) => document.getElementById(s)
 let renderer,
@@ -59,7 +74,16 @@ async function load(i) {
       : h.id === 'lion' || h.id === 'tiger'
         ? createCat
         : createMegafauna
-  const rig = h.model ? await createCustomAnimal(h) : await create(h.id, h.variant)
+  const rig = h.model
+    ? await createCustomAnimal(h)
+    : h.aviary
+      ? createAviary(h)
+      : h.snake
+        ? createSnake(h)
+        : h.bear
+          ? await createBear(h)
+          : await create(h.id, h.variant)
+  await rig.ready
   if (h.ocean) immerseShark(rig.root)
   if (!rig.contacts) {
     rig.contacts = []
@@ -72,10 +96,11 @@ async function load(i) {
   a.hunters = rig.group.members
   rig.update(0, a)
   rig.group.update(0, a)
-  rig.root.position.set(h.x + a.x, a.y, a.z)
-  rig.root.rotation.y = -a.yaw
+  poseRoot(rig, a)
   rigs[i] = rig
-  scene.add(rig.root, rig.group.root)
+  rig.anchor = new T.Group()
+  rig.anchor.add(rig.root, rig.group.root)
+  scene.add(rig.anchor)
 }
 function report(e) {
   console.error(e)
@@ -121,9 +146,13 @@ function jump(i) {
   }
   zoom = 1
   select(i)
+  if (h.aviary) changeCamera(0)
 }
 function switchMode() {
   if (!rigs[index]) return
+  const h = habitats[index]
+  if (h.aviary) return changeCamera()
+  if (h.snake) return changeCamera(mode ? 0 : 2)
   playing = !playing
   zoom = 1
   tracking = true
@@ -149,7 +178,30 @@ function changeCamera(choice) {
   mode = Number.isInteger(choice) ? choice : (mode + 1) % 5
   zoom = 1
   tracking = true
+  if (habitats[index].aviary) visitor.station = true
   resetFocus()
+  const h = habitats[index]
+  if (h.aviary) {
+    const {
+      eye: [x, y, z],
+      target: [tx, ty, tz],
+    } = aviaryViews[mode]
+    Object.assign(visitor, {
+      station: true,
+      x: h.x + x,
+      z,
+      yaw: atan2(tx - x, z - tz),
+      pitch: atan2(ty - y, hypot(tx - x, tz - z)),
+    })
+    tracking = false
+    zoom = mode === 4 ? 1 : 0.76
+    return
+  }
+  if (h.snake) {
+    azimuth = [0, 0.46, 1.16, 1.4, 1.58][mode]
+    elevation = [0, 0.35, 0.22, 0.53, 1.46][mode]
+    return
+  }
   if (mode === 1) azimuth = animals[index].yaw + PI - 0.32
   if (mode === 2) azimuth = animals[index].yaw + 0.98
   if (mode === 3) azimuth = 0.285
@@ -157,7 +209,7 @@ function changeCamera(choice) {
 }
 function look(dx, dy) {
   tracking = false
-  if (playing || mode) {
+  if ((playing || mode) && !habitats[index].aviary) {
     azimuth += dx * 0.006
     elevation = clamp(elevation + dy * 0.006, animals[index].h.ocean ? -0.78 : 0.07, 1.5)
   } else {
@@ -167,7 +219,14 @@ function look(dx, dy) {
 }
 function feed(food) {
   const a = animals[index]
+  if (a.h.aviary) return
+  if (!playing && !mode && (Math.abs(visitor.x - a.h.x) > 11 || Math.abs(visitor.z - 3) > 4)) jump(index)
   if (toss(a, food)) {
+    if (a.h.snake) {
+      changeCamera(2)
+      ui.toast(food + (a.meal.live ? ' released' : ' offered'))
+      return
+    }
     tracking = true
     ui.toast(a.meal.live ? food + ' released' : 'Keeper throwing ' + food.toLowerCase())
     const narrowHunt = a.meal.live && camera.aspect < 0.82
@@ -183,16 +242,32 @@ function feed(food) {
 }
 function walk(dt, drive, side, run) {
   const v = visitor
-  if (mode && (drive || side)) changeCamera(0)
+  if (!drive && !side) return
+  if (mode || (habitats[index].aviary && v.station)) {
+    mode = 0
+    zoom = 1
+    v.station = false
+    ui.view(mode)
+  }
   const len = hypot(drive, side),
     d = (dt * (run ? 7.3 : 4.3)) / max(1, len)
-  v.x = clamp(v.x + (drive * sin(v.yaw) + side * cos(v.yaw)) * d, trail.left, trail.right)
-  v.z = clamp(v.z + (-drive * cos(v.yaw) + side * sin(v.yaw)) * d, trail.near, trail.far)
+  const p = position()
+  const [x, z] = park.constrain(
+    p.x + (drive * sin(v.yaw) + side * cos(v.yaw)) * d,
+    p.z + (-drive * cos(v.yaw) + side * sin(v.yaw)) * d
+  )
+  const next = park.nearest(x, z),
+    site = park.stops[next]
+  v.x = site.h.x + x - site.x
+  v.z = z - site.z
+  if (next !== index) {
+    v.station = false
+    select(next)
+  }
   if (len > 0.1) {
     v.walk += dt * len * (run ? 13 : 9)
     tracking = false
   }
-  if (nearest(v.x) !== index) select(nearest(v.x))
 }
 // One prey and one feeding rig, regardless of which animal won. Preserve
 // the enclosure clock so prey motion does not jump to a companion's idle phase.
@@ -264,11 +339,11 @@ function view(dt) {
   const a = huntSubject(animals[index]),
     h = a.h,
     v = visitor
-  const hunting = a.meal?.live && a.meal.stage === 'hunt' && tracking
+  const hunting = !h.snake && a.meal?.live && a.meal.stage === 'hunt' && tracking
   const fov = clamp(48 + max(0, 1.4 - camera.aspect) * 29, 46, 80)
   lens = damp(
     lens,
-    playing || mode
+    (playing || mode) && !h.aviary
       ? mode === 3
         ? fov + 12
         : mode === 4
@@ -278,7 +353,7 @@ function view(dt) {
     15,
     dt
   )
-  if (!playing && !mode) {
+  if (!playing && (!mode || h.aviary)) {
     camera.fov = lens
     camera.updateProjectionMatrix()
     if (tracking) {
@@ -300,6 +375,33 @@ function view(dt) {
     }
     camera.position.set(v.x, 1.96 + 0.029 * sin(v.walk), v.z)
     camera.rotation.set(v.pitch, -v.yaw, 0, 'YXZ')
+    return
+  }
+  if (h.snake) {
+    const cobra = h.id === 'cobra'
+    const close = mode === 2
+    const target = cameraTarget.set(
+      h.x + a.x * (close ? 0.87 : 0.43),
+      close ? a.y * 0.75 + 0.14 : cobra ? 0.78 : 0.36,
+      a.z * (close ? 0.8 : 0.3) - 5.7 * (close ? 0.2 : 0.7)
+    )
+    const gap = close && a.meal?.stage === 'hunt' ? max(0, a.meal.x - a.x) : 0
+    target.x += min(1.91, gap * 0.53)
+    if (gap) target.y += 0.12 * (a.meal.y - target.y)
+    focus.lerp(target, 1 - Math.exp(-dt * 4.8))
+    const d =
+      [0, 4.6, cobra ? 3.55 : 3.05, 7.5, 6.6][mode] *
+      zoom *
+      (1 + 0.22 * max(0, gap - 1)) *
+      max(1, 0.86 / camera.aspect)
+    camera.position.set(
+      focus.x + d * cos(azimuth) * cos(elevation),
+      focus.y + d * sin(elevation),
+      min(-0.64, focus.z + d * sin(azimuth) * cos(elevation))
+    )
+    camera.lookAt(focus)
+    camera.fov = lens
+    camera.updateProjectionMatrix()
     return
   }
   if (mode === 1 && tracking) {
@@ -438,6 +540,7 @@ function frame(ms) {
   const dt = elapsed,
     k = motion.keys
   time += dt
+  climate.advance(dt)
   const drive = clamp(motion.dy + (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), -1, 1)
   const side = clamp(
     motion.dx + (k.KeyD || (playing && k.ArrowRight) ? 1 : 0) - (k.KeyA || (playing && k.ArrowLeft) ? 1 : 0),
@@ -446,14 +549,17 @@ function frame(ms) {
   )
   const run = motion.sprint || k.ShiftLeft || k.ShiftRight
   if (!playing) walk(dt, drive, side, run)
+  const site = park.stops[index],
+    p = position()
   for (const [i, a] of animals.entries()) {
     const active = i === index,
       rig = rigs[i]
     if (!rig) continue
     rig.group.root.visible = rig.root.visible =
-      active || (Math.abs(a.h.x - visitor.x) < 37 && !playing && !mode)
+      active || (!playing && !mode && hypot(park.stops[i].x - p.x, park.stops[i].z - 6 - p.z) < 32)
+    rig.anchor.position.set(site.h.x - site.x + park.stops[i].x - a.h.x, 0, park.stops[i].z - site.z)
     // Keep AI and meals running throughout the park. Only solve poses for visible rigs.
-    rig.root.position.set(a.h.x + a.x, a.y, a.z)
+    poseRoot(rig, a)
     const n = Math.ceil(dt / 0.025),
       count = a.meals
     for (let j = 0; j < n; j++) {
@@ -468,17 +574,24 @@ function frame(ms) {
       )
       const winner = a.meal?.winner
       const actor = winner ? { ...a, meal: null, roll: 0, eat: 0, bite: 0 } : a
-      if (rig.root.visible) rig.update(dt / n, active ? ui.pose(actor) : actor)
+      if (rig.root.visible) {
+        if (a.h.aviary || a.h.snake) {
+          if (j === n - 1) rig.update(dt, a)
+        } else rig.update(dt / n, active ? ui.pose(actor) : actor)
+      }
       rig.group.update(dt / n, a, rig.root.visible)
     }
     if (active && count !== a.meals) ui.toast('Meal finished')
-    rig.root.position.set(a.h.x + a.x, a.y, a.z)
-    rig.root.rotation.y = -a.yaw
+    poseRoot(rig, a)
   }
   const a = animals[index]
   displayMeal(a, rigs[index])
   const winner = a.meal?.winner
-  displayPrey(subject(a, winner), winner?.rig || rigs[index], $('blood').checked)
+  displayPrey(
+    a.h.snake ? { ...a, meal: null } : subject(a, winner),
+    winner?.rig || rigs[index],
+    $('blood').checked
+  )
   if (a.meal?.live && a.meal.stage === 'eat' && !a.meal.announced) {
     a.meal.announced = true
     if (a.hunters.length) {
@@ -494,8 +607,9 @@ function frame(ms) {
       ui.toast(name + ' caught the ' + a.meal.food.replace('Live ', '').toLowerCase())
     }
   }
-  world.update(index, playing || mode ? a.h.x : visitor.x, a, time, playing || mode !== 0, animals, rigs)
   view(elapsed)
+  const inside = playing || (!a.h.aviary && mode !== 0)
+  world.update(index, inside ? a.h.x : visitor.x, a, time, inside, animals, rigs, visitor.z, camera)
   ui.tick(a, label(a), playing, !!rigs[index], visitor.yaw, !playing && hypot(side, drive) > 0.1, camera)
   renderer.render(scene, camera)
   if (!slow && time > 2 && time < 12 && elapsed > 0.07 && ++poorFrames > 14) {
@@ -515,6 +629,13 @@ async function init() {
   addEventListener('resize', resize)
   ui = interfaceFor({
     motion,
+    position,
+    rig: () => rigs[index],
+    station: () => visitor?.station,
+    trailDistance: () =>
+      playing || mode || (habitats[index].aviary && visitor.z < 1)
+        ? 0
+        : hypot(visitor.x - habitats[index].x, visitor.z - 3.15),
     jump,
     switchMode,
     changeCamera,
@@ -531,13 +652,13 @@ async function init() {
     progress(4 + Math.floor((++done * 56) / (habitats.length + 2)), 'Loading habitats and wildlife')
   await Promise.all([
     ui.ready,
-    buildWorld(scene).then((w) => {
+    buildWorld(scene, park).then((w) => {
       world = w
       loaded()
     }),
     createPreyDisplay(
       scene,
-      habitats.flatMap((h) => h.live || [])
+      habitats.flatMap((h) => (h.snake ? [] : h.live || []))
     ).then((show) => {
       displayPrey = show
       loaded()
@@ -578,6 +699,16 @@ async function init() {
       a.z + range
     )
     camera.lookAt(h.x + a.x + lead, a.y + h.height - (h.ocean ? 0.32 : h.wet ? 0.34 : 0.12), a.z)
+    if (h.aviary) {
+      const { eye, target } = aviaryViews[0]
+      camera.position.set(h.x + eye[0] + 0.43, eye[1] + 0.3, -1.58)
+      camera.lookAt(h.x + target[0], target[1], target[2])
+    }
+    if (h.snake) {
+      const cobra = h.id === 'cobra'
+      camera.position.set(h.x + (cobra ? 1.13 : 1.9), 1.3, -2.62)
+      camera.lookAt(h.x - 0.2, cobra ? 0.93 : 0.3, -5.84)
+    }
     renderer.render(scene, camera)
     ui.thumbnail(i, renderer.domElement)
     // The portrait is a posed field-guide shot. Start each resident once
@@ -604,8 +735,20 @@ async function init() {
   jump(0)
   progress(100, 'Ready to explore')
   await repaint()
-  frame(0)
   const loading = $('loading')
+  const enter = $('continue')
+  enter.hidden = false
+  loading.classList.add('ready')
+  enter.focus({ preventScroll: true })
+  await new Promise(
+    (resolve) =>
+      (enter.onclick = () => {
+        enter.disabled = true
+        ui.startSound()
+        resolve()
+      })
+  )
+  frame(0)
   loading.classList.add('complete')
   await Promise.allSettled(loading.getAnimations().map((animation) => animation.finished))
   loading.hidden = true

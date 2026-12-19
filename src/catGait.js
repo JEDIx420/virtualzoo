@@ -50,7 +50,7 @@ function makeLeg(bones, fore, side) {
     // Keep the phases unwrapped so each leg only shifts by a fraction of
     // a cycle. Limit the rate of that shift during a sudden acceleration.
     const sameSide = side < 0 ? 0.5 : 0
-    const walk = sameSide + (fore ? 0 : 0.224 - 0.06 * g.prowl)
+    const walk = sameSide + (fore ? 0 : 0.224 - 0.06 * g.prowl + 0.017 * g.rhythm)
     const diagonal = sameSide + (fore ? 0 : 0.5)
     const gallop = fore ? (side < 0 ? 0.937 : 0.048) : side < 0 ? 0.55 : 0.443
     const target = walk + (diagonal - walk) * trot + (gallop - diagonal) * run
@@ -78,11 +78,12 @@ function makeLeg(bones, fore, side) {
     const turnOut = abs(angle(yaw - pyaw))
     const overdue = outside > 0.52 || turnOut > 0.75
     const withinSwing = phaseNow > stance && phaseNow < 0.94
-    if (
-      !lifting &&
-      pace > 0.035 &&
-      (crossed || overdue || (withinSwing && outside > 0.155 && stanceT > 0.09))
-    ) {
+    // Once momentum dies away, replace the most extended paw first.
+    // A second paw must wait for it to take weight before it can lift.
+    const gather = g.settle && outside > 0.152
+    const step = pace > 0.035 && (crossed || overdue || (withinSwing && outside > 0.155 && stanceT > 0.09))
+    if (!lifting && (step || gather)) {
+      g.settle = false
       liftX = px
       liftZ = pz
       liftYaw = pyaw
@@ -97,7 +98,7 @@ function makeLeg(bones, fore, side) {
       const swingSeconds = (1 - stance) / rate
       const nominal = (phaseNow - stance) / (1 - stance)
       const correction = phaseNow > stance ? clamp((nominal - air) * 2.6, -0.21, 0.43) : 0
-      const frequency = pace < 0.1 ? 4.5 : (1 + correction) / swingSeconds
+      const frequency = pace < 0.1 ? 3.45 : (1 + correction) / swingSeconds
       air = min(1, air + dt * clamp(frequency, 1.35, 6))
       const ahead = (1 - air) / frequency + stance / (2 * rate)
       const theta = turn * ahead
@@ -143,9 +144,9 @@ function makeLeg(bones, fore, side) {
       ? 0
       : smooth((stanceT * rate) / 0.105) * (1 - smooth((phaseNow - stance + 0.145) / 0.145))
     weight = damp(weight, impact, 21, dt)
-    const lift = (0.084 + 0.044 * trot + 0.094 * run) * (1 - 0.35 * g.prowl)
+    const lift = (0.082 + 0.046 * trot + 0.094 * run) * (1 - 0.35 * g.prowl + 0.08 * g.rhythm)
     const elevation = lift * rising * (0.41 + 0.59 * motion)
-    const toe = lifting ? (-0.44 * sin(circle * air) - 0.115) * sin(PI * air) : 0
+    const toe = lifting ? (-0.52 * sin(circle * air) - 0.136) * sin(PI * air) : 0
     // Resting cats extend the forepaws and tuck the hind toes.
     fold = smooth(((a.rest || 0) - (fore ? 0.11 : 0.04) - side * 0.038) / 0.84)
     adjust = sin(PI * fold) ** 2
@@ -180,6 +181,7 @@ function makeLeg(bones, fore, side) {
     contact.load = (1 - rising) * (1 - adjust)
     contact.weight = weight
     contact.reach = paw.position.x - base.x
+    contact.extended = outside
   }
   function solve(g, body) {
     const { spineBob, motion, run } = g
@@ -187,14 +189,14 @@ function makeLeg(bones, fore, side) {
     const stride = paw.position.x - base.x
     // The scapula rides over the ribcage as the paw advances. As weight
     // transfers, lift the shoulder ridge above the loaded foreleg.
-    const lift = motion * ((fore ? 0.038 : 0.017) * (weight - 0.5) + 0.024 * rising)
+    const lift = motion * ((fore ? 0.047 : 0.018) * (weight - 0.5) + 0.029 * rising)
     upper.position.set(
-      base.x + clamp(stride * (fore ? 0.36 : 0.25), -0.205, 0.205) + (fore ? 0.093 : 0) * fold,
+      base.x + clamp(stride * (fore ? 0.42 : 0.28), -0.205, 0.205) + (fore ? 0.093 : 0) * fold,
       base.y + body - spineBob + lift + (fore ? 0.036 : 0.025) * fold,
       base.z + 0.22 * (paw.position.z - base.z) + (fore ? g.foreSway : g.hindSway) * 0.55
     )
     const flexion = clamp(
-      (fore ? 0.15 : 0.39) + stride * 0.78 + rising * (fore ? -0.66 - run * 0.17 : 0.49),
+      (fore ? 0.15 : 0.39) + stride * 0.78 + rising * (fore ? -0.78 - run * 0.13 : 0.43),
       -0.94,
       1.2
     )
@@ -262,14 +264,24 @@ export function gait(bones) {
       const stalking = a.meal?.live && a.meal.stalk && !a.eat && !a.rest
       g.prowl = blend(g.prowl, stalking ? 1 - smooth((pace - 1.25) / 0.7) : 0, 6.6)
       g.stance = 0.644 + 0.071 * (1 - smooth(pace / 1.08)) + g.prowl * 0.052 - g.trot * 0.158 - g.run * 0.179
+      // Shorten the inside step through a turn. Vary cadence around the
+      // measured travel speed, leaving world-space support points fixed.
+      const slow = 1 - g.trot
+      g.rhythm = slow * (0.59 * sin(time * 1.53) + 0.41 * sin(time * 2.27 + 0.6))
       const stride = min(0.63 + 0.56 * pace, 1.27 + 0.4 * g.trot + 1.02 * g.run) * (1 - 0.086 * g.prowl)
-      g.rate = clamp(pace / stride, 0.51, 3.31)
+      const pivot = smooth(abs(turn) / 1.34)
+      g.rate = clamp((pace / stride) * (1 + 0.062 * g.rhythm + 0.14 * pivot * slow), 0.51, 3.31)
       g.phase = jump ? ((a.distance || 0) / stride) % 1 : (g.phase + g.rate * dt * smooth(pace / 0.072)) % 1
-      for (const leg of legs) leg.plan(a, dt, g)
+      const settling = !jump && pace < 0.035 && !a.meal && !a.rest && contacts.every((c) => c.planted)
+      const farthest = settling ? contacts.reduce((a, b) => (a.extended > b.extended ? a : b)) : null
+      for (const leg of legs) {
+        g.settle = farthest === leg.contact
+        leg.plan(a, dt, g)
+      }
       g.frontLoad = 0.5 * (fl.weight + fr.weight)
       g.rearLoad = 0.5 * (hl.weight + hr.weight)
-      g.foreSway = blend(g.foreSway, 0.043 * (fr.weight - fl.weight) * g.motion, 10)
-      g.hindSway = blend(g.hindSway, 0.037 * (hr.weight - hl.weight) * g.motion, 10)
+      g.foreSway = blend(g.foreSway, 0.053 * (fr.weight - fl.weight) * g.motion, 10)
+      g.hindSway = blend(g.hindSway, 0.042 * (hr.weight - hl.weight) * g.motion, 9)
       g.frontTwist = blend(g.frontTwist, 0.134 * (fr.reach - fl.reach) * g.motion, 13)
       g.rearTwist = blend(g.rearTwist, 0.11 * (hr.reach - hl.reach) * g.motion, 13)
       return g

@@ -101,6 +101,96 @@ const records = {
     view: 2,
     source: 'https://nationalzoo.si.edu/animals/american-alligator',
   },
+  grizzly: {
+    title: 'Shoulders built for digging',
+    notes: [
+      'Look for the hump just behind the neck. Powerful shoulder muscles and long claws help a grizzly dig up roots and bulbs.',
+      'Grizzlies belong to the brown bear species. In North America the name usually refers to bears that live inland.',
+      'In autumn, Yellowstone grizzlies seek out the seeds of whitebark pines. The bears need to store enough fat to see them through winter.',
+    ],
+    view: 2,
+    source: 'https://www.nps.gov/subjects/bears/brown-bears.htm',
+  },
+  brownBear: {
+    title: 'A winter under the roots',
+    notes: [
+      'A brown bear can dig a winter den under tree roots or into the side of a hill. A cave or a hollow tree can work just as well.',
+      'Inside the den its heartbeat can slow to about ten beats a minute. Some bears spend as long as six months there.',
+      'Watch the front paws as the bear walks. Like many bears, brown bears often turn their toes slightly inward.',
+    ],
+    view: 2,
+    source: 'https://animals.sandiegozoo.org/animals/brown-bear',
+  },
+  blackBear: {
+    title: 'A climber in many colours',
+    notes: [
+      'How would you recognise a cinnamon-coloured black bear? Look at the paws. The curved claws give the bear a grip on tree bark as it climbs.',
+      'Some American black bears have blond, blue-grey or even white coats. All belong to the same species.',
+      'In the Great Smoky Mountains, nuts and berries make up most of the menu. In Alaska’s Glacier Bay a bear may spend autumn catching salmon.',
+    ],
+    view: 2,
+    source: 'https://www.nps.gov/subjects/bears/black-bears.htm',
+  },
+  aviary: {
+    title: 'A call through the canopy',
+    notes: [
+      'Listen for the loud calls of the macaws. A screech can help a bird keep in touch with its flock through dense leaves, even during play.',
+      'Find the blue-and-gold macaw and look at its feet. A macaw can grip a nut in one foot and use its curved bill to crack the shell.',
+      'A flock may fly 24 kilometres in a day to find ripe fruit. On the way back, a macaw lowers its feet and tail and brakes with its wings to land.',
+    ],
+    view: 2,
+    source: 'https://animals.sandiegozoo.org/animals/macaw',
+  },
+  vultures: {
+    title: 'A flight on rising air',
+    notes: [
+      'Find the Andean condor with a white collar and a fleshy comb above its bill. The comb tells you this bird is male.',
+      'Watch the long feathers spread at the wingtips. They help the condor steer as it rides columns of rising warm air called thermals.',
+      'Listen for a hiss or a click. The condor lacks a syrinx, the organ that most birds use to sing.',
+    ],
+    view: 2,
+    source: 'https://animals.sandiegozoo.org/animals/andean-condor',
+  },
+  anaconda: {
+    title: 'An ambush at water level',
+    notes: [
+      'Look at the top of the head. The eyes and nostrils sit high enough for the anaconda to see and breathe with the rest of its body underwater.',
+      'The green anaconda is the world’s heaviest snake. Water supports its bulk and hides it from animals coming to the bank to drink.',
+      'An anaconda wraps its coils around prey. Stretchy ligaments between the jaw bones let it swallow a large meal whole.',
+    ],
+    view: 2,
+    source: 'https://animals.sandiegozoo.org/animals/anaconda',
+  },
+  reticulated: {
+    title: 'Diamonds in the undergrowth',
+    notes: [
+      'Follow the dark lines along the python’s back. They cross in a series of X shapes, forming a net of diamonds.',
+      'In the wetlands of Southeast Asia, the python can wait in water or under brush until prey comes within striking distance.',
+      'A hatchling has a special tool on its upper lip. This tiny egg tooth cuts through the shell from the inside.',
+    ],
+    view: 2,
+    source: 'https://animaldiversity.org/accounts/Python_reticulatus/',
+  },
+  rockpython: {
+    title: 'A shiver that warms the eggs',
+    notes: [
+      'A female Indian rock python curls around her eggs. By shivering in short bursts she generates just enough heat to warm the clutch.',
+      'The mother rarely leaves her eggs while they develop. After hatching, the young snakes soon fend for themselves.',
+      'Look for rectangular brown patches on a pale background. Compare them with the diamonds on the reticulated python next door.',
+    ],
+    view: 2,
+    source: 'https://animaldiversity.org/accounts/Python_molurus/',
+  },
+  cobra: {
+    title: 'The ribs behind the hood',
+    notes: [
+      'When a king cobra feels threatened, it spreads the ribs in its neck to form a hood. It can also rise with the hood folded to see over tall grass.',
+      'What does a king cobra hunt? Other snakes are on the menu, including other cobras.',
+      'A female piles leaves and twigs into a nest. As the leaves decay, they release heat that helps her eggs develop while she stands guard.',
+    ],
+    view: 2,
+    source: 'https://nationalzoo.si.edu/animals/king-cobra',
+  },
 }
 
 export function fieldRecord(h) {

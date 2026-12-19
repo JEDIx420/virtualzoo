@@ -479,7 +479,7 @@ export function plants(parent, h, i, data, batch, random) {
       plant(add, 'ginger', x, height(x, z) - 0.12, z, r, r * 1.19, r, rnd(0, tau), 0xdae49c)
     }
   }
-  if (i === 1) {
+  if (i === 1 && !h.bear) {
     data.geo.cane = new T.CylinderGeometry(0.059, 0.097, 8, 9)
     data.mats.cane = new T.MeshStandardMaterial({ map: data.textures.rough_wood_Diffuse, color: 0xcfea7a })
     for (const [cx, cz] of [
@@ -505,7 +505,7 @@ export function plants(parent, h, i, data, batch, random) {
       }
     }
   }
-  if (i === 2) {
+  if (i === 2 || h.bear) {
     for (const [x, z, r] of [
       [-11, -31.6, 4.9],
       [-18.6, -29, 3.64],

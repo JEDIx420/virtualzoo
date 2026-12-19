@@ -2,15 +2,17 @@
 
 [Walk through the zoo](https://jedix420.github.io/virtualzoo/) · [Build your own zoo](CUSTOMIZE.md) · [MIT license](LICENSE)
 
-The boardwalk starts with **Crocodilians**. Meet the saltwater crocodile, gharial, mugger crocodile and American alligator before visiting **Big cats** (Bengal tiger and African lion), **Giants** (African elephant and hippopotamus) and the **Aquarium** (great white and great hammerhead).
+Choose **Continue** once the 19 habitats finish loading. This starts the wildlife sounds and an original tropical score. Use the speaker to mute everything. The on-screen clock or **?** opens the time, weather and music controls. A full day takes about seven minutes, with sun, clouds, showers and mist. Choose a fixed time of day and weather independently or use **Cycle**.
 
-Press **M** or choose **Zoo map**. Select a section to see its habitat names. Tap an animal portrait to go there, or choose **You are here** to find the current habitat. The painted route shows the order of the viewing windows. The playable boardwalk runs in a straight line. You can feed from the path or control the lead animal in each habitat.
+Start at the saltwater crocodiles. The route links **Crocodilians**, **Big cats**, **Giants**, **Aquarium**, **Bears**, **Aviaries** and **Snakes**. Follow the direction signs at the junctions. At each viewing shelter look for the numbered information board.
 
-The opening screen loads all ten habitats, their 24 residents and the prey, then draws each exhibit to prepare the graphics hardware. This makes first entry take longer and lets you switch exhibits without fetching more models or scenery.
+Press **M** or choose **Zoo map**. The dotted paths come from the same coordinates as the walkable paths and the blue marker shows your position and direction. Zoom by section or tap a portrait to travel. Left and right arrows cycle through the collection in exhibit order.
+
+All models and the prey load before entry. The game draws each exhibit to prepare the graphics hardware and capture the local map portraits. Expect a longer wait the first time you load the park.
 
 **Content note** Live hunts include simulated blood and injury by default. Uncheck **Show blood and injury** in the feed menu or under **?** to turn the effects off. The browser remembers the setting when local storage is available.
 
-Open **Field guide** at a viewing window to flip through three notes about that animal. Each guide links to its source and offers a camera angle for a closer look. Try **Hear call** on the eight land and wetland species. Sound starts muted. Playing a call enables audio and the speaker icon turns it off. The aquariums have underwater ambience. The gharial’s buzz is synthesized, and the mugger and saltwater crocodile use different excerpts of a general crocodilian sound effect.
+Open **Field guide** at a viewing window to flip through three notes about that animal. Each guide links to its source and offers a camera angle for a closer look. Try **Hear call** on the original eight land and wetland species and the three bears. Bear growls are synthesized. Listen for tropical forest recordings and positional wingbeats in the aviaries. The aquariums have underwater ambience. The gharial’s buzz is synthesized, and the mugger and saltwater crocodile use different excerpts of a general crocodilian sound effect.
 
 ## Make your own version
 
@@ -30,6 +32,8 @@ The original Virtual Zoo code and documentation use the [MIT license](LICENSE). 
 | Sprint as an animal | Hold Shift while moving | Hold Sprint and move with the joystick |
 | Play as an animal or return to the path | E | Play as / Back to trail |
 | Steer an animal | W/S for speed, A/D to turn | Joystick |
+| Aviary viewpoints | E or 1–5 | Next viewpoint or camera menu |
+| Observe a snake | E or 1–5 | Close-up or camera menu |
 | Change camera | C to cycle, 1–5 to select | Camera menu in the upper right |
 | Bite or reach | Hold and release Space | Hold and release Bite or Reach |
 | Release live prey | H for the first option | Feed or Request feed, then choose a live animal |
@@ -43,7 +47,7 @@ The first camera is **Visitor** while walking and **Orbit** while playing. Selec
 
 ## Feeding
 
-Release a fish in the pool or a chicken on the crocodile bank. Offer deer or chicken to the big cats, or tuna to either shark. The elephant and hippo menus offer plants. Gharials have a fish-only menu. The original prepared food options are still available.
+Release a fish in the pool or a chicken on the crocodile bank. Offer deer or chicken to the big cats, or tuna to either shark. The elephant and hippo menus offer plants. Gharials have a fish-only menu. Bears accept fish and apples. The anaconda and both pythons take rabbits and rats. Offer the king cobra a snake. Snake feeding switches to a close observation camera. Use **E** to return to the path. The snakes are oversized and the strike, grip, constriction or envenomation and swallowing sequences compress feeding into about 7–14 seconds.
 
 Every predator in the enclosure responds to live prey. A deer can veer away from one lioness and run toward another. The two crocodiles race for fish, while the tigress and male tiger pursue independently. The first hunter to reach the prey with its jaws aligned gets the catch. A message identifies the successful hunter. The other animals can approach or yield space during the meal.
 
@@ -53,7 +57,7 @@ The lead animal pursues the food automatically. Steer in animal mode to take ove
 
 ## Habitats and movement
 
-The eight outdoor enclosures each measure 48 × 44 metres. The two adjacent aquariums each measure 72 × 70 metres. These are the outer dimensions in the simulation. Rocks, planting, service areas and room to turn reduce the walkable area. A handrail and glazed wall separate the visitor route from the habitats. Prepared food launches from a dispenser inside the glass. The landscape beyond the boardwalk uses layered 3D trees, understory and terrain. Pool depth, shore foam, reflections and wakes change with the view and activity in the water.
+The seventeen outdoor enclosures each measure 48 × 44 metres. The two adjacent aquariums each measure 72 × 70 metres. These are the outer dimensions in the simulation. Rocks, planting, service areas and room to turn reduce the walkable area. A handrail and glazed wall separate the visitor route from the habitats. Prepared food launches from a dispenser inside the glass. The landscape beyond the boardwalk uses layered 3D trees, understory and terrain. Pool depth, shore foam, reflections and wakes change with the view and activity in the water.
 
 | Residents | Motion to look for |
 | --- | --- |
@@ -67,6 +71,13 @@ The eight outdoor enclosures each measure 48 × 44 metres. The two adjacent aqua
 | Adult hippo, mother and three calves | A four-beat walk, faster paired footfalls, buoyancy in the pool and a feeding gape |
 | One great white shark | A rising strike, banking after a miss and a glide through the bite |
 | One great hammerhead | Alternating rolled glides, a sweeping head and lower passes over plate corals and sea fans |
+| Grizzly, Eurasian brown bear and American black bear | Weight shifts on each step, nose-led turns, a jaw that lifts and chews a serving |
+| Tropical aviary | 40 birds across seven species, with flapping flight, perching, head movements and calls |
+| Vulture heights | 15 birds across four species, including condors, with long glides and slower wingbeats |
+| Green anaconda, reticulated python and Indian rock python | A strike, tightening coils, alternating jaw movement and the meal moving down the body |
+| King cobra | Hood display, raised neck, a downward strike and a sustained grip |
+
+**Aviaries** are walk-through habitats. Walk from the archway along the timber rails or use the five viewpoints to move between the entrance, canopy, crossing, lookout and skywatch. Bird and snake models use original procedural geometry. The three bear variations share one adapted base mesh, including the grizzly and Eurasian brown bear, which are both brown bears.
 
 Each visit starts with different locations and activities. Animals continue moving and feeding while you visit other habitats. The lion and tiger can settle on rock shelves and rise again. Sharks follow curved paths at changing depths, banking into turns. The shoals scatter around a passing hunter and regroup.
 
@@ -87,11 +98,14 @@ npm run dev
 
 - `npm test` runs the simulation, aquatic and heavy animal rig tests, and aquarium tests. These include plant and swing phases, jaw closure, trunk delivery, the death roll, swimming, enclosure boundaries, pursuit, food choices and shoal avoidance. Group and prey tests cover the family sizes, companion movement, prey escape, catch alignment and repeated hunts across thirteen predator and prey combinations. Contact tests sample five cat rigs from six angles. A repeat-release test exercises 240 shark hunts at 40, 60 and 90 simulation updates per second.
 - `node tests/feline-rigs.mjs` starts a temporary Vite server and samples each cat's loaded skin in Chrome at simulated update rates of 30, 60 and 90 Hz. It measures one vertex per paw, muzzle distance at pickup and joint stability. The rates describe the test inputs.
-- Run `npm run build`, start `npm run preview`, then run `npm run test:tour` in another terminal with Chrome installed. The browser test checks section zoom, drag, wheel, pinch, keyboard navigation, map previews, interactive guides, controls, sound and all eight model loads before entry, rapid switching without new asset requests, walking between habitats including both aquariums, camera changes and the crocodile hunt and roll. It uses touch input at a phone viewport to complete a feeding cycle for each species. Set `ZOO_URL` to run against another deployment.
+- Run `npm run build`, start `npm run preview`, then run `npm run test:tour` in another terminal with Chrome installed. The browser test checks section zoom, drag, wheel, pinch, keyboard navigation, map previews, interactive guides, controls, sound and all nine GLB loads before entry, rapid switching without new asset requests, walking between habitats including both aquariums, camera changes and the crocodile hunt and roll. It uses touch input at a phone viewport to complete feeding cycles and aviary walks. Set `ZOO_URL` to run against another deployment.
 
 ## Implementation
 
 - [Release plans](PLAN.md)
+- [Trails](src/trails.js) supplies the visitor geometry, map projection, movement boundaries and indoor aquarium lighting. [Boardwalk](src/boardwalk.js) renders the paths, rails and signboards.
+- [Climate](src/climate.js) controls daylight and weather. [Music](src/score.js) schedules an original instrumental loop in the browser.
+- [Bears](src/bears.js), [birds](src/aviary.js) and [snakes](src/snakes.js) support the nine additional habitats.
 - [Exhibits](src/exhibits.js) resolves the route, species templates and local assets. [Field guide](src/fieldGuide.js) contains the natural history and source links.
 - [Simulation](src/simulation.js) handles movement and feeding. [Encounters](src/life.js) vary the starting poses and [swimming](src/swim.js) steers the sharks.
 - [Crocodilian anatomy](src/crocodilians.js) adapts the shared base skeleton and mesh. [Calls](src/calls.js) synchronizes recorded clips and synthesized sound with the animals.
@@ -107,17 +121,16 @@ The [Pages workflow](.github/workflows/pages.yml) tests and builds pushes to mai
 
 ## Park map artwork
 
-The [visitor plan](public/park-map.webp) was generated using OpenAI’s built-in imagegen tool and encoded as WebP. The illustration has no text. [Map layout](src/park.js) and [map controls](src/parkMap.js) position the stops and handle navigation. The animal portraits come from the game.
+The [park illustration](public/park-atlas.webp) was generated using OpenAI’s built-in imagegen tool and encoded as WebP. The scenery is illustrative. The [walking routes](src/trails.js) and [map controls](src/parkMap.js) draw the actual paths, stops and live position over it. The animal portraits come from the game.
 
 <details>
 <summary>Generation prompt</summary>
 
-Create an extraordinarily detailed, hand-painted, overhead visitor MAP for a beautiful wildlife park. Wide horizontal landscape, ratio 16:9. This is the panoramic BACKGROUND illustration of an interactive zoo map. No text of any kind, no numbers, labels, logos, icons or markers, no compass or legend. No animal figures and no people. Full bleed bird’s-eye MAP, looking almost straight down with a very slight isometric angle so the little roofs of lodges, wooden boardwalks, rockwork, bridges, trees and enclosure fences are legible. No sky or horizon. An exquisitely crafted zoo atlas plate with tiny ink contours and soft layered gouache watercolor washes, rich and natural and sunny. Deep pine, jade, eucalyptus, golden ochre, sandy paths, blue lagoons. Earthy pigments and subtle tooth of watercolor paper. Luxurious illustrated guide book for grown ups. Lush trees and forest at the outside edges, warm lemon sunlight and cool shadow. Park fills all edges of the image. A pale buff winding footpath runs around all the areas through the trees. There are ten separate spacious irregular habitats with mostly natural edges, curved fences, warm timber viewing shelters and tiny palisades, separated by dense vegetation. They make a clear organized composition, in these four distinct regions:
-LEFT THIRD: Crocodile country. FOUR SEPARATE irregular small turquoise/jade green pools with golden sand banks, wetland grassy marshes, a little waterfall, mangrove islands, wooden viewing decks. Pool centers roughly (14% across,75% down), (27%,53%), (12%,30%), (31%,21%). A little thatched entry gate at the bottom left edge.
-UPPER MIDDLE: two neighboring land habitats. A tropical bamboo forest with a lush green clearing for tigers at (50%,26%) and a warm golden grassland with shade trees, rocks and dead logs for lions at (69%,22%).
-RIGHT SIDE: a big sunny savanna enclosure with a mud bath and acacia trees for elephants at (87%,39%), and below a leafy riverside paddock with a broad pale teal pool for hippos at (80%,72%).
-LOWER CENTER: a spectacular coastal aquarium facility among palms with TWO adjoining large deep ocean-blue oval outdoor marine lagoons, tiny wraparound viewing paths, big natural rocks and two elegant teal curved glass roofs along the water edges. Centers at (61%,76%) and (43%,68%). Keep the water visible.
-All areas connected by curving walking paths and vegetation. This should look like one unified highly detailed painted zoo site plan with distinct habitat colors, pleasing natural organic curves. Do not add any writing, digits or graphic overlays.
+Create a lush naturalist watercolor overhead illustrated zoo park landscape, 5:4 landscape canvas, bird's eye near straight down, for a premium wildlife park guide. FULL BLEED. High frequency fine crisp pen and watercolor miniature details, deep rich natural warm colors and sunlight as if a real painted tourist plan. No text, letters numbers or symbols, NO ANIMALS, no roads and no walking paths, those will be drawn separately. Lush continuous dark tropical park canopy of palm trees, flowering shrubs, winding streams and little open clearings with beautifully detailed individual habitats, little glass pavilions and wood viewing platforms. Compose in four horizontal bands separated by narrow rows of trees, exactly at the requested coordinates, with NO border. A very natural and organic illustration with irregularly rounded shapes and small timber pavilions on SOUTH edge of each habitat. View directly from overhead. Sky not visible.
+Top band y=12% across whole image: four SEPARATE small tropical snake gardens with emerald palms, boulders and ponds on the left 60%, two beautifully detailed separate large circular green glass geodesic aviary domes, each surrounded by palms on the right 35%, centres x=73%,88%.
+Upper middle band y=32%: far left two separate marshy sandy river pools x=12%,27%; across center a bamboo grove with clearing x=46%, a golden savanna exhibit with rocks and acacias x=61%, then a wide sunny elephant enclosure at x=83%.
+Lower middle band y=54%: far left 2 separate little teal lagoons with green riverbanks for crocodiles x=12%,27%; across center are 3 separate little alpine mountain rock and evergreen clearings with boulders for bears x=42%,57%,72%, then a hippo pool at x=88%.
+Bottom band y=80%: A pair of eye-catching deep marine blue oval ocean shark aquariums with crescent-shaped glass roofed viewing galleries, adjoining, centers at x=42% and 59%. Surrounded by dense trees. And at lower left x=12%, y=78%, a little welcome plaza with thatched roofs. Fill empty areas with intricate fine details, tiny flower beds, rock gardens, tropical palms, waterfalls. Entire thing is one continuous painted map without roads. No typography, characters or panels.
 
 </details>
 

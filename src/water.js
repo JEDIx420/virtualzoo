@@ -1,3 +1,4 @@
+import { climate } from './climate.js'
 import * as T from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { habitats, ground, clamp } from './simulation.js'
@@ -57,6 +58,7 @@ export function estuary() {
       rim: { value: new T.Vector3() },
       deep: { value: new T.Vector3() },
       flow: { value: 1 },
+      weather: { value: new T.Vector3() },
     },
     vertexShader: `
       uniform mat4 textureMatrix;
@@ -75,7 +77,7 @@ export function estuary() {
       }`,
     fragmentShader: `
       uniform float clock,pool;
-      uniform float flow;
+      uniform float flow; uniform vec3 weather;
       uniform vec3 rim,deep;
       uniform sampler2D bed,tDiffuse;
       uniform int count;
@@ -102,6 +104,14 @@ export function estuary() {
         vec2 slope=(.044*broad+.092*a+.064*b+.044*tiny*fine)*(.46+.54*smoothstep(0.,.48,depth));
         slope.y+=.018*sin(dot(p,vec2(3.8,5.2))-t*2.5+b.x*1.7);
         slope*=flow;
+        if(weather.x>.001){
+          vec2 cell=p*2.55;
+          float phase=fract(sin(dot(floor(cell),vec2(78.,24.7)))*4378.3);
+          float age=fract(clock*1.39+phase);
+          vec2 v=fract(cell)-.5+.14*vec2(cos(phase*82.),sin(phase*37.));
+          float r=length(v);
+          slope+=weather.x*fine*v/max(.03,r)*.22*cos(61.*r-age*21.)*exp(-20.*abs(r-.33*age))*(1.-age);
+        }
         float foam=0.;
         // The wake is expressed in each swimmer's longitudinal frame. An
         // outward bow wave becomes two trailing crests and a turbulent core.
@@ -118,12 +128,15 @@ export function estuary() {
           float bow=length(vec2(max(0.,along-.77*scale),side))-.34*scale-.32*behind;
           float quiet=length(vec2(along*.53,side))-.36*scale;
           float pulse=cos(17.*quiet-4.5*t+float(i))*exp(-abs(quiet)*2.78);
-          float wash=smoothstep(.05,1.13,speed)*exp(-behind*.42);
+          float wash=smoothstep(.06,1.28,speed)*exp(-behind*.53)*(1.-smoothstep(.87*scale,1.65*scale,along));
+          float trail=wash*smoothstep(.42,1.88,behind/scale);
+          float eddy=side+.27*scale*sin(3.6*behind-3.2*t+float(i))+.17*b.x;
           float crests=cos(bow*18.-t*3.4+.61*a.x)*exp(-abs(bow)*2.32)*wash;
           float swirls=m.w*sin(16.*d-t*8.+b.x)*exp(-.86*d);
           vec2 outward=delta/max(.01,d);
-          slope+=(.055*pulse*outward+.19*crests*(sign(side)*across+.38*w.zw)+swirls*(.25*outward+.47*b))*m.x;
-          foam+=m.x*(max(0.,crests)*.38+.32*wash*exp(-abs(side)*3.5)+.65*abs(swirls));
+          slope+=(.055*pulse*outward+.19*crests*(tanh(side*5.)*across+.38*w.zw)+swirls*(.25*outward+.47*b))*m.x;
+          slope+=trail*(.065*b+.018*across*sin(13.*eddy+1.1*t))*exp(-abs(eddy)*1.35);
+          foam+=m.x*(max(0.,crests)*.29+.21*trail*exp(-abs(eddy)*2.7)+.65*abs(swirls));
         }
         vec2 throwDelta=p-impact.xy;
         float ring=length(throwDelta)-impact.z*1.68;
@@ -149,10 +162,10 @@ export function estuary() {
         float opacity=clamp(.08+.77*absorption+fresnel*(.92-.77*absorption),.08,.985);
         // Bright clouds reflected at grazing angles retain detail.
         reflection=reflection/(1.+.52*reflection);
-        vec3 colour=mix(body,reflection,clamp((fresnel+.095*absorption)/opacity,0.,1.));
+        vec3 colour=mix(body*weather.y,reflection,clamp((fresnel+.095*absorption)/opacity,0.,1.));
         vec3 halfDir=normalize(normalize(vec3(.68,1.,.16))+view);
         float spec=clamp(dot(normal,halfDir),0.,1.);
-        colour+=vec3(1.,.89,.65)*(3.6*pow(spec,590.)+.19*pow(spec,68.));
+        colour+=weather.z*vec3(1.,.89,.65)*(3.6*pow(spec,590.)+.19*pow(spec,68.));
         float edge=exp(-depth*20.)*smoothstep(.11,.45,b.y+tiny.x);
         float bubbles=smoothstep(.17,.79,foam*(.67+tiny.x*.85+b.y*.85))+edge*.27;
         gl_FragColor=vec4(mix(colour,vec3(.69,.83,.74),bubbles),max(opacity,bubbles));
@@ -190,6 +203,11 @@ export function estuary() {
   water.tick = (a, time, others = []) => {
     water.position.set(a.h.x, 0, -22)
     u.clock.value = time
+    u.weather.value.set(
+      climate.rain,
+      (0.14 + 0.86 * climate.day) * (1 - 0.42 * climate.cloud),
+      climate.day * (1 - climate.cloud)
+    )
     const hippo = a.h.id === 'hippo'
     u.pool.value = hippo ? 1 : 0
     const habitat = pools[a.h.variant] ?? pools[a.h.id]
@@ -201,7 +219,7 @@ export function estuary() {
     function add(b, wet, scale, thrash = 0) {
       if (wet < 0.015 || n >= capacity) return
       u.wake.value[n].set(b.x, b.z, Math.cos(b.yaw), Math.sin(b.yaw))
-      u.motion.value[n++].set(wet, Math.abs(b.speed), scale, thrash)
+      u.motion.value[n++].set(wet, Math.abs(b.speed || 0), scale * (b.h?.rigSize || 1), thrash)
     }
     const disturbance = (b) => (b.roll ? 1.9 * Math.sin(Math.PI * b.roll) : b.strike || b.meal?.strike || 0)
     add(a, a.swim, hippo ? 1.48 : 1, a.meal?.winner ? 0 : disturbance(a))

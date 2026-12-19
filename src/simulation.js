@@ -1,3 +1,4 @@
+import { initSnake, stepSnake, feedSnake, snakeLabel } from './snakes.js'
 import { cruise, swimArc } from './swim.js'
 import { placeAnimal, onLedge } from './life.js'
 import { release, pursue, keepClear } from './hunt.js'
@@ -16,6 +17,7 @@ export const grove = { x: -8.6, z: -15.4, r: 3.9 }
 export function ground(h, x, z) {
   // A smaller animal poses in its rig's native units. Convert probes to
   // enclosure metres, then return terrain height in the same rig units.
+  if (h.snake || h.aviary) return 0
   if (h.rigScale) return ground(h.terrain, x * h.rigScale, z * h.rigScale) / h.rigScale
   const detail = 0.021 * sin(z * 2 + x) * cos(1.7 * x) + 0.015 * sin(2.9 * z - x * 0.4)
   if (h.ocean) return -9.7 + 0.59 * sin(x * 0.43 + z * 0.12) + 0.35 * cos(z * 0.57) + detail
@@ -124,6 +126,36 @@ const routes = {
     [-2.75, -6.2, 9],
     [0, -4.3, 5],
   ],
+  grizzly: [
+    [2.5, -5, 0],
+    [5.8, -6.9, 2],
+    [8.2, -11.6, 0],
+    [3.7, -15.7, 3],
+    [-4.8, -14.3, 0],
+    [-7.3, -8.4, 2],
+    [-4.2, -5.8, 0],
+    [-0.6, -4.9, 5],
+  ],
+  brownBear: [
+    [3.4, -6.1, 2],
+    [7.6, -9.1, 0],
+    [5.8, -13.4, 0],
+    [1.2, -15.7, 1],
+    [-5.2, -12.4, 2],
+    [-6.1, -8.2, 0],
+    [-3.6, -5.8, 4],
+    [0.2, -5.4, 0],
+  ],
+  blackBear: [
+    [2.6, -4.9, 3],
+    [6, -6.4, 0],
+    [7.2, -10.2, 2],
+    [3.1, -13.5, 0],
+    [-1.3, -12.2, 1],
+    [-6.2, -11.7, 0],
+    [-7.2, -7.2, 3],
+    [-2.1, -4.7, 5],
+  ],
   elephant: [
     [4, -6.1, 6],
     [8.2, -9.1, 0],
@@ -173,12 +205,19 @@ export function newAnimal(h) {
     manual: 0,
     depth: 1.75,
   }
-  position(a, 0)
+  if (h.snake) initSnake(a)
+  else position(a, 0)
   return a
 }
 export function startLife(h, random = Math.random) {
   const a = newAnimal(h)
-  placeAnimal(a, random)
+  if (h.snake || h.aviary) return a
+  if (h.bear) {
+    a.x = (random() - 0.5) * 8
+    a.yaw = a.x > 0 ? 2.8 : 0.24
+    a.time = random() * 17
+    a.wait = random() * 4
+  } else placeAnimal(a, random)
   position(a, 0)
   return a
 }
@@ -205,7 +244,8 @@ function position(a, dt) {
   a.y = Math.max(floor, -sink - a.drift + 0.018 * sin(time * 1.68))
 }
 export function toss(a, food) {
-  if (a.meal) return false
+  if (a.meal || a.h.aviary) return false
+  if (a.h.snake) return feedSnake(a, food)
   if (a.h.live?.includes(food)) return release(a, food)
   if (!a.h.food.includes(food)) return false
   const { x, h, z, meals } = a
@@ -233,6 +273,7 @@ export function act(a) {
   if (!a.eat) a.action = 0.55
 }
 export function label(a) {
+  if (a.h.snake) return snakeLabel(a)
   const m = a.meal
   if (a.roll > 0) return 'Death roll'
   if (a.eat > 0) return 'Feeding'
@@ -251,9 +292,18 @@ export function label(a) {
 }
 // Advance with short fixed-size steps. Steering temporarily takes over an automatic hunt.
 export function step(a, dt, playing = false, drive = 0, steer = 0, held = false, fast = false) {
+  if (a.h.snake) return stepSnake(a, dt)
+  if (a.h.aviary) {
+    a.time += dt
+    return
+  }
   const { h, x, z, yaw, meal: m } = a
   const b = bounds(h)
   const elephant = h.id === 'elephant'
+  const patrol = !m && !playing && !h.ocean && h.id !== 'crocodile'
+  const heavy = elephant || h.id === 'hippo'
+  const windup = elephant ? 1.05 : h.bear || heavy ? 0.8 : 0.64
+  a.prepare = 0
   const inertia = elephant ? 3.9 : h.id === 'hippo' ? 4.8 : h.ocean ? 3.4 : 6.3
   let gaze = 0
   a.time += dt
@@ -374,25 +424,46 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
     gaze = path.gaze
   } else if (!playing) {
     a.wait -= dt
-    const route = routes[h.variant] || routes[h.id]
+    const route = routes[h.variant] || routes[h.id] || routes.elephant
     const [tx, tz, hold] = route[a.waypoint % route.length]
     const [nx, nz] = route[(a.waypoint + 1) % route.length]
     const dist = hypot(tx - x, tz - z)
     if (a.wait <= 0) {
-      const lead = hold ? 0 : smooth((3.6 - dist) / 2.4) * 0.32
+      // At through points, look a body length down the next segment.
+      // Adjust for segment length so short bends and long straights meet
+      // at the same turning radius.
+      const look = heavy ? 2.27 : 1.76
+      const lead = hold
+        ? 0
+        : patrol
+          ? smooth((look + 1.91 - dist) / 2.7) * Math.min(0.56, look / hypot(nx - tx, nz - tz))
+          : smooth((3.6 - dist) / 2.4) * 0.32
       const err = steerTo(
         tx + (nx - tx) * lead,
         tz + (nz - tz) * lead,
         elephant ? 0.72 : h.id === 'hippo' ? 0.83 : 1.26
       )
       const curve = 0.24 + 0.76 * smooth((1.85 - err) / 1.6)
-      const brake = hold ? clamp(dist * 0.97, 0.32, 1) : 1
+      const brake = !hold
+        ? 1
+        : patrol
+          ? 0.16 + 0.84 * smooth((dist - 0.2) / (heavy ? 1.73 : 1.41))
+          : clamp(dist * 0.97, 0.32, 1)
       speed =
         h.pace *
         curve *
         brake *
         (0.96 + 0.09 * sin(a.time * 1.47) + 0.063 * cos(0.73 * a.time)) *
         (a.swim > 0.6 && h.id === 'crocodile' ? 1.45 : 1)
+      if (patrol) {
+        // Lean into a new line of travel before taking a full stride.
+        // The head checks the outside of the bend before the body follows.
+        a.launch = Math.min(windup, (a.launch ?? windup) + dt)
+        speed *= smooth(a.launch / windup)
+        const check = hold ? smooth((1.7 - dist) / 1.36) : 0
+        const next = clamp(angle(atan2(nz - z, nx - x) - yaw), -0.8, 0.8)
+        gaze += (next - gaze) * check * 0.45
+      }
       if (dist < (hold ? 0.37 : 1.53)) {
         a.waypoint++
         // Different pauses each lap keep the groups from falling into lockstep.
@@ -402,6 +473,13 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
     } else {
       const idle = 0.64 * sin(a.time * 0.94) + 0.38 * sin(0.47 * a.time + 1)
       gaze = idle * 0.75 + clamp(angle(atan2(-z, -x) - yaw), -0.82, 0.82) * 0.36
+      if (patrol) {
+        a.launch = 0
+        const cue = smooth(1 - a.wait / windup)
+        const next = clamp(angle(atan2(tz - z, tx - x) - yaw), -1.12, 1.12)
+        gaze += (next - gaze) * cue
+        a.prepare = sin(PI * cue)
+      }
     }
   }
   if (playing && h.ocean && !m) {
@@ -446,6 +524,12 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
     const desired = damp(a.turn, turn, chase ? 5.47 : 3.7, dt)
     const acceleration = chase ? 3.75 : 1.42
     a.turn += clamp(desired - a.turn, -acceleration * dt, acceleration * dt)
+  } else if (patrol) {
+    // Limit angular acceleration independently of forward speed. A large
+    // mammal should take several short steps to come round after stopping.
+    const desired = damp(a.turn, turn, heavy ? 4.6 : 5.7, dt)
+    const limit = (heavy ? 1.65 : h.bear ? 2.33 : 2.94) * dt
+    a.turn += clamp(desired - a.turn, -limit, limit)
   } else a.turn = damp(a.turn, turn, elephant ? 5 : 7.8, dt)
   const planted = m?.live && !m.winner && m.stage === 'eat' && !h.ocean
   if (planted) a.turn = 0
@@ -461,7 +545,9 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
         : h.id === 'crocodile'
           ? 9.2
           : 7.6
-  a.speed += clamp(target - a.speed, -Math.max(maxAccel, abs(oldSpeed) * 6) * dt, maxAccel * dt)
+  const start = patrol ? (heavy ? 1.41 : h.bear ? 1.74 : 2.08) : maxAccel
+  const stop = patrol ? (heavy ? 1.78 : 2.37) : Math.max(maxAccel, abs(oldSpeed) * 6)
+  a.speed += clamp(target - a.speed, -stop * dt, start * dt)
   if (planted) a.speed = 0
   if (h.ocean) {
     // Integrate along the tangent halfway through this stroke.
