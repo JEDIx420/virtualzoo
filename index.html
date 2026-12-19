@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#13251d" />
+    <meta
+      name="description"
+      content="Walk through six habitats, feed the animals, and explore the world from their point of view."
+    />
+    <title>Virtual Zoo — Wildlife Explorer</title>
+    <link rel="icon" href="./mark.svg" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="view" aria-label="Three-dimensional zoo. Drag to look around. Use WASD to walk."></canvas>
+    <main id="hud">
+      <header>
+        <div class="brand"><img src="./mark.svg" alt="" />Virtual Zoo</div>
+        <div id="compass" aria-hidden="true"><div id="scale"></div></div>
+        <nav>
+          <button id="map" class="glass pill" aria-label="Zoo map" title="Zoo map (M)">
+            <i data-lucide="map"></i><span>Zoo map</span>
+          </button>
+          <button id="sound" class="glass circle" aria-label="Turn sound on" title="Turn sound on">
+            <i data-lucide="volume-x"></i>
+          </button>
+          <button id="full" class="glass circle" aria-label="Fullscreen" title="Fullscreen">
+            <i data-lucide="maximize"></i>
+          </button>
+          <button id="help" class="glass circle" aria-label="Controls" title="Controls (?)">
+            <i data-lucide="circle-help"></i>
+          </button>
+        </nav>
+      </header>
+      <div id="middle">
+        <button id="leave" class="glass pill"><i data-lucide="arrow-left"></i>Back to trail</button>
+        <button id="camera" class="glass circle" aria-label="Switch camera" title="Switch camera (C)">
+          <i data-lucide="camera"></i>
+        </button>
+      </div>
+      <div id="toast" role="status" hidden></div>
+      <div id="stick"><span></span></div>
+      <footer>
+        <section id="caption">
+          <div class="identity">
+            <div class="eyebrow"><i data-lucide="map-pin"></i><span id="place"></span></div>
+            <h1 id="name"></h1>
+            <div id="species"></div>
+          </div>
+          <div id="actions">
+            <button id="bite" class="glass pill">
+              <i data-lucide="zap"></i><span>Bite</span><kbd>Space</kbd>
+            </button>
+            <div class="anchor">
+              <div id="foods" hidden></div>
+              <button id="feed" class="glass pill" aria-expanded="false">
+                <i data-lucide="fish"></i><span>Feed</span><i data-lucide="chevron-up"></i>
+              </button>
+            </div>
+            <button id="play" class="pill primary">
+              <i data-lucide="paw-print"></i><span>Play as crocodile</span><kbd>E</kbd>
+            </button>
+          </div>
+        </section>
+        <section class="bar">
+          <div class="legends">
+            <span class="desktop"
+              ><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span id="move">Walk</span></span
+            >
+            <span><i data-lucide="mouse" class="desktop"></i><span id="drag">Drag to look</span></span>
+            <span class="desktop"><i data-lucide="scan-search"></i>Scroll to zoom</span>
+          </div>
+          <div class="pager">
+            <button id="prev" class="circle glass" aria-label="Previous habitat">
+              <i data-lucide="arrow-left"></i>
+            </button>
+            <span id="count"></span>
+            <button id="next" class="circle glass" aria-label="Next habitat">
+              <i data-lucide="arrow-right"></i>
+            </button>
+          </div>
+        </section>
+      </footer>
+    </main>
+    <dialog id="panel">
+      <button class="circle glass" id="close" aria-label="Close"><i data-lucide="x"></i></button>
+      <section id="guide">
+        <div class="eyebrow">Visitor guide</div>
+        <h2>Zoo map</h2>
+        <div id="stops"></div>
+      </section>
+      <section id="tips">
+        <div class="eyebrow">Visitor guide</div>
+        <h2>Controls</h2>
+        <h3>Walking the trail</h3>
+        <p>
+          Drag to look around. Use WASD, arrow keys or the joystick to walk. Follow the boardwalk to the right
+          for the next habitat. Hold Shift to move faster.
+        </p>
+        <p>
+          Scroll or pinch to zoom. Use the arrows below to visit nearby habitats or open the zoo map with M.
+        </p>
+        <h3>Playing as an animal</h3>
+        <p>
+          Press E to enter or leave. Move with W and S, turn with A and D. Drag to orbit or press C to change
+          cameras.
+        </p>
+        <p>
+          Choose food from the feed menu or press F for the first option. The animal follows it automatically.
+          Steer to take over. Hold Space to open the jaws and release to snap. The elephant reaches with its
+          trunk.
+        </p>
+        <p>
+          Try feeding the crocodile chicken for a chase or fish for a slower approach. Watch for a death roll
+          in the water.
+        </p>
+        <a href="./credits.txt" target="_blank" rel="noopener">Asset credits</a>
+      </section>
+    </dialog>
+    <section id="loading">
+      <img src="./mark.svg" alt="" />
+      <h2>Virtual Zoo</h2>
+      <div class="loader"></div>
+      <p>Entering the estuary…</p>
+    </section>
+    <section id="error" hidden>
+      <h2>Virtual Zoo</h2>
+      <p id="errorText"></p>
+      <button class="pill primary" onclick="location.reload()">Try again</button>
+    </section>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
