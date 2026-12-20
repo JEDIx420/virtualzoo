@@ -1,3 +1,5 @@
+import { steerClear, limitTravel } from './social.js'
+import { footingPace } from './footing.js'
 import { leapSpeed, updateLeap } from './leap.js'
 import { finishMeal, remaining } from './feeding.js'
 import { destination, arrive, foraging } from './activity.js'
@@ -283,8 +285,8 @@ function position(a, dt) {
 // in front of its head against the island, walls and moving herd before
 // committing the trajectory. A small calf may need a much shorter toss.
 function openThrow(a) {
-  const animal = a.player
-  const { x, z, yaw, scale } = animal
+  const animal = a.player || a
+  const { x, z, yaw, scale = 1 } = animal
   const { width, front, back } = bounds(a.h)
   const herd = [a, ...a.hunters].filter((other) => other !== animal)
   let best = -Infinity,
@@ -306,8 +308,14 @@ function openThrow(a) {
         const along = clamp((ox * dx + oz * dz) / (length * length), 0.3, 1)
         space = Math.min(space, hypot(ox - along * dx, oz - along * dz) - (other.scale || 1) * a.h.reach)
       }
-      if (a.h.wet && hypot(u - grove.x, v - grove.z) < grove.r + 0.8) continue
-      const score = space + 0.69 * cos(theta - yaw) - 0.22 * Math.abs(v + 8) + reach * 0.23
+      if (a.h.wet) {
+        const along = clamp(((grove.x - x) * dx + (grove.z - z) * dz) / (length * length))
+        if (hypot(x + along * dx - grove.x, z + along * dz - grove.z) < grove.r + 0.34) continue
+      }
+      // A broad adult needs room to turn as well as a free landing spot.
+      // Prefer the open sector facing its nose over a pivot across a calf.
+      const alignment = a.h.id === 'elephant' || a.h.id === 'hippo' ? 2.3 : 1.12
+      const score = space + alignment * cos(theta - yaw) - 0.13 * Math.abs(v + 8) + reach * 0.23
       if (score > best) {
         best = score
         point = [u, v]
@@ -330,7 +338,9 @@ export function toss(a, food) {
   let targetX = h.ocean ? side * 8 : h.wet ? 5.55 + (meals % 3) * 0.36 : avoidLedge ? -7.51 : side * 5.45
   let targetZ = h.ocean ? -9 : h.wet ? -10.2 : -6.8
   if (hypot(x - targetX, z - targetZ) < h.reach + 2) targetZ = z < -8 ? -4 : -12.8
-  if (a.player) [targetX, targetZ] = openThrow(a) || [targetX, targetZ]
+  // The keeper needs a clear lane for the lead animal too. Throwing
+  // through a tight group can pin it behind resting adults or calves.
+  if (a.player || a.hunters?.length) [targetX, targetZ] = openThrow(a) || [targetX, targetZ]
   const lift = food === 'Melon' ? 0.17 : food === 'Chicken' ? 0.088 : 0.1
   a.meal = {
     recipient: a.player || null,
@@ -598,6 +608,7 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
     turn = arc.turn
   }
   if (h.id === 'hippo') speed = hippoPace(h, a, speed)
+  speed = footingPace(h, a, speed, dt)
   a.forage = playing ? 0 : foraging(a)
   if (elephant && !h.model) {
     // During long breaks the trunk sweeps for vegetation. Crossfade back
@@ -625,6 +636,10 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
     const stance = 1 - smooth(a.rest * 4)
     speed *= stance
     turn *= stance
+  }
+  if (owner.hunters?.length && !a.leap && m?.stage !== 'eat') {
+    const manual = playing && (!m || !m.auto)
+    ;({ speed, turn, gaze } = steerClear(owner, a, speed, turn, gaze, manual))
   }
   a.gaze = damp(a.gaze, gaze + steer * 0.37, 4, dt)
   if (h.ocean) {
@@ -689,6 +704,7 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
       a.z = grove.z + grove.r * (d ? dz / d : 0)
     }
   }
+  if (owner.hunters?.length) limitTravel(owner, a, x, z, yaw)
   a.bite = damp(a.bite, clamp(mouth), mouth > a.bite ? 13 : 21, dt)
   updateLeap(a, dt)
   // Companions measure their final travel and pose after group separation.

@@ -5,6 +5,7 @@ export const aviaryViews = [
   { name: 'Canopy', eye: [-6, 1.91, -10], target: [-12.4, 4.87, -17.9] },
   { name: 'Crossing', eye: [3, 1.91, -19], target: [-7, 5.6, -24.1] },
   { name: 'Lookout', eye: [7, 1.91, -28], target: [10.2, 4.87, -16.26] },
+  { name: 'Overhead', eye: [3, 16.4, -19], target: [-0.3, 3, -21.3] },
   { name: 'Skywatch', eye: [3, 1.91, -19], target: [-6, 8.2, -21] },
 ]
 

@@ -34,7 +34,7 @@ The original Virtual Zoo code and documentation use the [MIT license](LICENSE). 
 | Switch animal while playing | Q for next, Shift + Q for previous | Arrows beside the animal’s name |
 | Jump or use the species’ movement action | J | Leap, Bound, Hop, Lunge, Surge, Push off, Stamp or Raise trunk |
 | Steer an animal | W/S for speed, A/D to turn | Joystick |
-| Aviary viewpoints | E or 1–5 | Next viewpoint or camera menu |
+| Aviary viewpoints | E or 1–6 | Next viewpoint or camera menu |
 | Observe a snake | E or 1–5 | Close-up or camera menu |
 | Change camera | C to cycle, 1–5 to select | Camera menu in the upper right |
 | Bite or reach | Hold and release Space | Hold and release Bite or Reach |
@@ -87,9 +87,13 @@ The seventeen outdoor enclosures each measure 48 × 44 metres. The four adjoinin
 | Green anaconda, reticulated python and Indian rock python | A strike, tightening coils, alternating jaw movement and the meal moving down the body |
 | King cobra | Hood display, raised neck, a downward strike and a sustained grip |
 
-**Aviaries** are walk-through habitats. Walk from the archway along the timber rails or use the five viewpoints to move between the entrance, canopy, crossing, lookout and skywatch. Bird and snake models use original procedural geometry. The three bear variations share one adapted base mesh, including the grizzly and Eurasian brown bear, which are both brown bears.
+**Aviaries** are walk-through habitats. Walk from the archway along the timber rails or try the six camera positions, including an overhead view of the flight path and Skywatch from the boardwalk. Bird and snake models use original procedural geometry. The three bear variations share one adapted base mesh, including the grizzly and Eurasian brown bear, which are both brown bears.
 
 In both walk-in aviaries, follow the boardwalk or press **E** to move between lookouts. Look up for the high flock. At branch level, birds pivot before takeoff, fly between groves, brake and settle onto empty forks. Listen for wingbeats crossing the path.
+
+**Keep the same view.** Select Overhead with 5 or from the camera menu, then use the trail arrows or map. The camera stays overhead across all 21 habitats. Each aviary also has Skywatch on 6. Walking returns you to the path.
+
+**Watch for tracks.** Paws and feet leave different impressions on grass, sand, earth and mud. Rain shortens their lifetime. On slopes, animals slow down, lift their feet higher and brace across the grade. Herd members anticipate crossings and give one another room, even when you drive one of them.
 
 **Try the same habitat at different hours.** Choose the clock, select **Day** or **Night** and close the controls to resume time. Give the animals a little time to change course. Watch for hippos leaving the pool to graze, big cats rising from the rocks and the last birds of the day settling on the high branches. **Cycle** runs a full day in just over seven minutes. A few birds keep flying after dark so you can still watch them at Skywatch.
 

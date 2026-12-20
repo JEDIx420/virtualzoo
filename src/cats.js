@@ -215,7 +215,12 @@ export function rigCat(id, root, keepTemplate = true, lioness = false) {
       clamp(idle * still * (1 - tension) + rotate * 0.73 + 0.15 * turn, -0.78, 0.78) * (1 - reach)
     glance = damp(glance, desired, 9 + 5 * tension, dt)
     neckTurn = damp(neckTurn, glance, 5.2, dt)
-    bank = damp(bank, clamp(a.speed * turn * 0.021, -0.182, 0.182), 6.4, dt)
+    bank = damp(
+      bank,
+      clamp(a.speed * turn * 0.021 + (a.footing?.bank || 0) * (1 - folded), -0.182, 0.182),
+      6.4,
+      dt
+    )
     const push = clamp((a.acceleration ?? 0) / 12, -1, 1)
     const ready = (a.prepare || 0) * still * (1 - folded)
     // A planted paw absorbs the impact on its own end of the body.

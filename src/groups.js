@@ -1,3 +1,5 @@
+import { footingPace } from './footing.js'
+import { steerClear, limitTravel } from './social.js'
 import { updateLeap } from './leap.js'
 import { destination, arrive } from './activity.js'
 import * as T from 'three'
@@ -165,15 +167,6 @@ const sites = {
     [-8.6, -5, 5],
   ],
 }
-// Capsule endpoints and radius of each body in native rig units.
-const shapes = {
-  crocodile: [-1.15, 1.74, 0.63],
-  tiger: [-0.54, 0.9, 0.41],
-  lion: [-0.54, 0.95, 0.44],
-  elephant: [-1.04, 1.91, 1.11],
-  hippo: [-1.26, 1.25, 0.88],
-}
-
 function memberState(h, spec, i) {
   const [name, scale, x, z, yaw, wait, tint] = spec
   const b = bounds(h)
@@ -183,6 +176,9 @@ function memberState(h, spec, i) {
     // Drive in enclosure metres. Only the pose below uses full-size units.
     h: { ...h, reach: h.reach * scale, pace: h.pace * Math.sqrt(scale), sprint: h.sprint * Math.sqrt(scale) },
     action: 0,
+    yieldUntil: 0,
+    passUntil: 0,
+    footing: null,
     manual: 0,
     rest: 0,
     leap: null,
@@ -229,61 +225,6 @@ function guardTerrain(h, m) {
   if (d < grove.r) {
     m.x = grove.x + grove.r * (d ? dx / d : 1)
     m.z = grove.z + grove.r * (d ? dz / d : 0)
-  }
-}
-
-// Calves yield to their mother. During a live chase the lionesses
-// share the correction until one has planted her feet over the catch.
-function separate(h, m, other, share = false) {
-  const [rear, front, radius] = shapes[h.id]
-  const s = other.scale || 1
-  const r = radius * (m.scale + s) + 0.08
-  if (hypot(m.x - other.x, m.z - other.z) > r + max(front, -rear) * (s + m.scale)) return
-  const c = cos(m.yaw) * m.scale,
-    d = sin(m.yaw) * m.scale
-  const cx = cos(other.yaw) * s,
-    cz = sin(other.yaw) * s
-  let nearest = r,
-    dx = 0,
-    dz = 0
-  // The nearest pair on two disjoint line segments includes an endpoint.
-  // Project each end onto the other spine to avoid jumping between fixed
-  // sample points when one animal passes alongside another.
-  const inv = 1 / (s * s),
-    own = 1 / (m.scale * m.scale)
-  for (let i = 0; i < 4; i++) {
-    let p = i % 2 ? front : rear
-    let q = p
-    if (i < 2) {
-      const x = m.x + c * p - other.x,
-        z = m.z + d * p - other.z
-      q = clamp((x * cx + z * cz) * inv, rear, front)
-    } else {
-      const x = other.x + cx * q - m.x,
-        z = other.z + cz * q - m.z
-      p = clamp((x * c + z * d) * own, rear, front)
-    }
-    const tx = m.x + c * p - other.x - cx * q,
-      tz = m.z + d * p - other.z - cz * q
-    const gap = hypot(tx, tz)
-    if (gap < nearest) {
-      nearest = gap
-      dx = tx
-      dz = tz
-    }
-  }
-  if (nearest < r) {
-    // Split the displacement between two pursuing cats so one isn't
-    // pushed sideways by both of the other hunters in a tight turn.
-    const move = (r - nearest) * (share ? 0.5 : 1)
-    const sx = move * (nearest ? dx / nearest : 1)
-    const sz = move * (nearest ? dz / nearest : 0)
-    m.x += sx
-    m.z += sz
-    if (share) {
-      other.x -= sx
-      other.z -= sz
-    }
   }
 }
 
@@ -348,7 +289,7 @@ function trackMeal(m, a, dt) {
     m.strike = prey.strike
     const mouth =
       prey.bite?.jaw ??
-      (1 - smooth((a.eat - 0.04) * 10) + 0.29 * max(0, sin(a.eat * PI * 7)) * smooth((1 - a.eat) * 4))
+      1 - smooth((a.eat - 0.04) * 10) + 0.29 * max(0, sin(a.eat * PI * 7)) * smooth((1 - a.eat) * 4)
     m.bite = damp(m.bite, mouth, mouth > m.bite ? 13 : 21, dt)
   } else if (!hunting) {
     m.bite = damp(m.bite, 0, 18, dt)
@@ -455,28 +396,13 @@ function steer(h, m, members, a, dt) {
     const tangent = Math.asin(min(1, (grove.r + 0.39) / d))
     if (abs(delta) < tangent && dist > d * cos(delta)) heading = toward + (delta < 0 ? -tangent : tangent)
   }
-  let turnBias = 0
-  const radius = shapes[h.id][2]
-  for (let j = -1; j < members.length; j++) {
-    const other = j < 0 ? a : members[j]
-    if (m === other) continue
-    // Anticipate crossing hunters before the capsule contacts are needed.
-    const look = chasing ? 0.38 : 0
-    const ox = other.x - m.x + look * (other.speed * cos(other.yaw) - m.drive * cos(m.yaw)),
-      oz = other.z - m.z + look * (other.speed * sin(other.yaw) - m.drive * sin(m.yaw))
-    const toward = angle(atan2(oz, ox) - m.yaw)
-    const space = (radius + 0.89) * (s + (other.scale || 1))
-    const proximity = smooth(1 - hypot(ox, oz) / space)
-    if (!proximity) continue
-    if (abs(toward) < 1.96) turnBias -= (toward < 0 ? -1 : 1) * proximity * 2.1
-    if (abs(toward) < 0.72) speed *= 1 - proximity * 0.87
-  }
-  if (chasing) turnBias *= smooth(gap / 1.27)
-  const err = angle(heading + turnBias - m.yaw)
+  const err = angle(heading - m.yaw)
   const turnRate = chasing ? (h.wet ? 2.19 : 2.93) : elephant ? 0.72 : hippo ? 0.84 : 1.37
   const aim =
     live || (speed > 0 && dist > stop) ? clamp(err * (chasing ? 4.62 : 2.35), -turnRate, turnRate) : 0
-  const desired = damp(m.turn, aim, chasing ? 9.17 : 5.2, dt)
+  const social = steerClear(a, m, speed, aim, err, false)
+  speed = social.speed
+  const desired = damp(m.turn, social.turn, chasing ? 9.17 : 5.2, dt)
   const limit = (heavy && !calf ? 1.65 : 2.83) * dt
   m.turn = patrol ? m.turn + clamp(desired - m.turn, -limit, limit) : desired
   m.yaw = angle(m.yaw + m.turn * dt)
@@ -495,12 +421,15 @@ function steer(h, m, members, a, dt) {
     m.launch = m.wait > 0 ? 0 : min(1, m.launch + dt / windup)
     speed *= smooth(m.launch)
   }
+  if (social.yielding) speed = social.speed
   if (hippo) speed = hippoPace(h, m, speed)
+  speed = footingPace(h, m, speed, dt)
   m.drive = damp(m.drive, speed, live ? (!chasing || gap < 1 ? 10 : 6.9) : elephant ? 2.1 : 4, dt)
   m.x += m.drive * dt * cos(m.yaw)
   m.z += m.drive * dt * sin(m.yaw)
   const focus = live || speed < 0.14 ? alert : calf ? members[0] : null
   let glance = focus ? angle(atan2(focus.z - m.z, focus.x - m.x) - m.yaw) : err
+  if (!live) glance += social.gaze - err
   if (ready) glance += (err - glance) * ready
   m.gaze = damp(m.gaze, clamp(glance, -1.12, 1.12) * (live ? 0.95 : 0.62) + 0.13 * sin(1.56 * t), 3.5, dt)
 }
@@ -525,6 +454,7 @@ function pose(h, m, dt, visible = true, voice = 0) {
   p.z = m.z / s
   p.time = m.time
   p.speed = m.speed / s
+  p.footing = m.footing
   p.distance = m.distance / s
   p.yaw = m.yaw
   p.turn = m.turn
@@ -577,6 +507,7 @@ export async function createGroup(h, leaderRig) {
   let last = -1,
     lastPrey = null
   function update(dt, a, visible = true, input = {}, voice = 0) {
+    if (members.length) a.hunters = members
     const reset = last < 0 || a.time < last
     // When the map portrait gives way to the live encounter, inherit the
     // enclosure clock. The smaller animals keep their own stride phases.
@@ -603,6 +534,7 @@ export async function createGroup(h, leaderRig) {
     for (let n = 0; n < steps; n++) {
       const delta = dt / steps
       for (const m of members) {
+        m.oldYaw = m.yaw
         m.oldX = m.x
         m.oldZ = m.z
         const selected = m === a.player
@@ -628,26 +560,19 @@ export async function createGroup(h, leaderRig) {
           updateLeap(m, delta)
           steer(h, m, members, a, delta)
         }
-      }
-      for (let pass = 0; pass < (prey ? 5 : 3); pass++) {
-        for (const m of members) {
-          if (m === prey?.winner) continue
-          for (let j = 0; j < m.index; j++) separate(h, m, members[j], !!prey && members[j] !== prey.winner)
-          if (prey?.winner && prey.winner.index > m.index) separate(h, m, prey.winner)
-          separate(h, m, a)
-          if (prey) {
-            const dx = m.x - prey.x,
-              dz = m.z - prey.z
-            const d = hypot(dx, dz),
-              margin =
-                contactDistance(h, m, prey) + (prey.stage === 'eat' ? 0.42 * smooth(prey.age / 0.65) : 0)
-            if (d < margin) {
-              m.x += (margin - d) * (d ? dx / d : 1)
-              m.z += (margin - d) * (d ? dz / d : 0)
-            }
+        if (m === prey?.winner) continue
+        if (prey) {
+          const dx = m.x - prey.x,
+            dz = m.z - prey.z
+          const d = hypot(dx, dz),
+            margin = contactDistance(h, m, prey) + (prey.stage === 'eat' ? 0.42 * smooth(prey.age / 0.65) : 0)
+          if (d < margin) {
+            m.x += (margin - d) * (d ? dx / d : 1)
+            m.z += (margin - d) * (d ? dz / d : 0)
           }
-          guardTerrain(h, m)
         }
+        guardTerrain(h, m)
+        limitTravel(a, m, m.oldX, m.oldZ, m.oldYaw)
       }
       for (const m of members) {
         const dx = m.x - m.oldX,
@@ -660,7 +585,7 @@ export async function createGroup(h, leaderRig) {
           prey ? h.sprint * 1.33 : h.sprint
         )
         m.acceleration = damp(m.acceleration, (speed - m.speed) / delta, 4, delta)
-        m.speed = speed
+        m.speed = m.drive = speed
         if (m.direct) {
           const meal = a.meal?.recipient === m ? a.meal : null
           // Keep keeper targets in the rig's coordinates, just like live prey.

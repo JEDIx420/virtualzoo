@@ -225,6 +225,7 @@ export function rigBear(h, model) {
     local.yaw = a.yaw
     local.turn = turn
     local.speed = speed / s
+    local.footing = a.footing
     const j = (local.leap = a.leap)
     const plane = support(local, dt, reset)
     model.rotation.set(plane.roll, 0, plane.pitch, 'ZXY')
@@ -236,7 +237,7 @@ export function rigBear(h, model) {
     const quick = smooth((pace - 0.92) / 1.65)
     const effort = smooth(pace / 0.48)
     const stride = 1.025 + 0.27 * quick + 0.59 * canter + 0.034 * (1 - quick) * sin(t * 1.57)
-    const rate = max(0.58, pace / stride, abs(turn) * 1.19)
+    const rate = max(0.58, (pace / stride) * (a.footing?.cadence ?? 1), abs(turn) * 1.19)
     cycle = reset ? ((a.distance || 0) / 1.24) % 1 : (cycle + dt * rate) % 1
     weight = reset ? effort : damp(weight, effort, effort > weight ? 16 : 7, dt)
     lean = reset ? 0 : damp(lean, clamp((a.acceleration || 0) * 0.008, -0.038, 0.05), 6.5, dt)

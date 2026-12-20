@@ -156,7 +156,9 @@ function jump(i) {
   const a = animals[i],
     h = a.h
   playing = false
-  mode = 0
+  // Skywatch is unique to the aviaries. Keep all shared camera slots
+  // across trail buttons, map visits and keyboard navigation.
+  if (!h.aviary && mode > 4) mode = 4
   tracking = true
   followed = null
   chaseRange = 0
@@ -178,7 +180,7 @@ function jump(i) {
   }
   zoom = 1
   select(i)
-  if (h.aviary) changeCamera(0)
+  if (mode || h.aviary) changeCamera(mode)
 }
 function switchMode() {
   if (!rigs[index]) return
@@ -227,12 +229,13 @@ function resetFocus() {
   ui.view(mode)
 }
 function changeCamera(choice) {
-  mode = Number.isInteger(choice) ? choice : (mode + 1) % 5
+  const h = habitats[index]
+  const count = h.aviary ? aviaryViews.length : 5
+  mode = Number.isInteger(choice) ? choice : (mode + 1) % count
   zoom = 1
   tracking = true
-  if (habitats[index].aviary) visitor.station = true
+  if (h.aviary) visitor.station = true
   resetFocus()
-  const h = habitats[index]
   if (h.aviary) {
     const {
       eye: [x, y, z],
@@ -246,7 +249,7 @@ function changeCamera(choice) {
       pitch: atan2(ty - y, hypot(tx - x, tz - z)),
     })
     tracking = false
-    zoom = mode === 4 ? 1.07 : 0.92
+    zoom = mode === 5 ? 1.07 : 0.92
     return
   }
   if (h.snake) {
@@ -321,6 +324,7 @@ function walk(dt, drive, side, run) {
   const v = visitor
   if (!drive && !side) return
   if (mode || (habitats[index].aviary && v.station)) {
+    if (v.station && mode === 4) v.pitch = 0
     mode = 0
     zoom = 1
     v.station = false
@@ -489,7 +493,8 @@ function view(dt) {
       v.yaw += angle(atan2(dx, dz) - v.yaw) * (1 - Math.exp(-5 * dt))
       v.pitch = damp(v.pitch, atan2(y, hypot(dx, dz)) - (camera.aspect < 0.82 ? 0.096 : 0.056), 5, dt)
     }
-    camera.position.set(v.x, 1.96 + 0.029 * sin(v.walk), v.z)
+    const height = v.station && h.aviary ? aviaryViews[mode].eye[1] : 1.96 + 0.029 * sin(v.walk)
+    camera.position.set(v.x, height, v.z)
     camera.rotation.set(v.pitch, -v.yaw, 0, 'YXZ')
     return
   }

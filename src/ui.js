@@ -410,7 +410,9 @@ export function interfaceFor(game) {
     names.forEach((name, i) => {
       const option = document.createElement('button')
       option.innerHTML = '<kbd>' + (i + 1) + '</kbd>' + name
-      option.prepend(createElement([playing ? Orbit : Footprints, Crosshair, ScanEye, Telescope, MoveUp][i]))
+      option.prepend(
+        createElement([playing ? Orbit : Footprints, Crosshair, ScanEye, Telescope, MoveUp, Telescope][i])
+      )
       option.setAttribute('aria-pressed', String(i === mode))
       option.onclick = () => {
         game.changeCamera(i)
@@ -542,7 +544,8 @@ export function interfaceFor(game) {
     if (c === 'KeyM') openPanel('guide')
     if (c === 'Slash') openPanel('tips')
     if (c === 'KeyC') game.changeCamera()
-    if (/^Digit[1-5]$/.test(c)) game.changeCamera(Number(c.at(-1)) - 1)
+    if (/^Digit[1-5]$/.test(c) || (c === 'Digit6' && habitats[current].aviary))
+      game.changeCamera(Number(c.at(-1)) - 1)
     if (c === 'KeyE') game.switchMode()
     if (c === 'KeyQ') cycle(e.shiftKey ? -1 : 1)
     if (c === 'KeyJ') leap.click()

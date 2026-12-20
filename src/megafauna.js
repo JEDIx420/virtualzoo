@@ -114,7 +114,11 @@ function elephant(scene, clips) {
     const moving = smooth(pace / 0.68)
     const stride =
       2.25 + (3.47 - 2.25) * running + (1 - running) * (0.086 * sin(t * 1.12) + 0.046 * sin(t * 2.37))
-    const rate = max(0.416 + young * 0.21, pace / stride, abs(turn) * (1.29 + 0.18 * smooth(pace / 1.57)))
+    const rate = max(
+      0.416 + young * 0.21,
+      (pace / stride) * (a.footing?.cadence ?? 1),
+      abs(turn) * (1.29 + 0.18 * smooth(pace / 1.57))
+    )
     const exertion = smooth(pace / 0.35)
     effort = reset ? exertion : damp(effort, exertion, exertion > effort ? 13 : 5.9, dt)
     // Each clip covers two strides. The same clock drives IK and body
@@ -308,7 +312,11 @@ function hippo(scene) {
     const exertion = smooth(pace / 0.36)
     effort = reset ? exertion : damp(effort, exertion, exertion > effort ? 16 : 7, dt)
     const strideLength = 1.07 + trot * 0.72 + (1 - trot) * (0.041 * sin(t * 1.27) + 0.023 * cos(0.74 * t))
-    const landRate = max(0.56 + 0.19 * young, abs(turn) * 1.66, pace / strideLength)
+    const landRate = max(
+      0.56 + 0.19 * young,
+      abs(turn) * 1.66,
+      (pace / strideLength) * (a.footing?.cadence ?? 1)
+    )
     const waterRate = Math.min(1.12 + 0.72 * young, landRate * 0.61)
     const freq = landRate + (waterRate - landRate) * water
     phase = (phase + dt * freq) % 1

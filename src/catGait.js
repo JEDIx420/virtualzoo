@@ -61,7 +61,7 @@ function makeLeg(bones, fore, side) {
     // Through the gathered phase, the hind pair passes outside the
     // departing forelegs. Separate the tracks before the feet cross.
     const widthChange = (fore ? -0.047 : 0.092) * smooth(run * 2.5)
-    const homeZ = pad.z + (centerZ + side * widthChange - pad.z) * motion
+    const homeZ = pad.z + (centerZ + side * (widthChange + (a.footing?.width || 0)) - pad.z) * motion
     if (jump) {
       px = x + c * pad.x - s * pad.z
       pz = z + s * pad.x + c * pad.z
@@ -145,7 +145,7 @@ function makeLeg(bones, fore, side) {
       : smooth((stanceT * rate) / 0.105) * (1 - smooth((phaseNow - stance + 0.145) / 0.145))
     weight = damp(weight, impact, 21, dt)
     const lift = (0.082 + 0.046 * trot + 0.094 * run) * (1 - 0.35 * g.prowl + 0.08 * g.rhythm)
-    const elevation = lift * rising * (0.41 + 0.59 * motion)
+    const elevation = lift * (a.footing?.lift ?? 1) * rising * (0.41 + 0.59 * motion)
     const toe = lifting ? (-0.52 * sin(circle * air) - 0.136) * sin(PI * air) : 0
     // Resting cats extend the forepaws and tuck the hind toes.
     fold = smooth(((a.rest || 0) - (fore ? 0.11 : 0.04) - side * 0.038) / 0.84)
@@ -295,7 +295,11 @@ export function gait(bones) {
       g.rhythm = slow * (0.59 * sin(time * 1.53) + 0.41 * sin(time * 2.27 + 0.6))
       const stride = min(0.63 + 0.56 * pace, 1.27 + 0.4 * g.trot + 1.02 * g.run) * (1 - 0.086 * g.prowl)
       const pivot = smooth(abs(turn) / 1.34)
-      g.rate = clamp((pace / stride) * (1 + 0.062 * g.rhythm + 0.14 * pivot * slow), 0.51, 3.31)
+      g.rate = clamp(
+        (pace / stride) * (a.footing?.cadence ?? 1) * (1 + 0.062 * g.rhythm + 0.14 * pivot * slow),
+        0.51,
+        3.31
+      )
       g.phase = jump ? ((a.distance || 0) / stride) % 1 : (g.phase + g.rate * dt * smooth(pace / 0.072)) % 1
       const settling = !jump && pace < 0.035 && !a.meal && !a.rest && contacts.every((c) => c.planted)
       const farthest = settling ? contacts.reduce((a, b) => (a.extended > b.extended ? a : b)) : null

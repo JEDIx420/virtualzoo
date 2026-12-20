@@ -139,6 +139,7 @@ function aviaryNet(parent, metal) {
 function skyline(x, z) {
   let ceiling = 12
   for (const { eye, target } of aviaryViews) {
+    if (eye[1] > ceiling) continue
     const dx = target[0] - eye[0],
       dz = target[2] - eye[2]
     const scale = hypot(dx, dz)

@@ -102,7 +102,7 @@ function gaitClock(variant, root) {
     const dashLength = 1.32 + 0.27 * smooth((pace - 1.66) / 3.2)
     const leapLength = 1.84 + 0.44 * smooth((pace - 2.24) / 2.43)
     const stride = walkLength + (dashLength - walkLength) * run + (leapLength - dashLength) * bound
-    const hz = pace / stride
+    const hz = (pace / stride) * (1 + ((a.footing?.cadence ?? 1) - 1) * (1 - run))
     const load = smooth(pace / 0.36)
     state.load = reset ? load : damp(state.load, load, pace > 0.16 ? 15 : 8, dt)
     state.hz = max(hz, state.load > 0.03 || state.run > 0.01 ? 0.94 : 0)
@@ -170,7 +170,8 @@ export function crocodileSteps(bones, variant, root) {
       const phase = (cycle + 1 + offset + 0.018 * run * side * turn) % 1
       const duty = walking + (0.455 - walking) * run + ((front ? 1 - landing : takeoff) - 0.455) * bound
       const reach = front ? 1.127 - 0.142 * run : -0.186 + 0.043 * run
-      const spread = (front ? 0.67 - 0.153 * run : 0.744 - 0.183 * run) * side
+      const track = front ? 0.67 - 0.153 * run : 0.744 - 0.183 * run
+      const spread = (track + (a.footing?.width || 0) * (1 - run)) * side
       const wx = x + c * reach - s * spread,
         wz = z + s * reach + c * spread
       const sole = front ? 0.085 : 0.068
@@ -223,7 +224,7 @@ export function crocodileSteps(bones, variant, root) {
       const clearance = variant === 'gharial' ? 0.056 : (front ? 0.116 : 0.14) + 0.055 * run + 0.102 * bound
       xyz.set(
         dx * c + dz * s,
-        pin.y - y + lift * clearance,
+        pin.y - y + lift * clearance * (a.footing?.lift ?? 1),
         dz * c - dx * s + side * (0.05 + 0.11 * run) * lift
       )
       const j = a.leap

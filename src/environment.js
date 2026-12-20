@@ -8,6 +8,8 @@ import { plants, grow, wind } from './habitat.js'
 import { aviaryLandscape } from './aviary.js'
 import { climate } from './climate.js'
 import { daylight, reserve, specialGarden } from './reserve.js'
+import { terrainPair } from './surface.js'
+import { createTracks } from './tracks.js'
 import { estuary } from './water.js'
 
 const { sin, cos, PI } = Math
@@ -163,7 +165,7 @@ function batch(parent, { geo, mats }) {
   return { add, finish }
 }
 // Short-range occlusion under each torso complements the directional shadow.
-function groundShade(material, i, parent, textures, bank, bear) {
+function groundShade(material, i, parent, textures, h) {
   const pose = new T.Vector4(0, 0, 1, 0)
   const members = Array.from({ length: 4 }, () => new T.Vector4(100, 100, 1, 0))
   const pads = Array.from({ length: 20 }, () => new T.Vector4(0, 0, 0, [0.19, 0.15, 0.16, 0.35, 0.24][i]))
@@ -178,22 +180,10 @@ function groundShade(material, i, parent, textures, bank, bear) {
   parent.userData.pose = pose
   parent.userData.pads = pads
   parent.userData.members = members
-  const ledge = !bear && (i === 1 || i === 2)
+  const ledge = !h.bear && (i === 1 || i === 2)
   material.customProgramCacheKey = () => (ledge ? 'rock-shelf' : 'terrain')
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.auxGround = {
-      value: bank
-        ? textures[bank.aux + '_Diffuse']
-        : textures[
-            i === 1 || i === 0
-              ? 'grass_ground_Diffuse'
-              : i === 4
-                ? 'coast_sand_02_Diffuse'
-                : i === 3
-                  ? 'dry_ground_01_Diffuse'
-                  : 'brown_mud_rocks_01_Diffuse'
-          ],
-    }
+    shader.uniforms.auxGround = { value: textures[terrainPair(h)[1] + '_Diffuse'] }
     shader.uniforms.pose = { value: pose }
     shader.uniforms.pads = { value: pads }
     shader.uniforms.members = { value: members }
@@ -299,9 +289,9 @@ function terrainGeometry(h, i) {
   return g
 }
 const banks = {
-  gharial: { floor: 'coast_sand_02', aux: 'dry_ground_01', tint: 0xfff1cb, sun: 0xffdeaf },
-  mugger: { floor: 'brown_mud_rocks_01', aux: 'grass_ground', tint: 0xefffdd, sun: 0xffeccb },
-  alligator: { floor: 'forest_ground_04', aux: 'brown_mud_rocks_01', tint: 0xd0dab9, sun: 0xffdda4 },
+  gharial: { tint: 0xfff1cb, sun: 0xffdeaf },
+  mugger: { tint: 0xefffdd, sun: 0xffeccb },
+  alligator: { tint: 0xd0dab9, sun: 0xffdda4 },
 }
 function landscape(parent, h, i, assets) {
   const { textures, floors, terrain } = assets
@@ -317,11 +307,7 @@ function landscape(parent, h, i, assets) {
         ? 'grass_ground'
         : h.id === 'rockpython'
           ? 'dry_ground_01'
-          : h.id === 'grizzly'
-            ? 'brown_mud_rocks_01'
-            : h.id === 'blackBear'
-              ? 'grass_ground'
-              : (bank?.floor ?? floors[h.ocean ? 0 : i])
+          : (terrainPair(h)?.[0] ?? floors[h.ocean ? 0 : i])
   const mat = new T.MeshStandardMaterial({
     color: bank?.tint ?? 0xffffff,
     map: textures[id + '_Diffuse'],
@@ -330,7 +316,7 @@ function landscape(parent, h, i, assets) {
     vertexColors: true,
     roughness: 0.91,
   })
-  if (!h.ocean && !h.aviary && !h.snake) groundShade(mat, i, parent, textures, bank, h.bear)
+  if (!h.ocean && !h.aviary && !h.snake) groundShade(mat, i, parent, textures, h)
   mesh(parent, g, mat)
 }
 
@@ -398,6 +384,7 @@ export async function buildWorld(scene, layout, floatTargets = true) {
   })
   // Companion rigs solve their limbs at full scale in model coordinates.
   // Retain the mutable contact points and project each pad onto world ground.
+  const tracks = createTracks()
   const contacts = new WeakMap()
   function contactPoints(rig) {
     if (rig.contacts) return rig.contacts
@@ -489,6 +476,8 @@ export async function buildWorld(scene, layout, floatTargets = true) {
         })
       }
     }
+    const active = exhibits[i]
+    tracks.update(active, h, active.userData.pads, a, rigs[i]?.group?.members, time, rain)
     if (water?.visible) water.tick(a, time, rigs[i]?.group?.members || [])
   }
   // Upload all the maps, including off-axis signs and foliage, while the

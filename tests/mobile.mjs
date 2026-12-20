@@ -80,10 +80,18 @@ try {
   await reload
   const light = await enter()
   assert.ok(light < normal && light <= 440000)
+  // Exercise the touch buttons themselves after a graphics restart.
+  await page.tap('#camera')
+  await page.locator('#cameraList button').nth(4).tap()
   for (const h of habitats) {
     assert.equal(await page.textContent('h1'), h.name)
-    await page.keyboard.press('ArrowRight')
+    assert.equal(await page.textContent('#camera span'), 'Overhead', h.name)
+    await page.tap('#next')
   }
+  assert.equal(await page.textContent('#camera span'), 'Overhead')
+  await page.tap('#prev')
+  assert.equal(await page.textContent('h1'), habitats.at(-1).name)
+  assert.equal(await page.textContent('#camera span'), 'Overhead')
   assert.equal(await page.evaluate(() => document.getElementById('view').getContext('webgl2').getError()), 0)
   console.log(
     'Recovered from WebGL context loss and visited',

@@ -254,6 +254,14 @@ try {
   assert.equal(await view.textContent(), 'Far view')
   await page.keyboard.press('c')
   assert.equal(await view.textContent(), 'Overhead')
+  for (let step = 1; step <= habitats.length; step++) {
+    await page.click('#next')
+    assert.equal(await view.textContent(), 'Overhead', habitats[step % habitats.length].name)
+  }
+  await page.click('#prev')
+  assert.equal(await view.textContent(), 'Overhead')
+  await page.keyboard.press('ArrowRight')
+  assert.equal(await view.textContent(), 'Overhead')
   await page.keyboard.press('1')
   await page.click('#sound')
   await page.click('#play')
@@ -268,12 +276,16 @@ try {
     assert.equal(await page.textContent('#memberName'), 'Bull crocodile')
     await page.click('#feed')
     await page.getByRole('button', { name: 'Chicken', exact: true }).click()
-    for (const state of ['Chasing', 'Head shake', 'Feeding', 'Floating']) {
+    for (const state of ['Chasing', 'Head shake', 'Feeding']) {
       await page.waitForFunction((s) => document.querySelector('#species').textContent === s, state, {
         timeout: 40000,
       })
       console.log('Crocodile', state)
     }
+    // Keeper throws can now land on a clear patch of bank as well as in the pool.
+    await page.waitForFunction(() =>
+      ['Floating', 'Basking'].includes(document.querySelector('#species').textContent)
+    )
   }
   await page.keyboard.press('c')
   assert.equal(await view.textContent(), 'Follow')
@@ -365,12 +377,14 @@ try {
     if (hasVoice(h)) await page.tap('#sound')
     await page.tap('#camera')
     const cameras = page.locator('#cameraList button')
-    assert.equal(await cameras.count(), 5)
+    assert.equal(await cameras.count(), h.aviary ? aviaryViews.length : 5)
     await cameras.nth(3).tap()
     assert.equal(await page.isVisible('#roster'), false)
     assert.equal(await page.isVisible('#leap'), false)
     if (h.aviary) {
       assert.equal(await view.textContent(), 'Lookout')
+      await page.tap('#play')
+      assert.equal(await view.textContent(), 'Overhead')
       await page.tap('#play')
       assert.equal(await view.textContent(), 'Skywatch')
       assert.equal(await page.isVisible('#feed'), false)

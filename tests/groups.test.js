@@ -11,6 +11,7 @@ import { contactDistance } from '../src/hunt.js'
 import { triggerLeap } from '../src/leap.js'
 import { clearAngle, cycleMember, playerSubject, roster, control } from '../src/player.js'
 import { createGroup } from '../src/groups.js'
+import { clearance } from '../src/social.js'
 import { act, bounds, ground, grove, newAnimal, step, toss } from '../src/simulation.js'
 import { standardZoo } from '../src/exhibits.js'
 const { habitats } = standardZoo
@@ -119,6 +120,25 @@ for (const h of habitats)
       initial
     )
   })
+
+test('crocs pinned nose to nose at the front can turn out and hunt on the opposite bank', async () => {
+  const h = habitats.find((h) => h.key === 'crocodile')
+  const { members, update } = await createGroup(h, await leader(h))
+  for (const food of ['Live chicken', 'Goat']) {
+    const a = newAnimal(h)
+    update(0, a)
+    const z = bounds(h).front
+    Object.assign(a, { x: -6.4, z, yaw: 2.1 })
+    Object.assign(members[0], { x: -8.7, z, yaw: 1.4 })
+    assert.ok(toss(a, food))
+    for (let i = 0; a.meal && i < 30 * 40; i++) {
+      step(a, 1 / 40)
+      update(1 / 40, a, false)
+      assert.ok(clearance(a, members[0]) > 0)
+    }
+    assert.ok(!a.meal, food + ' hunt never finished')
+  }
+})
 
 // Run the same fixed substeps as main.js. Every hunt should engage the
 // other animals even if the visitor never takes control of the adult.
