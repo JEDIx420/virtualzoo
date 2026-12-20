@@ -2,11 +2,11 @@
 
 [Walk through the zoo](https://jedix420.github.io/virtualzoo/) · [Build your own zoo](CUSTOMIZE.md) · [MIT license](LICENSE)
 
-Choose **Welcome to the Jungle** once the 21 habitats finish loading. This starts the wildlife sounds and an original tropical score. Use the speaker to mute everything. The on-screen clock or **?** opens the time, weather and music controls. A full day takes about seven minutes, with sun, clouds, showers and mist. Choose a fixed time of day and weather independently or use **Cycle**.
+Choose **Get your ticket** after the 28 habitats load. The ticket gets stamped and the park map opens. Pick a section, then choose your first animal. Admission starts the wildlife sounds and an original tropical score. Use the speaker to mute everything. The on-screen clock or **?** opens the time, weather and music controls. A full day takes about seven minutes, with sun, clouds, showers and mist. Choose a fixed time of day and weather independently or use **Cycle**.
 
-Start at the saltwater crocodiles. Follow the signs at each junction and look for numbered information boards at the viewing shelters.
+Once inside, follow the signs at each junction and look for numbered information boards at the viewing shelters.
 
-Press **M** or choose **Zoo map** to open an illustrated guide with seven pages. The sections run from **Crocodiles** through **Big cats**, **Giants**, **Aquarium**, **Bears**, **Aviaries** and **Snakes**. The map opens to your section and highlights your current habitat. Swipe or use the arrows to turn the page, or choose a section by name. Tap an animal to travel there.
+Press **M** or choose **Zoo map** to open an illustrated guide with nine pages. The sections run from **Crocodiles** through **Big cats**, **Giants**, **Aquarium**, **Bears**, **Aviaries**, **Snakes**, **Grasslands** and **World trail**. The map opens to your section and highlights your current habitat. Swipe or use the arrows to turn the page, or choose a section by name. Tap an animal to travel there.
 
 All models and prey load before entry. The game normally draws each exhibit while the cover is up. Phones use smaller textures, a capped drawing buffer and smaller sign canvases. If a mobile tab reopens within five minutes of an interrupted startup, it tries lighter graphics when session storage is available. [Open with lighter graphics](https://jedix420.github.io/virtualzoo/?quality=lite) to skip shadows and prepare most exhibits on their first visit.
 
@@ -33,8 +33,9 @@ The original Virtual Zoo code and documentation use the [MIT license](LICENSE). 
 | Play as an animal or return to the path | E | Play as / Back to trail |
 | Switch animal while playing | Q for next, Shift + Q for previous | Arrows beside the animal’s name |
 | Jump or use the species’ movement action | J | Leap, Bound, Hop, Lunge, Surge, Push off, Stamp or Raise trunk |
+| Dive or surface as a crocodilian or hippo | B | Dive / Surface |
 | Steer an animal | W/S for speed, A/D to turn | Joystick |
-| Aviary viewpoints | E or 1–6 | Next viewpoint or camera menu |
+| Bird and butterfly viewpoints | E or 1–6 | Next viewpoint or camera menu |
 | Observe a snake | E or 1–5 | Close-up or camera menu |
 | Change camera | C to cycle, 1–5 to select | Camera menu in the upper right |
 | Bite or reach | Hold and release Space | Hold and release Bite or Reach |
@@ -49,7 +50,11 @@ The first camera is **Visitor** while walking and **Orbit** while playing. Selec
 
 In a group habitat, **E** puts you in control of the first adult. Use **Q** to take over another member where they are standing or swimming. Each animal keeps its own momentum. Cats leap, bears bound, crocodilians hop or lunge and sharks surge upward. Hippos push off underwater and stamp on shore. Elephants raise their trunks. The movement action rests briefly after each use and is unavailable during meals. The walk-in aviaries and snake displays use observation cameras.
 
+Swim out past the shallow bank and press **B** to dive. The automatic camera rises so you can see through the surface. Press **B** again to come up, or wait for the animal to take a breath. Each resident can dive independently. A meal, a push-off or a return to shore brings the animal back up.
+
 ## Feeding
+
+In **Grasslands** and **World trail**, choose **Hand feed** or press **F** to offer a portion at the rail. Try grass for a zebra and acacia leaves for a giraffe. The selected animal comes to the gloved hand, takes the food and chews. Drag to watch from another angle. After the meal, your usual camera takes over.
 
 Prepared food goes to the animal you controlled when you requested it. All hunters can compete for live prey. Each enclosure has three portions. A fish uses one, a chicken uses two, and a goat or deer uses the entire remaining ration. After the last portion is eaten, the feeding controls disappear for three minutes of active play. Switching viewpoints or walking to another animal keeps the timer running. Pausing the tour pauses digestion.
 
@@ -65,7 +70,7 @@ The lead animal pursues the food automatically. Steer in animal mode to take ove
 
 ## Habitats and movement
 
-The seventeen outdoor enclosures each measure 48 × 44 metres. The four adjoining aquariums each measure 72 × 70 metres. These are the outer dimensions in the simulation. Rocks, planting, service areas and room to turn reduce the walkable area. A handrail and glazed wall separate the visitor route from the habitats. Prepared food launches from a dispenser inside the glass. The landscape beyond the boardwalk uses layered 3D trees, understory and terrain. Pool depth, shore foam, reflections and wakes change with the view and activity in the water.
+The six Grasslands and World trail enclosures measure 72 × 60 metres each. Each has its own spring and a shaded shelter. Eighteen other outdoor habitats measure 48 × 44 metres each. The four adjoining aquariums each measure 72 × 70 metres. These are the outer dimensions in the simulation. Rocks, planting, service areas and room to turn reduce the walkable area. A handrail and glazed wall separate the visitor route from the habitats. The six hand-feeding stations have a low rail. Other feeding areas use a dispenser behind the glass. The landscape beyond the boardwalk uses layered 3D trees, understory and terrain. Pool depth, shore foam, reflections and wakes change with the view and activity in the water.
 
 | Residents | Motion to look for |
 | --- | --- |
@@ -86,12 +91,21 @@ The seventeen outdoor enclosures each measure 48 × 44 metres. The four adjoinin
 | Vulture heights | 15 birds across four species, including condors, with long glides and slower wingbeats |
 | Green anaconda, reticulated python and Indian rock python | A strike, tightening coils, alternating jaw movement and the meal moving down the body |
 | King cobra | Hood display, raised neck, a downward strike and a sustained grip |
+| Butterfly park | Monarchs, blue morphos and swallowtails cross the boardwalk and settle on flower heads. Use **6** for the Macro camera. |
+| Plains zebra | Three animals graze and gallop in an acacia paddock |
+| Reticulated giraffe | Two giraffes pace, gallop and bend their necks to reach browse |
+| White-tailed deer | Two antlered bucks bound through a woodland glade |
+| Giant panda | A solitary panda walks, sniffs and takes bamboo in a bamboo grove |
+| Red kangaroo | Three kangaroos switch between slow, tail-supported movement and paired hind-foot hops |
+| Dromedary camel | Two camels pace across a sandy habitat with a palm-lined oasis |
 
 **Aviaries** are walk-through habitats. Walk from the archway along the timber rails or try the six camera positions, including an overhead view of the flight path and Skywatch from the boardwalk. Bird and snake models use original procedural geometry. The three bear variations share one adapted base mesh, including the grizzly and Eurasian brown bear, which are both brown bears.
 
 In both walk-in aviaries, follow the boardwalk or press **E** to move between lookouts. Look up for the high flock. At branch level, birds pivot before takeoff, fly between groves, brake and settle onto empty forks. Listen for wingbeats crossing the path.
 
-**Keep the same view.** Select Overhead with 5 or from the camera menu, then use the trail arrows or map. The camera stays overhead across all 21 habitats. Each aviary also has Skywatch on 6. Walking returns you to the path.
+**Keep the same view.** Select Overhead with 5 or from the camera menu, then use the trail arrows or map. The camera stays overhead across all 28 habitats. Both bird aviaries have Skywatch on 6. Walking returns you to the path.
+
+The new mammals use procedural animation. Their motion takes cues from [giraffe running footage and gait analysis](https://pmc.ncbi.nlm.nih.gov/articles/PMC6376938/), [kangaroo tail propulsion](https://pmc.ncbi.nlm.nih.gov/articles/PMC4126630/) and [zebra behaviour](https://animals.sandiegozoo.org/animals/zebra). The jump heights, feeding distances and durations are tuned for play.
 
 **Watch for tracks.** Paws and feet leave different impressions on grass, sand, earth and mud. Rain shortens their lifetime. On slopes, animals slow down, lift their feet higher and brace across the grade. Herd members anticipate crossings and give one another room, even when you drive one of them.
 
@@ -116,12 +130,15 @@ npm run dev
 
 - `npm test` runs the simulation, aquatic and heavy animal rig tests, and aquarium tests. These include plant and swing phases, jaw closure, trunk delivery, the death roll, swimming, enclosure boundaries, pursuit, food choices and shoal avoidance. Group and prey tests cover the family sizes, companion movement, prey escape, catch alignment and repeated hunts across the full live prey menu. Contact tests sample five cat rigs from six angles. The suite also runs ten-minute observations at several hours, checks for repeated destinations, samples dawn and dusk flights, and tests repeated shark feeds and corner recoveries.
 - `node tests/feline-rigs.mjs` starts a temporary Vite server and samples each cat's loaded skin in Chrome at simulated update rates of 30, 60 and 90 Hz. It measures one vertex per paw, muzzle distance at pickup and joint stability. The rates describe the test inputs.
-- Run `npm run build`, start `npm run preview`, then run `npm run test:tour` in another terminal with Chrome installed. The browser test checks all seven map pages, habitat names and illustrations on desktop and phone layouts. It exercises keyboard navigation and touch gestures, interactive guides, controls, sound, loading all nine GLBs before entry, rapid switching without new asset requests, walking past all four aquarium windows, camera changes and the crocodile hunt and roll. It also uses touch input to complete feeding cycles and aviary walks. Set `ZOO_URL` to run against another deployment.
+- Run `npm run build`, start `npm run preview`, then run `npm run test:tour` in another terminal with Chrome installed. The browser test checks all nine map pages, habitat names and illustrations on desktop and phone layouts. It exercises keyboard navigation and touch gestures, interactive guides, controls, sound, loading all fifteen GLBs before entry, rapid switching without new asset requests, walking past all four aquarium windows, camera changes and the crocodile hunt and roll. It also uses touch input to complete feeding cycles and aviary walks. Set `ZOO_URL` to run against another deployment.
 - Run `npm run test:mobile` against the preview of the full zoo to test reduced canvas memory, an interrupted model download, a lost graphics context and an interrupted startup. Set `WEBKIT=1` for Playwright WebKit.
 
 ## Implementation
 
 - [Release plans](PLAN.md)
+- [Admission](src/entrance.js) and [illustrations](docs/illustrations.md) cover the stamped ticket and interactive park map.
+- [Herd movement](src/grazing.js), [foot placement](src/grazerRig.js), [hand feeding](src/handFeed.js) and [springs](src/spring.js) support the six large mammal enclosures.
+- [Butterflies](src/butterflies.js) follow curved paths to individual flowers in the [nectar garden](src/butterflyGarden.js).
 - [Trails](src/trails.js) supplies the visitor geometry, section names, movement boundaries and indoor aquarium lighting. [Boardwalk](src/boardwalk.js) renders the paths, rails and signboards.
 - [Climate](src/climate.js) controls daylight and weather. [Music](src/score.js) schedules an original instrumental loop in the browser.
 - [Bears](src/bears.js), [birds](src/aviary.js) and [snakes](src/snakes.js) support the nine additional habitats.

@@ -627,6 +627,9 @@ h1 {
 #leap:disabled svg {
   color: var(--gold);
 }
+#dive svg {
+  color: #8dd9e2;
+}
 #camera svg:last-child,
 #feed svg:last-child {
   width: 15px;
@@ -986,6 +989,23 @@ h1 {
   }
 }
 @media (max-width: 620px) {
+  .playing #actions:has(#dive:not([hidden])) {
+    width: min(100%, 385px);
+    gap: 6px;
+  }
+  .playing #actions:has(#dive:not([hidden])) > .pill {
+    flex: 1 0 auto;
+  }
+  .playing #actions #dive {
+    min-width: 5.2em;
+  }
+  .playing #actions:has(#dive:not([hidden])) .pill {
+    padding: 0 clamp(8px, 2.6vw, 13px);
+    gap: 5px;
+  }
+  .playing #actions:has(#dive:not([hidden])) .pill svg:first-child {
+    display: none;
+  }
   .playing:has(#roster:not([hidden])) .brand {
     visibility: hidden;
   }
@@ -1661,4 +1681,11 @@ dialog .eyebrow svg {
   .ready .imprint {
     display: none;
   }
+}
+
+/* Leave the centre of the keeper's view clear as the animal approaches. */
+#hud.offering #stick,
+#hud.offering #sprint {
+  opacity: 0;
+  pointer-events: none;
 }

@@ -138,7 +138,7 @@ export function estuary(floatTargets = true) {
           float swirls=m.w*sin(16.*d-t*8.+b.x)*exp(-.86*d);
           vec2 outward=delta/max(.01,d);
           slope+=(.055*pulse*outward+.19*crests*(tanh(side*5.)*across+.38*w.zw)+swirls*(.25*outward+.47*b))*m.x;
-          slope+=trail*(.065*b+.018*across*sin(13.*eddy+1.1*t))*exp(-abs(eddy)*1.35);
+          slope+=m.x*trail*(.065*b+.018*across*sin(13.*eddy+1.1*t))*exp(-abs(eddy)*1.35);
           foam+=m.x*(max(0.,crests)*.29+.21*trail*exp(-abs(eddy)*2.7)+.65*abs(swirls));
         }
         vec2 throwDelta=p-impact.xy;
@@ -158,7 +158,9 @@ export function estuary(floatTargets = true) {
         // The clear margin lets the real sand, submerged limbs and fish
         // show through. Absorption builds up with the underwater path.
         float path=depth/max(.32,incidence);
-        float absorption=1.-exp(-1.17*path);
+        // Looking straight down removes much of the surface glare,
+        // revealing the riverbed and swimmers in the deeper channel.
+        float absorption=1.-exp(-mix(1.17,.43,smoothstep(.07,.70,view.y))*path);
         vec3 body=mix(rim,deep,smoothstep(.0,1.27,path))*(1.+.24*broad.y+.11*a.x);
         float glimmer=pow(max(0.,1.-abs(a.x+b.x*.68-.07)),13.);
         body+=vec3(.052,.086,.056)*glimmer*exp(-path*.8);
@@ -228,7 +230,11 @@ export function estuary(floatTargets = true) {
     function add(b, wet, scale, thrash = 0) {
       if (wet < 0.015 || n >= capacity) return
       u.wake.value[n].set(b.x, b.z, Math.cos(b.yaw), Math.sin(b.yaw))
-      u.motion.value[n++].set(wet, Math.abs(b.speed || 0), scale * (b.h?.rigSize || 1), thrash)
+      // Bow waves flatten as the back clears the surface. A brief eddy
+      // remains at entry and as the animal rises for its next breath.
+      const surface = wet * (1 - 0.96 * (b.submersion || 0))
+      const eddy = 0.67 * Math.abs(b.diveRate || 0)
+      u.motion.value[n++].set(surface, Math.abs(b.speed || 0), scale * (b.h?.rigSize || 1), thrash + eddy)
     }
     const disturbance = (b) => {
       if (b.roll) return 1.9 * Math.sin(Math.PI * b.roll)

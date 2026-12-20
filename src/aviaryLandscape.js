@@ -9,7 +9,7 @@ const { sin, cos, PI, abs, hypot } = Math
 const tau = 2 * PI
 const point = (x, y, z) => new T.Vector3(x, y, z)
 const { clamp } = T.MathUtils
-function distanceToWalk(x, z) {
+export function distanceToWalk(x, z) {
   let d = 1e3
   for (let i = 1; i < 4; i++) {
     const [x0, , z0] = aviaryViews[i - 1].eye,
@@ -68,7 +68,7 @@ function branch(target, control, base, tip, grip = null) {
   target.push(bark)
 }
 
-function aviaryNet(parent, metal) {
+export function aviaryNet(parent, metal) {
   // A thin, anti-aliased diamond wire mesh under steel barrel-vault ribs.
   const fabric = new T.ShaderMaterial({
     side: T.DoubleSide,

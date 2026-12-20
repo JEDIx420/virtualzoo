@@ -5,16 +5,26 @@ import { buildZoo, extent } from '../src/exhibits.js'
 import { mapPages } from '../src/park.js'
 import { planTrails } from '../src/trails.js'
 
-test('the seven map pages cover all 21 numbered windows exactly once, with distinct art', () => {
+test('the nine map pages cover all 28 numbered windows exactly once, with distinct art', () => {
   const { habitats } = fullZoo
   const pages = mapPages(habitats)
   assert.deepEqual(
     pages.map((p) => p.name),
-    ['Crocodiles', 'Big cats', 'Giants', 'Aquarium', 'Bears', 'Aviaries', 'Snakes']
+    [
+      'Crocodiles',
+      'Big cats',
+      'Giants',
+      'Aquarium',
+      'Bears',
+      'Aviaries',
+      'Snakes',
+      'Grasslands',
+      'World trail',
+    ]
   )
   assert.deepEqual(
     pages.map((p) => p.indices.length),
-    [4, 2, 2, 4, 3, 2, 4]
+    [4, 2, 2, 4, 3, 3, 4, 3, 3]
   )
   const trail = planTrails(habitats)
   assert.ok(trail.standard)
@@ -159,4 +169,68 @@ test('one day spans several fronts, with independent manual overrides', () => {
   c.lighting = 'Dusk'
   for (let k = 0; k < 40; k++) c.advance(0.1)
   assert.ok(c.rain > 0.95 && c.warm > 0.95)
+})
+
+import { gallery } from '../src/gallery.js'
+import { grassland } from '../src/grasslands.js'
+import { terrainPair, surfaceAt } from '../src/surface.js'
+import { ground } from '../src/simulation.js'
+
+test('the northern runs have separate soils, clear feeding bays and closed perimeters', () => {
+  const grazers = fullZoo.habitats.filter((h) => h.grazer)
+  assert.equal(grazers.length, 6)
+  assert.equal(new Set(grazers.map((h) => terrainPair(h).join('/'))).size, 6)
+  const random =
+    (seed) =>
+    (a = 0, b = 1) =>
+      a + (b - a) * ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296)
+  // No canvas is needed for the sign faces in this geometry check.
+  const document = globalThis.document
+  globalThis.document = {
+    createElement() {
+      return {
+        getContext() {
+          return null
+        },
+      }
+    },
+  }
+  try {
+    for (const h of grazers) {
+      const { width, depth } = extent(h)
+      assert.deepEqual([width, depth], [72, 60])
+      const panels = []
+      const batch = () => ({ add: (...piece) => panels.push(piece), finish() {} })
+      gallery(null, h, 0, {}, batch)
+      const back = panels.filter(([key, , , z]) => key === 'stoneWall' && Math.abs(z + depth - 0.8) < 0.01)
+      assert.equal(back.length, width / 4, h.id)
+      for (const sign of [-1, 1]) {
+        assert.ok(
+          panels.some(
+            ([key, x, , , , , d]) => key === 'stoneWall' && x === sign * (width / 2 - 0.2) && d === depth
+          )
+        )
+      }
+      assert.ok(!panels.some(([key, x, y, z, w]) => key === 'window' && Math.abs(x) - w / 2 < 3), h.id)
+      assert.ok(
+        panels.some(([key, x, y]) => key === 'oak' && Math.abs(x) < 3 && y < 1),
+        h.id
+      )
+      assert.equal(surfaceAt(h, -10, -10, ground(h, -10, -10)), 'water')
+      const data = { geo: {}, mats: {}, textures: { rough_wood_Diffuse: null } }
+      grassland(
+        h,
+        data,
+        (name, x, y, z) => {
+          assert.ok(Number.isFinite(x + y + z), name)
+          assert.ok(Math.abs(x) > 3 || z < -13, h.id + ' feeding lane')
+          assert.ok(Math.hypot(x + 10, z + 10) > 4.5, h.id + ' drinking pool')
+        },
+        random
+      )
+    }
+  } finally {
+    if (document) globalThis.document = document
+    else delete globalThis.document
+  }
 })

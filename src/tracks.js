@@ -4,7 +4,7 @@ import { surfaceAt } from './surface.js'
 
 // One small atlas for all feet. Each ellipse is a pad, toe or nail,
 // measured in fractions of the footprint. Positive v is forward.
-const count = 6
+const count = 9
 function impressions() {
   const size = 64
   const pixels = new Uint8Array(size * size * count * 4)
@@ -20,6 +20,12 @@ function impressions() {
     [[0, -0.1, 0.235, 0.2], ...toes(4, 0.16, 0.126, 0.079, 0.148, 0.041)], // hippos
     [[0, -0.13, 0.13, 0.17], ...toes(5, 0.113, 0.12, 0.041, 0.178, 0.024)], // crocodilian forefeet
     [[0, -0.108, 0.17, 0.217], ...toes(4, 0.135, 0.143, 0.058, 0.194, 0.031)], // hindfeet
+    [
+      [-0.11, 0, 0.1, 0.296],
+      [0.11, 0, 0.1, 0.296],
+    ], // cloven hoof
+    [[0, 0.03, 0.235, 0.265]], // equine hoof
+    [[0, -0.06, 0.078, 0.29], ...toes(3, 0.065, 0.23, 0.031, 0.132, 0.01)], // long hind paw
   ]
   for (const [tile, pads] of shapes.entries()) {
     for (let y = 0; y < size; y++)
@@ -82,6 +88,7 @@ export function createTracks() {
     if (!density[soil]) return
     let yaw = body.yaw
     let tile = h.bear ? 1 : h.slot === 3 ? 2 : h.slot === 4 ? 3 : 0
+    if (h.grazer) tile = h.id === 'panda' ? 1 : h.id === 'zebra' ? 7 : h.id === 'kangaroo' ? 8 : 6
     if (h.id === 'crocodile') {
       // Splay the toes away from the belly. Use the actual foot location
       // rather than relying on a rig-specific order of bones.

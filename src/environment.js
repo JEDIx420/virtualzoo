@@ -5,11 +5,13 @@ import { habitats, ground, smooth, extent } from './simulation.js'
 import { ocean } from './ocean.js'
 import { gallery, materials } from './gallery.js'
 import { plants, grow, wind } from './habitat.js'
+import { butterflyLandscape } from './butterflies.js'
 import { aviaryLandscape } from './aviary.js'
 import { climate } from './climate.js'
 import { daylight, reserve, specialGarden } from './reserve.js'
 import { terrainPair } from './surface.js'
 import { createTracks } from './tracks.js'
+import { spring } from './spring.js'
 import { estuary } from './water.js'
 
 const { sin, cos, PI } = Math
@@ -147,10 +149,12 @@ function batch(parent, { geo, mats }) {
         'grass',
         'blades',
         'window',
+        'aquariumGlass',
         'line',
         'bolt',
         'lamp',
         'marine',
+        'cladding',
         'pebble',
         'lily',
         'lotus',
@@ -168,15 +172,20 @@ function batch(parent, { geo, mats }) {
 function groundShade(material, i, parent, textures, h) {
   const pose = new T.Vector4(0, 0, 1, 0)
   const members = Array.from({ length: 4 }, () => new T.Vector4(100, 100, 1, 0))
-  const pads = Array.from({ length: 20 }, () => new T.Vector4(0, 0, 0, [0.19, 0.15, 0.16, 0.35, 0.24][i]))
-  const half = [
-    [2.16, 0.67],
-    [1.14, 0.53],
-    [1.2, 0.55],
-    [2.07, 1.23],
-    [1.82, 0.95],
-    [4, 1.3],
-  ][i]
+  const pads = Array.from(
+    { length: 20 },
+    () => new T.Vector4(0, 0, 0, h.grazer ? 0.106 + h.reach * 0.05 : [0.19, 0.15, 0.16, 0.35, 0.24][i])
+  )
+  const half = h.grazer
+    ? [h.reach * 0.77, h.id === 'panda' ? 0.41 : 0.36 + h.reach * 0.11]
+    : [
+        [2.16, 0.67],
+        [1.14, 0.53],
+        [1.2, 0.55],
+        [2.07, 1.23],
+        [1.82, 0.95],
+        [4, 1.3],
+      ][i]
   parent.userData.pose = pose
   parent.userData.pads = pads
   parent.userData.members = members
@@ -274,7 +283,10 @@ function terrainGeometry(h, i) {
       y = ground(h, x, z)
     p.setY(j, y)
     uv.setXY(j, x / 3.7, z / 3.7)
-    const edge = Math.max(smooth((Math.abs(x) - 14.4) / 7.3), smooth((-z - 24.5) / 13))
+    const edge = Math.max(
+      smooth((Math.abs(x) / (h.grazer ? 1.5 : 1) - 14.4) / 7.3),
+      smooth((-z * (44 / depth) - 24.5) / 13)
+    )
     c.copy(groundColor).lerp(border, edge * 0.78)
     c.multiplyScalar(0.95 + 0.07 * sin(x * 1.4 + z * 2.8) * cos(z * 1.87))
     if (h.id === 'anaconda') {
@@ -297,7 +309,15 @@ function landscape(parent, h, i, assets) {
   const { textures, floors, terrain } = assets
   // The simulation uses one height field per template. Share its indexed
   // mesh and normals, including all four crocodilian banks.
-  const key = h.id === 'anaconda' ? 'backwater' : h.snake || h.aviary ? 'flat' : h.bear ? 'woodland' : i
+  const key = h.grazer
+    ? 'pasture'
+    : h.id === 'anaconda'
+      ? 'backwater'
+      : h.snake || h.aviary
+        ? 'flat'
+        : h.bear
+          ? 'woodland'
+          : i
   const g = (terrain[key] ??= terrainGeometry(h, i))
   const bank = banks[h.variant]
   const id =
@@ -309,7 +329,10 @@ function landscape(parent, h, i, assets) {
           ? 'dry_ground_01'
           : (terrainPair(h)?.[0] ?? floors[h.ocean ? 0 : i])
   const mat = new T.MeshStandardMaterial({
-    color: bank?.tint ?? 0xffffff,
+    color:
+      bank?.tint ??
+      { kangaroo: 0xffc192, stag: 0xb8e379, panda: 0xb8e379, zebra: 0xd4ea8f }[h.id] ??
+      0xffffff,
     map: textures[id + '_Diffuse'],
     normalMap: textures[id + '_nor_gl'],
     normalScale: new T.Vector2(0.63, 0.63),
@@ -352,9 +375,11 @@ export async function buildWorld(scene, layout, floatTargets = true) {
     // Terrain, plantings and contact shadows belong to the template.
     // Only the route and wayfinding use the stop's position in the list.
     landscape(parent, h, h.slot, data)
+    if (h.grazer) spring(parent, h, data, batch, rng)
     if (h.snake || h.aviary) {
       specialGarden(parent, h, i, data, batch, rng)
-      if (h.aviary) aviaryLandscape(parent, h, data, batch)
+      if (h.butterfly) butterflyLandscape(parent, h, data, batch, rng)
+      else if (h.aviary) aviaryLandscape(parent, h, data, batch)
     } else if (!h.ocean) plants(parent, h, h.slot, data, batch, h.bear ? (s) => rng(s + i * 54) : rng)
     else {
       const tank = new T.Group()
@@ -366,7 +391,7 @@ export async function buildWorld(scene, layout, floatTargets = true) {
     const deck = new T.Group()
     deck.position.copy(parent.position)
     campus.add(deck)
-    if (!h.aviary) gallery(deck, h, i, data, batch)
+    if (!h.aviary) gallery(deck, h, i, data, batch, layout)
     decks.push(deck)
     if (h.wet) {
       const pond = mesh(
@@ -454,12 +479,15 @@ export async function buildWorld(scene, layout, floatTargets = true) {
         dz = pz - s.z
       const margin = Math.hypot(Math.max(0, dx), Math.max(dz - 6, 0, -extent(s.h).depth - dz))
       p.visible = inside ? i === j : margin < 32
-      decks[j].visible = inside ? i === j : margin < 80
+      decks[j].visible = inside ? i === j : margin < (s.h.ocean ? 108 : 80)
       if (s.h.ocean) {
-        p.userData.tank.visible = p.visible && (inside || margin < 14)
+        // No underwater skyboxes or schools of fish on the outdoor walks.
+        // Looking lengthwise down the hall requires the next bay a little early.
+        p.userData.tank.visible = p.visible && (inside || (dz >= 0 && dz <= 6.4 && dx < 17))
         if (p.userData.tank.visible) p.userData.oceanTick(time, animals[j], Number(!!s.h.reef))
       }
       if (p.userData.pond) p.userData.pond.visible = i !== j || !water?.visible
+      if (s.h.grazer) p.userData.poolTime = time
       const b = animals[j]
       if (p.userData.pose) {
         p.userData.pose.set(b.x, b.z, cos(b.yaw), sin(b.yaw))

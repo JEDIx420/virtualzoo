@@ -1,5 +1,7 @@
+import { offer, stepGrazers } from './grazing.js'
 import { steerClear, limitTravel } from './social.js'
 import { footingPace } from './footing.js'
+import { advanceDive, crocWaterline } from './dive.js'
 import { leapSpeed, updateLeap } from './leap.js'
 import { finishMeal, remaining } from './feeding.js'
 import { destination, arrive, foraging } from './activity.js'
@@ -19,6 +21,9 @@ export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-dt * k))
 const { sin, cos, abs, hypot, atan2, PI } = Math
 // Footprints of the planted islands include clearance for the animal's shoulders.
 export const grove = { x: -8.6, z: -15.4, r: 3.9 }
+export function pondRadius(x, z) {
+  return hypot((x + 10 + 0.25 * sin(z * 1.5)) / 3.95, (z + 10 + 0.23 * cos(x * 1.7)) / 3.15)
+}
 export function ground(h, x, z) {
   // Keep the slithering shelf level. Beyond it, carve a shallow cove
   // with two submerged sandbars and a meandering waterline.
@@ -34,12 +39,19 @@ export function ground(h, x, z) {
   if (h.rigScale) return ground(h.terrain, x * h.rigScale, z * h.rigScale) / h.rigScale
   const detail = 0.021 * sin(z * 2 + x) * cos(1.7 * x) + 0.015 * sin(2.9 * z - x * 0.4)
   if (h.ocean) return -9.7 + 0.59 * sin(x * 0.43 + z * 0.12) + 0.35 * cos(z * 0.57) + detail
-  const edge = Math.max(smooth((abs(x) - 16) / 7), smooth((-z - 30) / 10))
+  const edge = Math.max(
+    smooth((abs(x) / (h.grazer ? 1.5 : 1) - 16) / 7),
+    smooth((-z * (h.grazer ? 44 / 60 : 1) - 30) / 10)
+  )
   const slope = smooth((-z - 6) / 14)
   const mound = edge * (2.3 + 1.15 * sin(0.56 * x + 0.32 * z) + 0.66 * cos(z * 0.71))
   if (!h.wet) {
     const dunes = 0.36 * sin(0.38 * x + z * 0.17) + 0.52 * cos(0.22 * z - 0.13 * x)
     const base = 0.12 + detail * 0.76 + mound + slope * (dunes + 0.51) + 0.049 * sin(0.64 * x + z * 0.71)
+    if (h.grazer) {
+      const r = pondRadius(x, z)
+      return base + (0.24 + detail - 0.71 * smooth((1.14 - r) * 2.8) - base) * smooth((1.4 - r) * 3.4)
+    }
     // A broad stone shelf. The visible rock, planted paws, and prey use
     // the same surface. Flatten the crown so a resting cat can fold its legs.
     if (h.id === 'lion' || h.id === 'tiger') {
@@ -63,15 +75,20 @@ export function ground(h, x, z) {
   const weir = h.id === 'hippo' ? -3.6 : 5.8
   const pool = smooth(2 - Math.hypot((x - weir) / 4.5, (z + 27) / 5.1))
   const depth = basin * (1 - Math.max(farBank * (1 - pool), island))
+  // Retain the old wading shelf and its gentle slope. A deeper channel
+  // behind it gives full-size adults room to slip beneath the waterline.
+  const channel = smooth(Math.max((x - 2.75) / 3.6, (-z - 7.8) / 4.3)) * smooth((depth - 0.72) / 0.28)
   return (
     0.18 +
     detail +
     mound -
-    depth * (h.id === 'hippo' ? 1.48 : 1.02) +
+    depth * (h.id === 'hippo' ? 1.48 : 1.02) -
+    channel * (h.id === 'hippo' ? 0.79 : 0.46) +
     slope * (1 - depth) * (0.33 + 0.19 * cos(x * 0.42))
   )
 }
 export function bounds(h) {
+  if (h.grazer) return { width: 24, back: -39, front: -Math.max(1.58, h.reach + 0.48) }
   if (h.rigScale) return h.rigBounds
   if (h.ocean) return { width: 28, back: -54, front: -4.1 }
   if (h.id === 'elephant') return { width: 15.5, back: -27.5, front: -4 }
@@ -225,6 +242,14 @@ export function startLife(h, random = Math.random) {
   const a = newAnimal(h)
   if (h.snake) return initSnake(a, random)
   if (h.aviary) return a
+  if (h.grazer) {
+    a.x = (random() - 0.5) * 5
+    a.yaw = a.x > 0 ? 2.84 : 0.31
+    a.time = random() * 15
+    a.wait = 0.45 + random() * 3.2
+    position(a, 0)
+    return a
+  }
   if (h.bear) {
     a.x = (random() - 0.5) * 8
     a.yaw = a.x > 0 ? 2.8 : 0.24
@@ -237,12 +262,14 @@ export function startLife(h, random = Math.random) {
 // The same waterline drives the actor, the shoreline IK and the camera.
 // Scale in enclosure metres for calves. Ease into buoyancy over the last
 // few centimetres of wading instead of hitting a hard vertical stop.
-export function hippoWaterline(a, floor, dt, scale = 1) {
+export function hippoWaterline(a, floor, dt, scale = 1, playing = true, meal = a.meal) {
   const depth = -floor / scale
   a.swim = smooth((depth + 0.03) / 1.04)
   const breath = 0.51 * a.time + 0.48 * sin(0.18 * a.time)
   const settle = 0.088 + 0.105 * smooth((sin(breath) + 0.32) / 1.26)
-  a.drift = damp(a.drift, scale * settle * smooth((depth - 0.45) / 0.45), 2.6, dt)
+  advanceDive(a, floor, dt, playing, meal)
+  const sink = settle + a.submersion * Math.max(0, Math.min(depth - 0.98, 1.12) - settle)
+  a.drift = damp(a.drift, scale * sink * smooth((depth - 0.45) / 0.45), meal ? 7 : 2.6, dt)
   const surface = -0.98 * scale - a.drift
   const band = 0.23 * scale
   const blend = Math.max(0, band - abs(surface - floor))
@@ -261,7 +288,7 @@ export function hippoPace(h, a, speed) {
   return clamp(speed, -limit, limit)
 }
 
-function position(a, dt) {
+function position(a, dt, playing = false) {
   const { x, z, h, time } = a
   if (h.ocean) {
     const y = a.depth + 0.16 * sin(time * 0.73)
@@ -272,14 +299,9 @@ function position(a, dt) {
     return
   }
   const floor = ground(h, x, z)
-  if (h.id === 'hippo') return hippoWaterline(a, floor, dt)
-  const sink = 0.42 * (h.rigSize || 1)
-  a.swim = h.wet ? smooth((0.03 - floor) / (sink + 0.06)) : 0
-  const ambush = h.id === 'crocodile' && a.meal?.stalk && a.meal.stage === 'hunt'
-  const distance = ambush ? hypot(a.meal.x - x, a.meal.z - z) - h.reach : 0
-  const dive = 0.078 * (h.rigSize || 1) * smooth(distance - 0.9)
-  a.drift = damp(a.drift, dive, 4, dt)
-  a.y = Math.max(floor, -sink - a.drift + 0.018 * sin(time * 1.68))
+  if (h.id === 'hippo') return hippoWaterline(a, floor, dt, 1, playing)
+  if (h.id === 'crocodile') return crocWaterline(a, floor, dt, playing, a.meal)
+  a.y = floor
 }
 // Give the selected animal a clear approach to a keeper throw. Test a fan
 // in front of its head against the island, walls and moving herd before
@@ -330,6 +352,7 @@ export function toss(a, food) {
   if (a.h.snake) return feedSnake(a, food)
   if (a.h.live?.includes(food)) return release(a, food)
   if (!a.h.food.includes(food)) return false
+  if (a.h.grazer) return offer(a, food)
   const { h, meals } = a
   const { x, z } = a.player || a
   const side = x > 1.4 ? -1 : 1
@@ -380,6 +403,7 @@ function crocodileBite(food, u) {
 export function label(a) {
   if (a.h.snake) return snakeLabel(a)
   const m = a.meal
+  if (m?.hand) return m.stage === 'eat' ? 'Feeding' : 'Approaching'
   if (m?.bite) return m.bite.phase
   if (a.eat > 0) return 'Feeding'
   if (m) {
@@ -391,12 +415,15 @@ export function label(a) {
   }
   if (a.browse || a.forage > 0.25) return a.h.id === 'hippo' ? 'Grazing' : 'Foraging'
   if (a.bite > 0.2) return a.h.id === 'elephant' ? 'Reaching' : 'Biting'
+  if (a.diving) return a.submersion < 0.85 ? 'Diving' : 'Submerged'
+  if (a.submersion > 0.13) return 'Surfacing'
   if (a.swim > 0.5) return abs(a.speed) > 0.15 ? 'Swimming' : 'Floating'
   if (abs(a.speed) > 0.15) return abs(a.speed) > 2 ? 'Running' : 'Walking'
   return a.h.id === 'crocodile' ? 'Basking' : 'Resting'
 }
 // Advance with short fixed-size steps. Steering temporarily takes over an automatic hunt.
 export function step(a, dt, playing = false, drive = 0, steer = 0, held = false, fast = false, owner = a) {
+  if (a.h.grazer) return stepGrazers(a, dt, playing, drive, steer, held, fast)
   if (a.h.snake) return stepSnake(a, dt)
   if (a.h.aviary) {
     a.time += dt
@@ -715,5 +742,5 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
     a.speed = (Math.sign(a.speed) * delta) / dt
     a.acceleration = damp(a.acceleration, (a.speed - oldSpeed) / dt, 7, dt)
   }
-  position(a, dt)
+  position(a, dt, playing)
 }

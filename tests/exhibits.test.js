@@ -173,7 +173,7 @@ test('each standard species has an interactive field guide and only matching cal
     assert.ok(guide.headings.every(title => title.trim()), h.key)
     assert.equal(new Set(guide.headings).size, 3, h.key)
     assert.match(guide.source, /^https:\/\//)
-    assert.equal(hasVoice(h), !(h.ocean || h.snake || h.aviary), h.key)
+    assert.equal(hasVoice(h), !(h.ocean || h.snake || h.aviary || h.grazer), h.key)
   }
   const fork = buildZoo({
     title: 'Wildlife',

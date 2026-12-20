@@ -1,4 +1,5 @@
 import { footingPace } from './footing.js'
+import { crocWaterline } from './dive.js'
 import { steerClear, limitTravel } from './social.js'
 import { updateLeap } from './leap.js'
 import { destination, arrive } from './activity.js'
@@ -176,7 +177,10 @@ function memberState(h, spec, i) {
     // Drive in enclosure metres. Only the pose below uses full-size units.
     h: { ...h, reach: h.reach * scale, pace: h.pace * Math.sqrt(scale), sprint: h.sprint * Math.sqrt(scale) },
     action: 0,
-    yieldUntil: 0,
+    course: null,
+    advancing: false,
+    flank: 0,
+    escapeUntil: 0,
     passUntil: 0,
     footing: null,
     manual: 0,
@@ -200,6 +204,11 @@ function memberState(h, spec, i) {
     acceleration: 0,
     swim: 0,
     drift: 0,
+    submersion: 0,
+    ballast: 0,
+    diving: false,
+    surfaceAt: undefined,
+    breathTime: 0,
     plan: null,
     pause: null,
     seed: null,
@@ -345,16 +354,27 @@ function steer(h, m, members, a, dt) {
   m.wait = max(0, m.wait - dt)
   if (calf) {
     const mom = members[0]
-    const left = i % 2 ? 1 : -1
-    const lateral = left * ((hippo ? 1.94 : 2.87) + 0.33 * sin(0.61 * t + i))
-    const along = (i === 3 ? -3.1 : hippo ? -0.86 : -1.15) + 0.86 * cos(0.48 * t + 2 * i)
-    tx = mom.x + along * cos(mom.yaw) - lateral * sin(mom.yaw)
-    tz = mom.z + along * sin(mom.yaw) + lateral * cos(mom.yaw)
+    // The two older calves take the nearer flanks. Compare their
+    // positions across the mother's heading so they do not cross each
+    // other's paths after she turns. A third calf follows behind.
+    const dx = cos(mom.yaw),
+      dz = sin(mom.yaw)
+    const sibling = members[i === 1 ? 2 : 1]
+    const side = (m.z - sibling.z) * dx - (m.x - sibling.x) * dz
+    if (!m.flank || abs(side) > 1.1) m.flank = side > 0 ? 1 : -1
+    const lateral =
+      i === 3 ? 0.56 * sin(0.43 * t) : m.flank * ((hippo ? 3.02 : 3.5) + 0.33 * sin(0.61 * t + i))
+    const along = (i === 3 ? -4.8 : hippo ? -1.23 : -1.35) + 0.68 * cos(0.48 * t + 2 * i)
+    tx = mom.x + along * dx - lateral * dz
+    tz = mom.z + along * dz + lateral * dx
     const dist = hypot(tx - m.x, tz - m.z)
-    // Calves dally when close and trot to catch up. A stationary parent
-    // gives a calf room to investigate without constant tiny course changes.
+    const nearby = hypot(mom.x - m.x, mom.z - m.z)
+    // Dally near a resting adult and catch up at a trot if left behind.
     speed *= 0.63 + 1.69 * smooth((dist - 0.8) / 4.3)
-    if (dist < (mom.speed > 0.31 ? 0.52 : 1.19) || m.wait > 0) speed = 0
+    if (dist < (mom.speed > 0.31 ? 0.76 : 1.18) || (nearby < (hippo ? 4.6 : 5.2) && abs(mom.speed) < 0.24)) {
+      if (m.wait <= 0) m.wait = 0.7 + 0.46 * sin(t * 0.54 + i)
+    }
+    if (m.wait > 0) speed = 0
     stop = 0.36
   } else if (chasing) {
     const target = intercept(h, m, a, alert, dt)
@@ -421,33 +441,27 @@ function steer(h, m, members, a, dt) {
     m.launch = m.wait > 0 ? 0 : min(1, m.launch + dt / windup)
     speed *= smooth(m.launch)
   }
-  if (social.yielding) speed = social.speed
+  if (social.escaping) speed = social.speed
   if (hippo) speed = hippoPace(h, m, speed)
   speed = footingPace(h, m, speed, dt)
   m.drive = damp(m.drive, speed, live ? (!chasing || gap < 1 ? 10 : 6.9) : elephant ? 2.1 : 4, dt)
   m.x += m.drive * dt * cos(m.yaw)
   m.z += m.drive * dt * sin(m.yaw)
-  const focus = live || speed < 0.14 ? alert : calf ? members[0] : null
-  let glance = focus ? angle(atan2(focus.z - m.z, focus.x - m.x) - m.yaw) : err
-  if (!live) glance += social.gaze - err
+  // Look through the turn. During a rest, scan independently rather
+  // than holding a fixed stare at the lead animal.
+  const scan = 0.48 * sin(0.71 * t + i) + 0.28 * cos(1.36 * t + 2 * i)
+  let glance = live ? angle(atan2(alert.z - m.z, alert.x - m.x) - m.yaw) : speed < 0.1 ? scan : social.gaze
   if (ready) glance += (err - glance) * ready
   m.gaze = damp(m.gaze, clamp(glance, -1.12, 1.12) * (live ? 0.95 : 0.62) + 0.13 * sin(1.56 * t), 3.5, dt)
 }
 
-function pose(h, m, dt, visible = true, voice = 0) {
+function pose(h, m, dt, visible = true, voice = 0, playing = false) {
   const s = m.scale,
     hippo = h.id === 'hippo'
   const floor = ground(h, m.x, m.z)
-  if (hippo) hippoWaterline(m, floor, dt, s)
-  else if (h.wet) {
-    const sink = 0.421 * s * (h.rigSize || 1)
-    m.swim = smooth((0.03 * s - floor) / (sink + 0.06 * s))
-    // Settle just below the surface while stalking and rise for the snap.
-    const stalking = m.pose.meal?.stage === 'hunt' && m.pose.meal.stalk
-    const dive = stalking ? 0.076 : 0
-    m.drift = damp(m.drift, dive * s * (h.rigSize || 1), 3.5, dt)
-    m.y = max(floor, -sink - m.drift + 0.016 * s * sin(m.time * 1.82))
-  } else m.y = floor
+  if (hippo) hippoWaterline(m, floor, dt, s, playing, m.pose.meal)
+  else if (h.wet) crocWaterline(m, floor, dt, playing, m.pose.meal)
+  else m.y = floor
   const p = m.pose
   p.x = m.x / s
   p.y = m.y / s
@@ -460,6 +474,8 @@ function pose(h, m, dt, visible = true, voice = 0) {
   p.turn = m.turn
   p.acceleration = m.acceleration / s
   p.swim = m.swim
+  p.submersion = m.submersion
+  p.diveRate = m.diveRate
   p.gaze = m.gaze
   p.drift = m.drift / s
   const forage = (h.id === 'elephant' || hippo) && m.swim < 0.2 && m.speed < 0.06
@@ -600,7 +616,7 @@ export async function createGroup(h, leaderRig) {
             z: meal.z / m.scale,
           }
         } else trackMeal(m, a, delta)
-        pose(h, m, delta, visible, m === a.player ? voice : 0)
+        pose(h, m, delta, visible, m === a.player ? voice : 0, m === a.player)
       }
     }
   }

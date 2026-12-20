@@ -8,6 +8,7 @@
       name="description"
       content="Walk through wildlife habitats, feed the animals, and explore the world from their point of view."
     />
+    <link rel="preload" href="./entry-map.webp" as="image" fetchpriority="low" />
     <title>__ZOO_title__ — Wildlife Explorer</title>
     <link rel="icon" href="./mark.svg?v=2" />
     <link rel="stylesheet" href="./src/style.css" />
@@ -94,6 +95,9 @@
             </div>
           </div>
           <div id="actions">
+            <button id="dive" class="glass pill" aria-keyshortcuts="B" hidden>
+              <i data-lucide="waves"></i><span>Dive</span><kbd>B</kbd>
+            </button>
             <button id="leap" class="pill primary" aria-keyshortcuts="J" hidden>
               <i data-lucide="arrow-up-from-line"></i><span>Jump</span><kbd>J</kbd>
             </button>
@@ -244,6 +248,10 @@
                 <dd><kbd>J</kbd></dd>
               </div>
               <div>
+                <dt>Dive / surface</dt>
+                <dd><kbd>B</kbd></dd>
+              </div>
+              <div>
                 <dt>Bite / reach</dt>
                 <dd><kbd>Space</kbd></dd>
               </div>
@@ -266,13 +274,15 @@
         <p class="lesson">
           When playing in a group, use the arrows beside the animal’s name or press Q to switch.
           Shift + Q goes back. Press J or tap the highlighted action to leap as a lion, raise an elephant’s
-          trunk or surge as a shark. Some actions change in water.
+          trunk or surge as a shark. In deep water, tap Dive or press B as a crocodilian or hippo.
+          Tap Surface or press B again to come up for air.
         </p>
         <p class="lesson">
           The animal follows food until you steer. Hold Bite or Space to open the jaws, then release. Try V to
           hear a call where available. Each habitat has three portions. A full meal uses all remaining
           portions. Feeding returns after three minutes of play.
         </p>
+        <p class="lesson">Try Hand feed in Grasslands or World trail. Press F to offer a handful from the rail. Drag to watch from your own angle. In Butterfly park, choose Macro to see the wings up close.</p>
         <p class="lesson">Follow the arrows at each fork. In the aviaries use E for the next viewpoint or walk the timber trail. At the snake houses press H for a hunt and E to return from close-up.</p>
         <p class="lesson">Try Day and Night at the same window. Watch for cats settling in the heat, hippos grazing after dark and birds returning to the high roosts at dusk.</p>
         <div id="conditions">
@@ -333,7 +343,7 @@
     <section id="loading" aria-label="Loading">
       __ZOO_portrait__
       <div class="coverTitle">
-        <div class="imprint"><img src="./mark.svg?v=2" alt="" /><span>Wildlife explorer</span></div>
+        <div class="imprint"><img src="./mark.svg?v=2" alt="" /><span>Welcome to the Jungle</span></div>
         <h2>__ZOO_wordmark__</h2>
         <div class="collection">
           <span>__ZOO_count__ __ZOO_habitatLabel__</span><i></i><span>First-person tour</span>
@@ -341,7 +351,7 @@
       </div>
       <div class="loadFoot">
         <div class="welcome">
-          <button class="pill primary" hidden id="continue">Welcome to the Jungle</button>
+          <button class="pill primary" hidden id="continue"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 5h20v4a3 3 0 0 0 0 6v4H2v-4a3 3 0 0 0 0-6Z"/><path d="M15 5v14" stroke-dasharray="2 2"/></svg>Get your ticket</button>
           __ZOO_chai__
         </div>
         <div class="loader">

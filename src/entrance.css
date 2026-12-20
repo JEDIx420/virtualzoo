@@ -1,0 +1,567 @@
+#entrance {
+  --leaf: #173a30;
+  outline: none;
+  --paper: #fcf1d8;
+  --head: clamp(64px, 10dvh, 88px);
+  --edge: clamp(6px, 1.3vmin, 14px);
+  --max-h: calc(
+    100dvh - var(--head) - 3 * var(--edge) - max(12px, env(safe-area-inset-top)) -
+      max(12px, env(safe-area-inset-bottom))
+  );
+  display: grid;
+  place-items: center;
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: max(8px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+  animation: none;
+  background: radial-gradient(ellipse at 50% 40%, #2939326b, #071512eb);
+  overscroll-behavior: contain;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+#entrance::backdrop {
+  background: #06130fb5;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+#entrance button:focus-visible {
+  outline: 3px solid #f9ac41;
+  outline-offset: 2px;
+}
+#entrance button:active:not(:disabled) {
+  transform: none;
+}
+#entrance button {
+  font-family: DM, sans-serif;
+}
+
+/* Gate ticket. The perforations reveal the image behind the paper. */
+.admit-ticket {
+  width: min(92vw, 670px, 223dvh);
+  filter: drop-shadow(0 26px 25px #0008);
+  animation: ticket-in 1.45s both;
+  container-type: inline-size;
+}
+.admit-stock {
+  aspect-ratio: 2.68;
+  display: grid;
+  grid-template-columns: 36% 39% 25%;
+  align-items: center;
+  color: var(--leaf);
+  background:
+    linear-gradient(90deg, transparent 75%, #d7973385 75%), linear-gradient(125deg, #fff8e5, #f2d8a2);
+  border-radius: 1.2cqw;
+  outline: 1px solid #997330bd;
+  outline-offset: -1.4cqw;
+  --cut:
+    radial-gradient(circle at 75% 0, transparent 2cqw, #000 2.1cqw) top/100% 51% no-repeat,
+    radial-gradient(circle at 75% 100%, transparent 2cqw, #000 2.1cqw) bottom/100% 51% no-repeat;
+  -webkit-mask: var(--cut);
+  mask: var(--cut);
+}
+.admit-print {
+  width: 98%;
+  margin-left: 2cqw;
+  mix-blend-mode: multiply;
+}
+.admit-copy,
+.admit-stub {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+.admit-copy {
+  gap: 1.2cqw;
+  position: relative;
+}
+.admit-mark {
+  width: 7cqw;
+  filter: brightness(0.26) sepia(0.24) hue-rotate(89deg);
+}
+.admit-copy strong {
+  font:
+    600 7.1cqw/1 News,
+    Georgia,
+    serif;
+  letter-spacing: -0.06em;
+  overflow-wrap: anywhere;
+  max-width: 41cqw;
+}
+.admit-copy span,
+.admit-stub span {
+  font:
+    800 1.6cqw DM,
+    sans-serif;
+  letter-spacing: 0.17em;
+  text-transform: uppercase;
+}
+.admit-stub {
+  height: 100%;
+  align-content: space-between;
+  padding: 4cqw 0;
+  border-left: 0.28cqw dashed #9c743c;
+}
+.admit-stub span {
+  font-size: 2cqw;
+}
+.admit-stub i {
+  width: 15cqw;
+  height: 3cqw;
+  background: repeating-linear-gradient(
+    90deg,
+    #292912 0 0.2cqw,
+    transparent 0.2cqw 0.5cqw,
+    #292912 0.5cqw 1.1cqw,
+    transparent 1.1cqw 1.5cqw,
+    #292912 1.5cqw 1.8cqw,
+    transparent 1.8cqw 2cqw
+  );
+}
+.admit-seal {
+  width: 17cqw;
+  aspect-ratio: 1;
+  border: 0.6cqw double;
+  outline: 0.25cqw solid;
+  outline-offset: 0.38cqw;
+  border-radius: 50%;
+  color: #a12e12;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  mix-blend-mode: multiply;
+  animation: ticket-stamp 0.3s 0.43s both;
+}
+.admit-seal .admit-mark {
+  filter: brightness(0.75) sepia(1) saturate(7) hue-rotate(328deg);
+}
+.admit-seal b {
+  font: bold 2.05cqw monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-block: 0.25cqw solid;
+  padding: 0.25cqw;
+}
+@keyframes ticket-in {
+  0% {
+    opacity: 0;
+    transform: translateY(22%) rotate(7deg);
+  }
+  25%,
+  35% {
+    opacity: 1;
+    transform: rotate(-3deg);
+  }
+  40% {
+    transform: rotate(-3deg) scale(0.978);
+  }
+  48%,
+  84% {
+    opacity: 1;
+    transform: rotate(-3deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4%) rotate(-5deg) scale(0.88);
+  }
+}
+@keyframes ticket-stamp {
+  from {
+    opacity: 0;
+    transform: rotate(-35deg) scale(2.6);
+  }
+  56% {
+    opacity: 1;
+    transform: rotate(-14deg) scale(0.9);
+  }
+  to {
+    transform: rotate(-14deg);
+  }
+}
+
+/* The same binding holds the illustrated park and the animal plates. */
+.entry-book {
+  width: min(96vw, 1160px, calc(1.5 * var(--max-h) + 2 * var(--edge)));
+  max-width: 100%;
+  padding: 0 var(--edge) var(--edge);
+  background: #12372d;
+  border: 1px solid #bfa369;
+  border-radius: 6px;
+  box-shadow:
+    0 30px 80px #0009,
+    inset 0 0 0 3px #193127;
+  animation: open-guide 0.48s cubic-bezier(0.21, 0.68, 0.23, 1) both;
+}
+@keyframes open-guide {
+  from {
+    transform: perspective(1000px) rotateX(16deg) scaleY(0.5) scaleX(0.86);
+    opacity: 0;
+  }
+}
+.entry-book header {
+  position: relative;
+  inset: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--head);
+  padding: 0 clamp(8px, 1.5vw, 24px);
+  gap: 8px;
+}
+#entrance h2 {
+  font:
+    500 clamp(32px, min(4.4vw, 6dvh), 52px) / 1 News,
+    Georgia,
+    serif;
+  letter-spacing: -0.05em;
+  padding-top: 0.13em;
+  margin: 0;
+  outline: none;
+}
+#entrance h2 em {
+  color: var(--gold);
+}
+.entry-hint,
+.entry-pager,
+.entry-book [data-return-map] {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  color: var(--gold);
+  font-size: clamp(12px, 1.3vw, 16px);
+  font-weight: 650;
+}
+.entry-hint::before {
+  content: '';
+  display: block;
+  width: 39px;
+  height: 1px;
+  background: var(--gold);
+}
+.entry-pager {
+  font-variant-numeric: tabular-nums;
+  gap: 4px;
+}
+.entry-pager button,
+.entry-book [data-return-map] {
+  min-width: 44px;
+  min-height: 44px;
+}
+.entry-pager button:first-child svg,
+.entry-book [data-return-map] svg {
+  transform: rotate(180deg);
+}
+.entry-pager button:hover,
+.entry-book [data-return-map]:hover {
+  color: white;
+}
+.entry-sheet {
+  position: relative;
+  aspect-ratio: 1.5;
+  width: 100%;
+  max-height: var(--max-h);
+  background: #d3b77a;
+  border: 1px solid #dfbc73;
+  container-type: size;
+}
+.entry-park,
+.entry-stops {
+  position: absolute;
+  inset: 0;
+  background: center/cover no-repeat url('/entry-map.webp');
+}
+.entry-park::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  box-shadow: inset 0 0 30px #241c0f80;
+  background: linear-gradient(
+    90deg,
+    transparent 29%,
+    #271b0b26 33.28%,
+    #fff2c91f 33.33%,
+    transparent 35%,
+    transparent 63%,
+    #fff2c926 66.65%,
+    #271b0b29 66.7%,
+    transparent 71%
+  );
+  pointer-events: none;
+}
+.entry-park button {
+  position: absolute;
+  top: var(--y);
+  left: var(--x);
+  translate: -50% -50%;
+  min-height: 44px;
+  padding: 4px;
+  z-index: 1;
+}
+.entry-park span {
+  display: flex;
+  align-items: center;
+  gap: 0.48em;
+  position: relative;
+  padding: 0.32em 0.82em 0.32em 0.32em;
+  font:
+    750 clamp(13px, 1.76cqw, 20px) / 1 DM,
+    sans-serif;
+  letter-spacing: -0.02em;
+  border: 1.5px solid var(--leaf);
+  border-radius: 2em;
+  background: var(--paper);
+  box-shadow:
+    0 0 0 1.5px var(--paper),
+    0 3px 1px #624424,
+    0 5px 10px #261e1180;
+  color: var(--leaf);
+  transition:
+    background 0.15s,
+    transform 0.2s;
+}
+.entry-park span::after {
+  position: absolute;
+  content: '';
+  border: solid transparent;
+  border-width: 0.55em 0.45em 0;
+  border-top-color: var(--paper);
+  top: 99%;
+  left: calc(50% - 0.45em);
+  filter: drop-shadow(0 2px 0 var(--leaf));
+}
+.entry-park b {
+  display: grid;
+  place-items: center;
+  width: 2em;
+  height: 2em;
+  font-size: 0.75em;
+  font-weight: 760;
+  color: var(--paper);
+  background: var(--leaf);
+  border-radius: 50%;
+}
+.entry-park button:is(:hover, :focus-visible) span {
+  transform: translateY(-3px);
+  background: #ffe09b;
+}
+.entry-park button:is(:hover, :focus-visible) span::after {
+  border-top-color: #ffe09b;
+}
+.entry-index {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 10px;
+  overflow: auto;
+}
+.entry-index button {
+  position: static;
+  translate: none;
+}
+
+.entry-stops {
+  background: #fff0cc center / 100% 100% no-repeat url('/map/paper.webp');
+  display: grid;
+  align-items: center;
+  justify-content: center;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  padding: 3cqw 7.2cqw 6cqw;
+  gap: 1.2cqw;
+}
+.entry-stops[data-count='4'] {
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  grid-auto-flow: row;
+  padding: 1cqw 7cqw 5cqw;
+  gap: 0 2cqw;
+}
+.entry-stops button {
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+  flex-direction: column;
+  color: var(--leaf);
+  position: relative;
+  gap: 1.2cqw;
+  padding: 1cqw;
+  white-space: normal;
+  animation: plate-in 0.3s ease-out;
+}
+.entry-stops button:hover strong,
+.entry-stops button:focus-visible strong {
+  text-decoration: underline;
+  text-underline-offset: 0.17em;
+  text-decoration-thickness: 1px;
+}
+.entry-stops button img {
+  width: 100%;
+  height: auto;
+  max-height: 54%;
+  min-height: 0;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+  transition: transform 0.28s;
+}
+.entry-stops[data-count='4'] img {
+  max-height: 65%;
+}
+.entry-stops button:is(:hover, :focus-visible) img {
+  transform: scale(1.035);
+}
+.entry-stops span {
+  display: grid;
+  gap: 0.42em;
+}
+.entry-stops small {
+  font:
+    800 clamp(10px, 1.1cqw, 13px) / 1 DM,
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  color: #805530;
+}
+.entry-stops strong {
+  font:
+    550 clamp(20px, 3cqw, 40px) / 1 News,
+    Georgia,
+    serif;
+  letter-spacing: -0.04em;
+}
+.entry-stops svg {
+  width: 28px;
+  height: 22px;
+  color: #946233;
+}
+.entry-stops[data-count='4'] svg {
+  display: none;
+}
+@keyframes plate-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (orientation: portrait) {
+  .entry-book {
+    width: 96vw;
+  }
+  .entry-sheet {
+    aspect-ratio: 0.8;
+  }
+  .entry-park {
+    background-size: 146% 100%;
+  }
+  .entry-park button {
+    left: var(--sx);
+    top: var(--sy);
+  }
+  .entry-park span {
+    font-size: clamp(12px, 3.55cqw, 19px);
+  }
+  .entry-stops {
+    background-image: linear-gradient(#fff0cd77, #fff0cd88), url('/map/portrait.webp');
+    padding: 7cqw 4cqw 12cqw;
+    grid-auto-flow: row;
+    grid-auto-rows: minmax(0, 1fr);
+  }
+  .entry-stops[data-count] button {
+    flex-direction: row;
+    gap: 3cqw;
+    justify-content: flex-start;
+    text-align: left;
+    min-height: 0;
+  }
+  .entry-stops[data-count] img {
+    width: 39%;
+    height: 100%;
+    max-height: 100%;
+  }
+  .entry-stops span {
+    flex: 1;
+  }
+  .entry-stops small {
+    font-size: clamp(9px, 2.4cqw, 12px);
+  }
+  .entry-stops strong {
+    font-size: clamp(19px, 5.4cqw, 31px);
+    line-height: 1.06;
+  }
+  .entry-stops[data-count] svg {
+    display: block;
+    width: 17px;
+  }
+  .entry-stops[data-count='4'] {
+    grid-template-columns: 1fr;
+    grid-template-rows: repeat(4, 1fr);
+    gap: 1cqw;
+    padding: 6cqw 4cqw 12cqw;
+  }
+}
+@media (max-width: 580px), (max-height: 500px) {
+  #entrance {
+    --head: 55px;
+  }
+  .entry-book header {
+    padding: 0 3px;
+    gap: 2px;
+  }
+  .entry-hint,
+  .entry-book [data-return-map],
+  .entry-pager {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .entry-hint::before,
+  .entry-pager span {
+    display: none;
+  }
+  .entry-pager {
+    gap: 0;
+  }
+  #entrance h2 {
+    font-size: clamp(25px, 7vw, 32px);
+  }
+  .entry-pager button {
+    min-width: 38px;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  #entrance {
+    --head: 44px;
+  }
+  .entry-book {
+    width: min(90vw, calc(var(--max-h) * 1.8));
+  }
+  .entry-sheet {
+    height: var(--max-h);
+  }
+  .entry-park {
+    background-size: 100% 100%;
+  }
+  .entry-park span {
+    font-size: clamp(11px, 2.5cqw, 14px);
+  }
+  .entry-stops small {
+    display: none;
+  }
+  .entry-stops svg {
+    display: none;
+  }
+  .entry-stops strong {
+    font-size: clamp(15px, 3.7cqw, 22px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #entrance *,
+  #entrance *::after {
+    animation: none;
+    transition: none;
+  }
+}

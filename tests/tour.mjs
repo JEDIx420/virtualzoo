@@ -9,7 +9,7 @@ import { fieldRecord } from '../src/fieldGuide.js'
 import { hasVoice } from '../src/calls.js'
 import { sectionName } from '../src/park.js'
 import { fullZoo } from './collection.mjs'
-import { aviaryViews } from '../src/aviaryLayout.js'
+import { viewsFor } from '../src/aviaryLayout.js'
 import { cover, habitats, title } from '../src/simulation.js'
 
 const original = isDeepStrictEqual(habitats, fullZoo.habitats)
@@ -68,7 +68,7 @@ try {
   await page.waitForSelector('#continue:visible,#error:visible', { timeout: 120000 })
   assert.equal(await page.locator('#error').isVisible(), false, errors.join('\n'))
   assert.equal(await page.locator('#progress').getAttribute('value'), '100')
-  assert.equal(await page.textContent('#continue'), 'Welcome to the Jungle')
+  assert.match(await page.textContent('#continue'), /Get your ticket/)
   assert.equal(await page.isVisible('#chai'), !!config.chai)
   if (config.chai) {
     assert.equal(await page.textContent('#chai'), 'Buy Me a chai')
@@ -79,6 +79,17 @@ try {
     assert.equal(await page.getAttribute('#chai', 'target'), '_blank')
   }
   await page.click('#continue')
+  if (habitats.length > 1) {
+    await page.waitForSelector('#entrance[open]')
+    if (original) {
+      assert.equal(await page.locator('#entrance [data-zone]').count(), 9)
+      await page.click('#entrance [data-zone="5"]')
+      assert.equal(await page.locator('#entrance [data-visit]').count(), 3)
+      await page.click('#entrance [data-return-map]')
+    }
+    await page.click('#entrance [data-zone="0"]')
+    await page.click('#entrance [data-visit="0"]')
+  }
   await page.waitForSelector('#loading', { state: 'hidden', timeout: 60000 })
   assert.equal(await page.locator('#sound').getAttribute('aria-pressed'), 'true')
   assert.equal(await page.locator('#error').isVisible(), false, errors.join('\n'))
@@ -103,7 +114,7 @@ try {
   const expectedModels = new Set(
     [...required].map((path) => decodeURIComponent(new URL(path, page.url()).pathname))
   )
-  if (original) assert.equal(models.size, 9, 'All nine animal models should be ready before entry')
+  if (original) assert.equal(models.size, 15, 'All fifteen animal models should be ready before entry')
   assert.deepEqual(models, expectedModels, 'Load exactly the selected models and prey before entry')
   assert.equal(await stops.count(), habitats.length)
   await assertStop(0)
@@ -121,7 +132,17 @@ try {
     await press(target)
   }
 
-  const pageNames = ['crocodiles', 'big cats', 'giants', 'aquarium', 'bears', 'aviaries', 'snakes']
+  const pageNames = [
+    'crocodiles',
+    'big cats',
+    'giants',
+    'aquarium',
+    'bears',
+    'aviaries',
+    'snakes',
+    'grasslands',
+    'world trail',
+  ]
   async function checkMapPage(i) {
     await sections.nth(i).and(page.locator('[aria-pressed=true]')).waitFor({ state: 'attached' })
     const expected = habitats.filter(
@@ -199,11 +220,11 @@ try {
     await page.keyboard.press('ArrowRight')
     await checkMapPage(0)
     await page.keyboard.press('ArrowLeft')
-    await checkMapPage(6)
+    await checkMapPage(pageNames.length - 1)
     await page.click('#locate')
     await checkMapPage(0)
     await assertStop(0)
-    console.log('Verified seven illustrated pages, direct selection and keyboard wraparound')
+    console.log('Verified nine illustrated pages, direct selection and keyboard wraparound')
   }
   await page.click('#close')
 
@@ -337,7 +358,7 @@ try {
     await checkMapPage(4)
     await page.tap('#mapPrev')
     await checkMapPage(3)
-    for (const i of [4, 5, 6, 0, 1, 2]) {
+    for (const i of [4, 5, 6, 7, 8, 0, 1, 2]) {
       await page.tap('#mapNext')
       await checkMapPage(i)
     }
@@ -372,12 +393,12 @@ try {
     await page.tap('#observe')
     assert.equal(
       await view.textContent(),
-      h.aviary ? aviaryViews[record.view].name : { 1: 'Follow', 2: 'Close-up', 4: 'Overhead' }[record.view]
+      h.aviary ? viewsFor(h)[record.view].name : { 1: 'Follow', 2: 'Close-up', 4: 'Overhead' }[record.view]
     )
     if (hasVoice(h)) await page.tap('#sound')
     await page.tap('#camera')
     const cameras = page.locator('#cameraList button')
-    assert.equal(await cameras.count(), h.aviary ? aviaryViews.length : 5)
+    assert.equal(await cameras.count(), h.aviary ? viewsFor(h).length : 5)
     await cameras.nth(3).tap()
     assert.equal(await page.isVisible('#roster'), false)
     assert.equal(await page.isVisible('#leap'), false)
@@ -386,7 +407,7 @@ try {
       await page.tap('#play')
       assert.equal(await view.textContent(), 'Overhead')
       await page.tap('#play')
-      assert.equal(await view.textContent(), 'Skywatch')
+      assert.equal(await view.textContent(), viewsFor(h)[5].name)
       assert.equal(await page.isVisible('#feed'), false)
       await page.keyboard.down('w')
       await page.waitForFunction(() => document.querySelector('#camera span').textContent === 'Visitor')
@@ -398,7 +419,8 @@ try {
     await page.tap('#play')
     assert.equal(await view.textContent(), h.snake ? 'Visitor' : 'Orbit')
     if (original) {
-      const count = [2, 2, 2, 2, 2, 3, 4, 5][i] || 1
+      const count =
+        [2, 2, 2, 2, 2, 3, 4, 5][i] || { zebra: 3, giraffe: 2, stag: 2, kangaroo: 3, camel: 2 }[h.id] || 1
       assert.equal(await page.isVisible('#roster'), count > 1)
       assert.equal(await page.isVisible('#leap'), !h.snake)
       if (count > 1) {

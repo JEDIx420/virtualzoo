@@ -5,6 +5,14 @@ const banks = {
   mugger: ['brown_mud_rocks_01', 'grass_ground'],
   alligator: ['forest_ground_04', 'brown_mud_rocks_01'],
 }
+const grazingGround = {
+  zebra: ['grass_ground', 'dry_ground_01'],
+  giraffe: ['dry_ground_01', 'grass_ground'],
+  stag: ['grass_ground', 'forest_ground_04'],
+  panda: ['forest_ground_04', 'brown_mud_rocks_01'],
+  kangaroo: ['dry_ground_01', 'coast_sand_02'],
+  camel: ['coast_sand_02', 'dry_ground_01'],
+}
 const soils = [
   ['coast_sand_02', 'grass_ground'],
   ['forest_ground_04', 'grass_ground'],
@@ -15,6 +23,7 @@ const soils = [
 const grizzly = ['brown_mud_rocks_01', 'grass_ground']
 const blackBear = ['grass_ground', 'grass_ground']
 export function terrainPair(h) {
+  if (h.grazer) return grazingGround[h.id]
   if (h.id === 'grizzly') return grizzly
   if (h.id === 'blackBear') return blackBear
   return banks[h.variant] ?? soils[h.slot]
@@ -30,8 +39,9 @@ const medium = {
 const { sin, cos, hypot } = Math
 export function surfaceAt(h, x, z, height) {
   if (h.rigScale) return surfaceAt(h.terrain, x * h.rigScale, z * h.rigScale, height * h.rigScale)
-  if (h.ocean || (h.wet && height < 0)) return 'water'
-  if (h.wet && height < 0.09) return 'mud'
+  const floodplain = h.wet || (h.grazer && hypot(x + 10, z + 10) < 4.6)
+  if (h.ocean || (floodplain && height < 0)) return 'water'
+  if (floodplain && height < 0.09) return 'mud'
   // Mirror groundShade's material mask, including its rough stone edge.
   const stripe =
     0.48 * sin(0.73 * x + sin(0.32 * z)) +

@@ -1,3 +1,17 @@
+### Grasslands, World trail and Butterfly park
+
+The six source meshes and textures are by Grab3D, released under CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+* Zebra — https://grab3d.com/models/animals/zebra/
+* Giraffe — https://grab3d.com/models/animals/giraffe/
+* Deer — https://grab3d.com/models/animals/deer/
+* Panda — https://grab3d.com/models/animals/panda/
+* Kangaroo — https://grab3d.com/models/animals/kangaroo/
+* Dromedary camel — https://grab3d.com/models/animals/dromedary-camel/
+
+Virtual Zoo adapted the geometry, enlarged the stag's antlers, added skeletons and skin weights, and compressed the files with gltfpack. The hand, plants offered as food and butterflies are procedural models. The admission painting (entry-map.webp) and seven habitat illustrations were generated with OpenAI's built-in imagegen tool.
+
 ### New species and interface
 
 The gharial, mugger crocodile and American alligator are independent adaptations of the CC0 crocodile mesh credited below. Virtual Zoo reshapes their skulls, jaws, body proportions and skin, adds sex-specific features and fits feeding targets to their jaws. The great white uses the CC0 shark below with additional surface work and a revised mouth.

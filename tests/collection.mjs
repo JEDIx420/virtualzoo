@@ -10,10 +10,17 @@ export const fullZoo = buildZoo({
     'blackBear',
     'aviary',
     'vultures',
+    'butterflies',
     'anaconda',
     'reticulated',
     'rockpython',
     'cobra',
+    'zebra',
+    'giraffe',
+    'stag',
+    'panda',
+    'kangaroo',
+    'camel',
   ],
 })
 

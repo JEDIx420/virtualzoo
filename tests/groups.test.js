@@ -9,6 +9,7 @@ import { rigMegafauna } from '../src/megafauna.js'
 import { remaining } from '../src/feeding.js'
 import { contactDistance } from '../src/hunt.js'
 import { triggerLeap } from '../src/leap.js'
+import { toggleDive } from '../src/dive.js'
 import { clearAngle, cycleMember, playerSubject, roster, control } from '../src/player.js'
 import { createGroup } from '../src/groups.js'
 import { clearance } from '../src/social.js'
@@ -335,3 +336,37 @@ test('automatic camera lifts over a crossing adult and leaves a clear shot alone
   assert.equal(clearAngle(a, focus, -Math.PI / 2, 5), 0)
   assert.equal(clearAngle(a, focus, 0, 5), 0)
 })
+
+for (const h of habitats.filter((h) => h.wet)) {
+  test(h.name + ' companions dive individually at their own scale', async () => {
+    const group = await createGroup(h, await leader(h))
+    const a = Object.assign(newAnimal(h), { hunters: group.members })
+    const dt = 1 / 40
+    group.update(0, a)
+    for (const m of group.members) {
+      control(a, m)
+      Object.assign(m, { x: 8, z: -12, yaw: 0 })
+      if (m.diving) assert.ok(toggleDive(m))
+      assert.ok(toggleDive(m))
+      for (let i = 0; i < 180; i++) {
+        step(a, dt)
+        group.update(dt, a)
+      }
+      assert.ok(m.submersion > 0.97)
+      assert.equal(m.pose.submersion, m.submersion)
+      assert.ok(m.y >= ground(h, m.x, m.z))
+      assert.equal(m.rig.root.position.y, m.y)
+      const skin = skinFor(m.rig)
+      m.rig.root.updateMatrixWorld(true)
+      skin.computeBoundingBox()
+      const top = skin.boundingBox.clone().applyMatrix4(skin.matrixWorld).max.y
+      assert.ok(top < 0, m.name + ' still protrudes by ' + top)
+      assert.ok(toggleDive(m))
+      for (let i = 0; i < 160; i++) {
+        step(a, dt)
+        group.update(dt, a)
+      }
+      assert.ok(m.submersion < 0.01)
+    }
+  })
+}

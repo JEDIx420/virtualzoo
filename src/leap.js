@@ -8,6 +8,10 @@ const ease = (n) => unit(n) ** 2 * (3 - 2 * unit(n))
 // [label, load, peak, recovery, forward effort, duration in water/on foot].
 // A zero duration selects a gravity-driven flight.
 const moves = {
+  stag: ['Bound', 0.21, 1.21, 0.31, 0.82, 0],
+  kangaroo: ['Hop', 0.16, 1.02, 0.28, 0.84, 0],
+  zebra: ['Jump', 0.25, 0.69, 0.33, 0.67, 0],
+  browse: ['Stretch', 0.58, 0, 0.78, 0, 0.99],
   tiger: ['Leap', 0.225, 0.91, 0.32, 0.81, 0],
   lion: ['Leap', 0.245, 0.8, 0.35, 0.79, 0],
   bear: ['Bound', 0.25, 0.36, 0.39, 0.68, 0],
@@ -21,6 +25,7 @@ const moves = {
 }
 
 function move(a, h) {
+  if (h.grazer) return h.id === 'panda' ? 'bear' : h.id === 'giraffe' || h.id === 'camel' ? 'browse' : h.id
   if (h.ocean) return 'surge'
   if (h.bear) return 'bear'
   if (h.id === 'elephant') return 'trunk'

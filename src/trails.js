@@ -1,12 +1,19 @@
 // Coordinates in metres. The centre of each viewing window is (x,z).
 // Positive Z is south. Draw the map, mesh and collision limits from these same polylines.
 const sites = {
+  panda: [38, -174],
+  kangaroo: [160, -168],
+  camel: [282, -174],
+  zebra: [38, -82],
+  giraffe: [160, -76],
+  stag: [282, -82],
   anaconda: [0, 0],
   reticulated: [64, 3],
   rockpython: [128, -2],
   cobra: [192, 0],
   aviary: [256, 4],
   vultures: [320, 0],
+  butterflies: [406, 2],
   mugger: [0, 76],
   alligator: [64, 72],
   tiger: [144, 78],
@@ -24,20 +31,24 @@ const sites = {
   tigerShark: [268, 246],
 }
 export const sectionName = (h) =>
-  h.aviary
-    ? 'Aviaries'
-    : h.snake
-      ? 'Snakes'
-      : h.bear
-        ? 'Bears'
-        : h.id === 'crocodile'
-          ? 'Crocodilians'
-          : h.ocean
-            ? 'Aquarium'
-            : h.id === 'lion' || h.id === 'tiger'
-              ? 'Big cats'
-              : 'Giants'
-export const atlas = { left: -46, top: -68, width: 412, height: 330 }
+  h.grazer
+    ? ['panda', 'kangaroo', 'camel'].includes(h.id)
+      ? 'World trail'
+      : 'Grasslands'
+    : h.aviary
+      ? 'Aviaries'
+      : h.snake
+        ? 'Snakes'
+        : h.bear
+          ? 'Bears'
+          : h.id === 'crocodile'
+            ? 'Crocodilians'
+            : h.ocean
+              ? 'Aquarium'
+              : h.id === 'lion' || h.id === 'tiger'
+                ? 'Big cats'
+                : 'Giants'
+export const atlas = { left: -46, top: -252, width: 510, height: 514 }
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
 function curve(points) {
   // Cut the corners twice, retaining exact endpoints for the junctions.
@@ -122,10 +133,11 @@ export function planTrails(habitats) {
         [355, 162],
       ],
     ]
+    const gardenCorner = [449, 10]
     lines.forEach((row, i) =>
       promenade(
         stops.filter((s) => Math.round(s.z / 75) === i),
-        row
+        i === 0 ? [...row, gardenCorner] : row
       )
     )
     for (let i = 0; i < 4; i++) {
@@ -156,6 +168,36 @@ export function planTrails(habitats) {
       .map(apron)
     path([left, [16, 249.15], ...windows, [304, 249.15], right])
     junctions.push(left, right, entry)
+
+    // Both northern walks run from west to east in brochure order. Keep the
+    // four northbound links in the gaps between the serpent houses and domes.
+    let south = lines[0]
+    for (const northZ of [-66, -158]) {
+      const north = [
+        [-37, northZ],
+        [100, northZ],
+        [220, northZ],
+        [355, northZ],
+      ]
+      const row = stops.filter((s) => s.h.grazer && s.z < northZ && s.z > northZ - 30)
+      promenade(row, north)
+      for (const [i, a] of north.entries()) {
+        const b = south[i]
+        const bend = i % 2 ? -1 : 1
+        link(
+          a,
+          [a[0], northZ + 13],
+          [a[0] + 4 * bend, northZ + 30],
+          [b[0] - 4 * bend, b[1] - 23],
+          [b[0], b[1] - 10],
+          b
+        )
+      }
+      if (northZ === -66) link(north[3], [385, -64], [425, -68], [455, -50], [449, -15], gardenCorner)
+      junctions.push(...north)
+      south = north
+    }
+    junctions.push(gardenCorner)
   } else {
     promenade(stops, [])
     const first = stops[0],
@@ -236,7 +278,7 @@ export function planTrails(habitats) {
       )
     )
   }
-  const frame = standard ? atlas : { left: -55, top: -54, width: stops.at(-1).x + 110, height: 106 }
+  const frame = standard ? atlas : { left: -55, top: -84, width: stops.at(-1).x + 110, height: 136 }
   const mapPoint = (x, z) => ({ x: (x - frame.left) / frame.width, y: (z - frame.top) / frame.height })
   return { stops, paths, junctions, standard, frame, project, constrain, nearest, mapPoint, galleryLight }
 }

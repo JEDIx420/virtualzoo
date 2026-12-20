@@ -2,9 +2,12 @@ import * as T from 'three'
 import { compact, lite, inBatches, readyToExplore } from './resources.js'
 import { clearAngle, roster, cycleMember, control, playerSubject } from './player.js'
 import { triggerLeap, leapLabel } from './leap.js'
+import { toggleDive } from './dive.js'
+import { createGrazer } from './grazerRig.js'
 import { createBear } from './bears.js'
 import { createSnake } from './snakes.js'
-import { createAviary, aviaryViews } from './aviary.js'
+import { createButterflies } from './butterflies.js'
+import { createAviary, viewsFor } from './aviary.js'
 import { planTrails } from './trails.js'
 import { climate } from './climate.js'
 import { createCustomAnimal } from './customAnimal.js'
@@ -31,7 +34,9 @@ import {
   label,
 } from './simulation.js'
 import { digestion, remaining } from './feeding.js'
+import { handFeeding } from './handFeed.js'
 import { mealDisplay } from './food.js'
+import { pickEntrance } from './entrance.js'
 import { interfaceFor } from './ui.js'
 
 const { max, min, hypot, cos, sin, atan2, PI } = Math
@@ -72,6 +77,7 @@ let tracking = false,
 const focus = new T.Vector3(),
   cameraTarget = new T.Vector3()
 const displayMeal = mealDisplay(scene)
+const showHand = handFeeding(scene)
 const motion = { keys: {}, dx: 0, dy: 0, held: false, sprint: false }
 async function load(i) {
   const h = habitats[i]
@@ -83,13 +89,17 @@ async function load(i) {
         : createMegafauna
   const rig = h.model
     ? await createCustomAnimal(h)
-    : h.aviary
-      ? createAviary(h)
-      : h.snake
-        ? createSnake(h)
-        : h.bear
-          ? await createBear(h)
-          : await create(h.id, h.variant)
+    : h.grazer
+      ? await createGrazer(h)
+      : h.butterfly
+        ? createButterflies(h)
+        : h.aviary
+          ? createAviary(h)
+          : h.snake
+            ? createSnake(h)
+            : h.bear
+              ? await createBear(h)
+              : await create(h.id, h.variant)
   await rig.ready
   if (h.ocean) immerseShark(rig.root, h.id)
   if (!rig.contacts) {
@@ -156,7 +166,7 @@ function jump(i) {
   const a = animals[i],
     h = a.h
   playing = false
-  // Skywatch is unique to the aviaries. Keep all shared camera slots
+  // The sixth viewpoint is unique to the aviaries. Keep all shared camera slots
   // across trail buttons, map visits and keyboard navigation.
   if (!h.aviary && mode > 4) mode = 4
   tracking = true
@@ -219,18 +229,32 @@ function leap() {
   if (!playing || a.meal || ui.paused) return
   triggerLeap(a.player || a, a.h)
 }
+function dive() {
+  const a = animals[index]
+  if (!playing || a.meal || ui.paused || !a.h.wet) return
+  const body = a.player || a
+  if (body.leap) return
+  if (!toggleDive(body)) ui.toast('Move into deeper water to dive')
+}
 function resetFocus() {
   clearance = 0
   const a = playerSubject(animals[index])
   focus.set(a.h.x + a.x, a.y + a.h.height * (a.scale || 1), a.z)
   azimuth = playing ? 1.46 : 1.14
   elevation = a.h.ocean ? 0.06 : 0.29
-  distance = [6.4, 4.45, 4.55, 8.7, 6.3, 7.65, 6.6][a.h.slot] * (a.h.rigSize || 1)
+  distance = a.h.grazer
+    ? 2.8 + 2.45 * a.h.height
+    : [6.4, 4.45, 4.55, 8.7, 6.3, 7.65, 6.6][a.h.slot] * (a.h.rigSize || 1)
   ui.view(mode)
 }
+function releaseHandCamera() {
+  const meal = animals[index]?.meal
+  if (meal?.hand) meal.watch = true
+}
 function changeCamera(choice) {
+  releaseHandCamera()
   const h = habitats[index]
-  const count = h.aviary ? aviaryViews.length : 5
+  const count = h.aviary ? viewsFor(h).length : 5
   mode = Number.isInteger(choice) ? choice : (mode + 1) % count
   zoom = 1
   tracking = true
@@ -240,7 +264,7 @@ function changeCamera(choice) {
     const {
       eye: [x, y, z],
       target: [tx, ty, tz],
-    } = aviaryViews[mode]
+    } = viewsFor(h)[mode]
     Object.assign(visitor, {
       station: true,
       x: h.x + x,
@@ -249,7 +273,7 @@ function changeCamera(choice) {
       pitch: atan2(ty - y, hypot(tx - x, tz - z)),
     })
     tracking = false
-    zoom = mode === 5 ? 1.07 : 0.92
+    zoom = viewsFor(h)[mode].zoom ?? (mode === 5 ? 1.07 : 0.92)
     return
   }
   if (h.snake) {
@@ -270,6 +294,7 @@ function changeCamera(choice) {
   if (mode) elevation = [0, 0.25, 0.11, 0.285, 1.41][mode]
 }
 function look(dx, dy) {
+  releaseHandCamera()
   tracking = false
   if ((playing || mode) && !habitats[index].aviary) {
     azimuth += dx * 0.006
@@ -286,6 +311,7 @@ function feed(food) {
   if (a.h.aviary || !remaining(a)) return
   if (!playing && !mode && (Math.abs(visitor.x - a.h.x) > 11 || Math.abs(visitor.z - 3) > 4)) jump(index)
   if (toss(a, food)) {
+    if (a.h.grazer) return ui.toast('Hold out the ' + food.toLowerCase())
     if (a.h.snake) {
       changeCamera(2)
       // Stay broadside to the strike and on the open side of the body.
@@ -323,6 +349,7 @@ function feed(food) {
 function walk(dt, drive, side, run) {
   const v = visitor
   if (!drive && !side) return
+  releaseHandCamera()
   if (mode || (habitats[index].aviary && v.station)) {
     if (v.station && mode === 4) v.pitch = 0
     mode = 0
@@ -360,6 +387,7 @@ let followed,
   chaseRange = 0
 function huntSubject(lead) {
   const m = lead.meal
+  if (m?.hand) return { ...playerSubject(lead), meal: null }
   if (playing) {
     // Don't transfer the controls or the camera when another hunter wins.
     const body = playerSubject(lead)
@@ -434,9 +462,10 @@ function view(dt) {
   // Ease the focal length with range in the automatic viewing bay. Walking,
   // looking around and selecting a camera restore the ordinary lens.
   let autoLens = 1
-  if (tracking && !playing && !mode && !a.meal && (h.ocean || h.bear)) {
+  if (tracking && !playing && !mode && !a.meal && (h.ocean || h.bear || h.grazer)) {
     const range = hypot(a.x + h.x - v.x, v.z - a.z, 1.96 - a.y - h.height)
     autoLens = clamp((h.ocean ? 8.7 : 8.2) / range, h.ocean ? 0.42 : 0.64, 1)
+    if (h.grazer) autoLens = clamp((3.1 + 2.69 * h.height) / range, 0.31, 1)
     if (h.ocean && camera.aspect < 1) {
       const span = (h.rigSize || 1) * 3.44
       const fit = (360 / PI) * atan2(span, range * camera.aspect)
@@ -493,7 +522,7 @@ function view(dt) {
       v.yaw += angle(atan2(dx, dz) - v.yaw) * (1 - Math.exp(-5 * dt))
       v.pitch = damp(v.pitch, atan2(y, hypot(dx, dz)) - (camera.aspect < 0.82 ? 0.096 : 0.056), 5, dt)
     }
-    const height = v.station && h.aviary ? aviaryViews[mode].eye[1] : 1.96 + 0.029 * sin(v.walk)
+    const height = v.station && h.aviary ? viewsFor(h)[mode].eye[1] : 1.96 + 0.029 * sin(v.walk)
     camera.position.set(v.x, height, v.z)
     camera.rotation.set(v.pitch, -v.yaw, 0, 'YXZ')
     return
@@ -651,14 +680,17 @@ function view(dt) {
           : distance + (hunting ? 0.61 : 0.42) * pursuit
   const framing = !playing || wide || high || hunting ? 1 : Math.pow(a.scale || 1, 0.78)
   const d = range * zoom * (wide || high ? 1 : aspect) * framing
-  const w = h.ocean ? 31 : 17.35
+  const w = h.ocean ? 31 : h.grazer ? 30 : 17.35
   const lead = animals[index]
   const check = playing && tracking && mode <= 2 && !feeding && lead.hunters.length
-  const rise = check ? max(0, clearAngle(lead, focus, azimuth, d) - elevation) : 0
+  // Raise the automatic camera above the glare as the animal sinks.
+  // A manual orbit retains the player's angle throughout the dive.
+  const diveRise = tracking && a.submersion ? max(0, 0.87 * a.submersion - elevation) : 0
+  const rise = check ? max(diveRise, clearAngle(lead, focus, azimuth, d) - elevation) : diveRise
   clearance = damp(clearance, rise, rise > clearance ? 9 : 3, dt)
   const pitch = elevation + clearance
   const ex = clamp(focus.x + d * cos(azimuth) * cos(pitch), h.x - w, h.x + w)
-  const ez = clamp(focus.z + d * sin(azimuth) * cos(pitch), h.ocean ? -61 : -31, -1.24)
+  const ez = clamp(focus.z + d * sin(azimuth) * cos(pitch), h.ocean ? -61 : h.grazer ? -52 : -31, -1.24)
   const extra = max(0, d * cos(pitch) - hypot(ex - focus.x, ez - focus.z))
   const ey = clamp(
     focus.y + d * sin(pitch) + extra * (mode === 2 ? 0.41 : 0.82),
@@ -716,7 +748,7 @@ function frame(ms) {
     const n = Math.ceil(dt / 0.025),
       count = a.meals
     for (let j = 0; j < n; j++) {
-      if (active && playing && !a.player) step(a, dt / n, true, drive, side, motion.held, run)
+      if (active && playing && (!a.player || a.h.grazer)) step(a, dt / n, true, drive, side, motion.held, run)
       else step(a, dt / n)
       const actor = a.meal?.winner || a.meal?.recipient ? { ...a, meal: null, roll: 0, eat: 0, bite: 0 } : a
       if (rig.root.visible) {
@@ -756,6 +788,7 @@ function frame(ms) {
     }
   }
   view(elapsed)
+  showHand(a, rigs[index], camera)
   const inside = playing || (!a.h.aviary && mode !== 0)
   world.update(index, inside ? a.h.x : visitor.x, a, time, inside, animals, rigs, visitor.z, camera)
   const body = playerSubject(a)
@@ -812,12 +845,13 @@ async function init() {
     roster: () => roster(animals[index]),
     cycle,
     leap,
+    dive,
     leapLabel: () => leapLabel(animals[index].player || animals[index], habitats[index]),
     bite: () => act(animals[index].player || animals[index]),
     zoom: (d) =>
       (zoom = clamp(
         zoom * Math.exp(d),
-        habitats[index].aviary ? 0.77 : playing || mode ? 0.43 : 0.41,
+        habitats[index].butterfly ? 0.21 : habitats[index].aviary ? 0.77 : playing || mode ? 0.43 : 0.41,
         playing || mode ? 2.15 : 1.17
       )),
   })
@@ -885,7 +919,7 @@ async function init() {
     )
     camera.lookAt(h.x + a.x + lead, a.y + h.height - (h.ocean ? 0.32 : h.wet ? 0.34 : 0.12), a.z)
     if (h.aviary) {
-      const { eye, target } = aviaryViews[0]
+      const { eye, target } = viewsFor(h)[0]
       camera.position.set(h.x + eye[0] + 0.43, eye[1] + 0.3, -1.58)
       camera.lookAt(h.x + target[0], target[1], target[2])
     }
@@ -919,7 +953,6 @@ async function init() {
   addEventListener('resize', resize)
   const gl = renderer.getContext()
   if (gl.isContextLost() || gl.getError() === gl.OUT_OF_MEMORY) return graphicsFailure()
-  jump(0)
   readyToExplore()
   progress(100, 'Ready to explore')
   await repaint()
@@ -936,6 +969,7 @@ async function init() {
         resolve()
       })
   )
+  jump(await pickEntrance(habitats))
   frame(0)
   loading.classList.add('complete')
   await Promise.allSettled(loading.getAnimations().map((animation) => animation.finished))

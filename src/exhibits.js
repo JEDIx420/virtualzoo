@@ -208,6 +208,7 @@ for (const h of additions)
 for (const [id, name, latin, place] of [
   ['aviary', 'Tropical aviary', 'Macaws, toucans & more', 'Canopy walk'],
   ['vultures', 'Vulture heights', 'Condors & vultures', 'Cliffside aerie'],
+  ['butterflies', 'Butterfly park', 'Morphos, monarchs & swallowtails', 'Nectar garden'],
 ])
   templates.push({
     id,
@@ -215,6 +216,7 @@ for (const [id, name, latin, place] of [
     latin,
     place,
     aviary: true,
+    butterfly: id === 'butterflies',
     slot: 1,
     z: -4,
     height: 2,
@@ -244,9 +246,44 @@ for (const [id, name, latin, place] of [
     food: id === 'cobra' ? ['Snake'] : ['Rabbit', 'Rat'],
     live: id === 'cobra' ? ['Live snake'] : ['Live rabbit', 'Live rat'],
   })
+// The northern loops have longer runs, open feeding bays and a drinking pool.
+for (const [id, name, latin, place, food, height, reach, pace, sprint] of [
+  ['zebra', 'Plains zebra', 'Equus quagga', 'Striped plains', 'Grass', 1.35, 1.33, 1.52, 8.7],
+  [
+    'giraffe',
+    'Reticulated giraffe',
+    'Giraffa reticulata',
+    'Acacia ridge',
+    'Acacia leaves',
+    2.84,
+    1.96,
+    1.58,
+    7.2,
+  ],
+  ['stag', 'White-tailed deer', 'Odocoileus virginianus', 'Woodland glade', 'Leaves', 1.06, 1.1, 1.48, 8.2],
+  ['panda', 'Giant panda', 'Ailuropoda melanoleuca', 'Bamboo valley', 'Bamboo', 0.72, 0.77, 1, 3.6],
+  ['kangaroo', 'Red kangaroo', 'Osphranter rufus', 'Outback', 'Grass', 1, 0.73, 1.15, 7.8],
+  ['camel', 'Dromedary camel', 'Camelus dromedarius', 'Desert oasis', 'Hay', 1.9, 1.6, 1.45, 6.6],
+]) {
+  templates.push({
+    id,
+    name,
+    latin,
+    place,
+    height,
+    reach,
+    pace,
+    sprint,
+    grazer: true,
+    slot: 3,
+    z: id === 'giraffe' ? -9.35 : -6.85,
+    food: [food],
+  })
+}
 const templateName = (h) => h.variant ?? h.id
 
 export function extent(h) {
+  if (h.grazer) return { width: 72, depth: 60 }
   return h.ocean ? { width: 72, depth: 70 } : { width: 48, depth: 44 }
 }
 

@@ -1,5 +1,6 @@
 import { ink } from './resources.js'
 import * as T from 'three'
+import { extent } from './exhibits.js'
 import { sectionName } from './trails.js'
 const { hypot, atan2, cos, sin, PI } = Math
 
@@ -27,7 +28,15 @@ function tile(parent, x, y, z, width, height, yaw, draw) {
 }
 export function placard(parent, add, h, i) {
   const x = h.aviary ? 4.45 : h.ocean ? 11.25 : 8.55
-  const color = h.ocean ? '#154968' : h.bear ? '#813f2c' : h.snake ? '#5b6132' : '#104e47'
+  const color = h.grazer
+    ? '#785025'
+    : h.ocean
+      ? '#154968'
+      : h.bear
+        ? '#813f2c'
+        : h.snake
+          ? '#5b6132'
+          : '#104e47'
   const number = String(i + 1).padStart(2, '0')
   for (const dx of [-1.12, 1.12]) {
     add('timber', x + dx, 1.27, 0.36, 0.15, 2.4, 0.17)
@@ -63,10 +72,10 @@ export function placard(parent, add, h, i) {
 // The four directions from each named junction, in compass order.
 // A blank entry denotes a closed side of the junction.
 const routes = [
-  ['', 'Snakes', 'Crocodiles', ''],
-  ['', 'Pythons', 'Big cats', 'Anaconda'],
-  ['', 'Aviaries', 'Elephants', 'King cobra'],
-  ['', '', 'Elephants', 'Aviaries'],
+  ['Grasslands', 'Snakes', 'Crocodiles', ''],
+  ['Grasslands', 'Pythons', 'Big cats', 'Anaconda'],
+  ['Grasslands', 'Aviaries', 'Elephants', 'King cobra'],
+  ['Grasslands', 'Butterflies', 'Elephants', 'Aviaries'],
   ['Snakes', 'Mugger', 'Saltwater croc', ''],
   ['Snakes', 'Tiger', 'Bears', 'Alligator'],
   ['Aviaries', 'Elephant', 'Bears', 'Lion'],
@@ -78,6 +87,15 @@ const routes = [
   ['Bears', 'Great white', '', 'Park gate'],
   ['Bears', 'Hippos', '', 'Tiger shark'],
   ['', '', 'Aquarium', 'Crocodiles'],
+  ['World trail', 'Zebras', 'Snakes', ''],
+  ['World trail', 'Giraffes', 'Pythons', 'Zebras'],
+  ['World trail', 'Deer', 'Aviaries', 'Giraffes'],
+  ['World trail', 'Butterflies', 'Vultures', 'Deer'],
+  ['', 'Pandas', 'Grasslands', ''],
+  ['', 'Kangaroos', 'Grasslands', 'Pandas'],
+  ['', 'Camels', 'Grasslands', 'Kangaroos'],
+  ['', '', 'Grasslands', 'Camels'],
+  ['Grasslands', '', '', 'Butterflies'],
 ]
 function fingerpost(parent, add, layout, x, z, i) {
   // Choose a free verge, leaving the whole bend passable.
@@ -206,6 +224,16 @@ export function boardwalk(parent, data, batch, layout, random) {
     gateway(parent, add, tanks[0].x - 38, 249.15, -PI / 2, 'Aquarium', numbers)
     gateway(parent, add, tanks.at(-1).x + 38, 249.15, PI / 2, 'Aquarium', numbers)
     gateway(parent, add, -22, 224.8, 0.35 * PI, 'Virtual Zoo', 'GARDEN GATE')
+    for (const [title, z] of [
+      ['Grasslands', -51],
+      ['World trail', -143],
+    ]) {
+      const gate = layout.project(100, z)
+      const windows = layout.stops
+        .filter((s) => s.zone === title)
+        .map((s) => String(s.i + 1).padStart(2, '0'))
+      gateway(parent, add, gate.x, gate.z, 0, title, windows.join('  •  '))
+    }
   }
   // Use short, separately culled stretches of groundcover at path edges.
   const borders = new Map()
@@ -290,7 +318,8 @@ export function boardwalk(parent, data, batch, layout, random) {
           if (
             layout.project(gx, gz).distance < 3.02 ||
             layout.stops.some(
-              (s) => Math.abs(gx - s.x) < (s.h.ocean ? 37 : 24.5) && gz < s.z + 1 && gz > s.z - 70
+              (s) =>
+                Math.abs(gx - s.x) < extent(s.h).width / 2 + 1 && gz < s.z + 1 && gz > s.z - extent(s.h).depth
             )
           )
             continue

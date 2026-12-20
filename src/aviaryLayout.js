@@ -9,6 +9,18 @@ export const aviaryViews = [
   { name: 'Skywatch', eye: [3, 1.91, -19], target: [-6, 8.2, -21] },
 ]
 
+// The boardwalk is shared. Look down into the nectar beds instead of up
+// into the crowns. The last station uses a telephoto lens from the rail.
+const gardenViews = [
+  { name: 'Archway', eye: aviaryViews[0].eye, target: [1.9, 2.08, -4.5], zoom: 0.78 },
+  { name: 'Meadow', eye: aviaryViews[1].eye, target: [-9.1, 1.85, -9.2], zoom: 0.68 },
+  { name: 'Petals', eye: aviaryViews[2].eye, target: [-0.4, 1.86, -20.3], zoom: 0.62 },
+  { name: 'Lookout', eye: aviaryViews[3].eye, target: [10.5, 1.9, -26.8], zoom: 0.69 },
+  aviaryViews[4],
+  { name: 'Macro', eye: [3, 2.12, -19], target: [-0.4, 1.57, -20.3], zoom: 0.32 },
+]
+export const viewsFor = (h) => (h.butterfly ? gardenViews : aviaryViews)
+
 // One deadwood crown supports a small group of birds. For each fork, take
 // the height of the talons, distance from the trunk and direction of growth.
 // Birds can face either way across the branch.

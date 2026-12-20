@@ -163,7 +163,7 @@ export function mealDisplay(scene) {
   return (a, rig) => {
     const { meal: m, h, eat: u } = a
     if (current) current.visible = false
-    if (!m || m.live || h.snake) return
+    if (!m || m.live || m.hand || h.snake) return
     const serving = h.bear && m.food === 'Apples' ? 'Apple' : m.food
     if (!models.has(serving)) {
       const o = item(serving)

@@ -41,9 +41,11 @@ export default {
 
 The order of `exhibits` sets the arrow-key order, exhibit numbers and section order. Repeat a template for a separate enclosure. Keys are generated automatically or you can supply a unique `key`. Set `enabled: false` to hide a stop. Keep at least one enabled.
 
+The ticket opens a drawing of the park. [Entrance controls](src/entrance.js) use the same sections and habitat indices as the in-game map. If you change the layout, replace [the painting](public/entry-map.webp) and set the landscape and portrait pin coordinates in that file. A single-stop zoo opens directly.
+
 The map groups exhibits by section in order of first appearance. A section with more than four stops continues on another page. The illustrated routes show the stops with spacing adjusted for readability.
 
-The complete 21-template collection keeps each species at its physical site even if you reorder the list. A subset or repeated template gets a generated walking loop. To change the park layout, edit the sites and curves in [src/trails.js](src/trails.js) and direction labels in [src/boardwalk.js](src/boardwalk.js). Coordinates are metres east and south from the anaconda window. Each viewing window faces south.
+The complete 28-template collection keeps each species at its physical site even if you reorder the list. A subset or repeated template gets a generated walking loop. To change the park layout, edit the sites and curves in [src/trails.js](src/trails.js) and direction labels in [src/boardwalk.js](src/boardwalk.js). Coordinates are metres east and south from the anaconda window. Each viewing window faces south.
 
 - `name`, `latin` and `place` label the animal, scientific name and habitat. `play` sets the word or phrase after “Play as”.
 - `notes` replaces the field guide entry with a nonempty array of short strings. When adding a different species, change `latin` to disable the template’s facts and recorded calls.
@@ -73,10 +75,17 @@ Each template supplies its habitat, movement, hunting or feeding behaviour and m
 | `aviary`, `vultures` | Tropical aviary, Vulture heights | None | None |
 | `anaconda`, `reticulated`, `rockpython` | Green anaconda, reticulated python, Indian rock python | Rabbit, Rat | Live rabbit, Live rat |
 | `cobra` | King cobra | Snake | Live snake |
+| `butterflies` | Butterfly park | None | None |
+| `zebra` | Plains zebra | Grass | None |
+| `giraffe` | Reticulated giraffe | Acacia leaves | None |
+| `stag` | White-tailed deer | Leaves | None |
+| `panda` | Giant panda | Bamboo | None |
+| `kangaroo` | Red kangaroo | Grass | None |
+| `camel` | Dromedary camel | Hay | None |
 
 Each exhibit has its own ration. [Feeding](src/feeding.js) defines portion sizes and digestion time in seconds of active play. The first live option is the keyboard shortcut for H.
 
-The aviaries use observation points and the snakes use custom feeding rigs. For GLB imports use a walking or swimming template.
+The aviaries and butterfly park use observation points and the snakes use custom feeding rigs. For GLB imports use a walking or swimming template.
 
 ## Bring your own animated animal
 

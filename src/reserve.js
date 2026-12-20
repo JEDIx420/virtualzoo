@@ -334,6 +334,15 @@ export function reserve(scene, campus, data, batch, random, layout) {
         const tall = n % 6 === 0 && d > 5.2
         const r = tall ? rand(1.48, 2.73) : rand(0.55, 1.46)
         const spin = rand(0, tau)
+        // Leave room for the whole canopy along the aquarium's back wall.
+        // Keep the same random sequence for the rest of the park.
+        if (
+          tall &&
+          layout.stops.some(
+            (s) => s.h.ocean && abs(x - s.x) < 36 + 2.5 * r && abs(z - s.z - 3.2) < 4 + 2.5 * r
+          )
+        )
+          continue
         if (tall)
           plant(add, n % 18 ? 'tree' : 'palm', x, 0.03, z, r, r * 1.37, r, spin, n % 4 ? 0xb3cd87 : 0xa9c6a0)
         else if (n % 7 === 0 && d > 5.1)

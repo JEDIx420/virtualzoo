@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { grassland } from './grasslands.js'
 import { makeBotany, plant, wetlandPlants } from './botany.js'
 import { ground, smooth, grove } from './simulation.js'
 const { PI, sin, cos, abs } = Math
@@ -305,6 +306,10 @@ function wetland(parent, h, data, add, random) {
 
 export function plants(parent, h, i, data, batch, random) {
   const { add, finish } = batch(parent, data)
+  if (h.grazer) {
+    grassland(h, data, add, random)
+    return finish()
+  }
   if (h.id === 'crocodile' && ['gharial', 'mugger', 'alligator'].includes(h.variant)) {
     wetland(parent, h, data, add, random)
     return finish()
@@ -481,8 +486,8 @@ export function plants(parent, h, i, data, batch, random) {
     }
   }
   if (i === 1 && !h.bear) {
-    data.geo.cane = new T.CylinderGeometry(0.059, 0.097, 8, 9)
-    data.mats.cane = new T.MeshStandardMaterial({ map: data.textures.rough_wood_Diffuse, color: 0xcfea7a })
+    data.geo.cane ??= new T.CylinderGeometry(0.059, 0.097, 8, 9)
+    data.mats.cane ??= new T.MeshStandardMaterial({ map: data.textures.rough_wood_Diffuse, color: 0xcfea7a })
     for (const [cx, cz] of [
       [-19, -9],
       [19.5, -15],

@@ -43,4 +43,4 @@ export function createAviary(h, random = Math.random) {
   return { root, update, residents, flyers, ...aviarySound(big, residents, [...residents, ...flyers]) }
 }
 
-export { aviaryViews, roosts } from './aviaryLayout.js'
+export { aviaryViews, viewsFor, roosts } from './aviaryLayout.js'

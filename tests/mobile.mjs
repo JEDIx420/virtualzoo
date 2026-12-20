@@ -2,6 +2,7 @@
 // browser can stop a tour even though all the files are present on Pages.
 import assert from 'node:assert/strict'
 import { chromium, webkit, devices } from 'playwright'
+import { mapPages } from '../src/park.js'
 import { habitats } from '../src/simulation.js'
 
 const url = process.env.ZOO_URL || 'http://localhost:4173/'
@@ -45,12 +46,24 @@ try {
       return original.call(this, type, ...args)
     }
   })
-  async function enter() {
+  async function enter(recovering = false) {
     await page.waitForSelector('#continue:visible,#error:visible', { timeout: 120000 })
     assert.equal(await page.isVisible('#error'), false, failures.join('\n'))
     assert.equal(await page.textContent('#percent'), '100%')
     await page.tap('#continue')
+    const first = recovering
+      ? 0
+      : Math.max(
+          0,
+          habitats.findIndex((h) => h.butterfly)
+        )
+    if (habitats.length > 1) {
+      const zone = mapPages(habitats).findIndex((page) => page.indices.includes(first))
+      await page.tap('#entrance [data-zone="' + zone + '"]')
+      await page.tap('#entrance [data-visit="' + first + '"]')
+    }
     await page.waitForSelector('#loading', { state: 'hidden' })
+    assert.equal(await page.textContent('h1'), habitats[first].name)
     assert.equal(await page.evaluate(() => sessionStorage.getItem('zoo:starting')), null)
     const size = await page.evaluate(() => {
       const canvas = document.getElementById('view')
@@ -78,7 +91,7 @@ try {
     document.getElementById('view').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()
   })
   await reload
-  const light = await enter()
+  const light = await enter(true)
   assert.ok(light < normal && light <= 440000)
   // Exercise the touch buttons themselves after a graphics restart.
   await page.tap('#camera')

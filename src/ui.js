@@ -1,6 +1,6 @@
 import { capacity, portions, remaining } from './feeding.js'
 import { climate } from './climate.js'
-import { aviaryViews } from './aviary.js'
+import { viewsFor } from './aviary.js'
 import { parkMap, onSwipe } from './parkMap.js'
 import { sectionName } from './park.js'
 import {
@@ -28,6 +28,7 @@ import {
   Camera,
   ArrowUpRight,
   ArrowUpFromLine,
+  Waves,
   Zap,
   Fish,
   ChevronUp,
@@ -80,6 +81,9 @@ const icons = {
   Melon: Apple,
   Leaves: LeafyGreen,
   Grass: LeafyGreen,
+  'Acacia leaves': LeafyGreen,
+  Bamboo: LeafyGreen,
+  Hay: LeafyGreen,
 }
 const set = (el, str) => {
   if (el.textContent !== str) el.textContent = str
@@ -98,6 +102,8 @@ export function interfaceFor(game) {
     foods = $('foods'),
     leap = $('leap'),
     leapName = leap.querySelector('span'),
+    dive = $('dive'),
+    diveName = dive.querySelector('span'),
     stick = $('stick')
   let current = 0,
     playing = false,
@@ -123,6 +129,7 @@ export function interfaceFor(game) {
       Camera,
       ArrowUpRight,
       ArrowUpFromLine,
+      Waves,
       Zap,
       Fish,
       ChevronUp,
@@ -177,7 +184,14 @@ export function interfaceFor(game) {
     }
     if ($('ration')) set($('ration'), left + ' of ' + capacity + ' portions left')
   }
-  function leapState(a) {
+  function actionState(a) {
+    const wet = playing && !!habitats[current].wet
+    if (dive.hidden !== !wet) dive.hidden = !wet
+    if (wet) {
+      set(diveName, a?.diving ? 'Surface' : 'Dive')
+      const busy = !!a?.meal || !!a?.leap
+      if (dive.disabled !== busy) dive.disabled = busy
+    }
     const label = playing && game.leapLabel()
     if (leap.hidden !== !label) leap.hidden = !label
     if (!label) return
@@ -186,7 +200,7 @@ export function interfaceFor(game) {
     if (leap.disabled !== busy) leap.disabled = busy
   }
   function player() {
-    leapState()
+    actionState()
     const members = playing && game.roster()
     $('roster').hidden = !members || members.names.length < 2
     if ($('roster').hidden) return
@@ -200,7 +214,11 @@ export function interfaceFor(game) {
     const { h } = a
     // Switch the menu state with the exhibit, even between animation frames.
     feedState(a, true)
-    if (!a.meal) set($('feed').querySelector('span'), play ? 'Request feed' : 'Feed')
+    if (!a.meal)
+      set(
+        $('feed').querySelector('span'),
+        a.h.grazer ? 'Hand feed' : play && !h.wet ? 'Request feed' : 'Feed'
+      )
     current = i
     playing = play
     motion.held = false
@@ -246,7 +264,7 @@ export function interfaceFor(game) {
       }
     }
     if (h.live) section('Live hunt · H', h.live, true)
-    section(h.live ? 'Prepared food · F' : 'Keeper feed · F', h.food)
+    section(h.grazer ? 'Offer by hand · F' : h.live ? 'Prepared food · F' : 'Keeper feed · F', h.food)
     if (h.live) {
       const setting = document.createElement('label')
       setting.className = 'effects'
@@ -366,7 +384,7 @@ export function interfaceFor(game) {
     $('reference').href = record.source || ''
     set(
       $('observe').querySelector('span'),
-      h.aviary ? aviaryViews[record.view].name : { 1: 'Follow', 2: 'Close-up', 4: 'Overhead' }[record.view]
+      h.aviary ? viewsFor(h)[record.view].name : { 1: 'Follow', 2: 'Close-up', 4: 'Overhead' }[record.view]
     )
     $('observe').onclick = () => {
       panel.close()
@@ -401,7 +419,7 @@ export function interfaceFor(game) {
     const h = habitats[current]
     if (h.snake) set($('play').querySelector('span'), mode ? 'Back to trail' : 'Close-up')
     const names = h.aviary
-      ? aviaryViews.map((v) => v.name)
+      ? viewsFor(h).map((v) => v.name)
       : h.snake
         ? ['Visitor', 'Side view', 'Close-up', 'Far view', 'Overhead']
         : [playing ? 'Orbit' : 'Visitor', 'Follow', 'Close-up', 'Far view', 'Overhead']
@@ -448,6 +466,9 @@ export function interfaceFor(game) {
   $('memberNext').onclick = () => cycle(1)
   leap.onclick = () => {
     if (!leap.hidden) game.leap()
+  }
+  dive.onclick = () => {
+    if (!dive.hidden) game.dive()
   }
   $('sprint').onpointerdown = (e) => {
     $('sprint').setPointerCapture(e.pointerId)
@@ -549,6 +570,7 @@ export function interfaceFor(game) {
     if (c === 'KeyE') game.switchMode()
     if (c === 'KeyQ') cycle(e.shiftKey ? -1 : 1)
     if (c === 'KeyJ') leap.click()
+    if (c === 'KeyB') dive.click()
     if (c === 'KeyH' && habitats[current].live && !$('feed').disabled) order(habitats[current].live[0])
     if (c === 'KeyF' && !habitats[current].aviary && !$('feed').disabled) order(habitats[current].food[0])
     if (c === 'Escape') {
@@ -587,18 +609,21 @@ export function interfaceFor(game) {
       if (play || a.h.snake) set($('species'), play || a.meal ? status : a.h.latin)
       $('play').disabled = !ready
       feedState(a, ready)
-      if (play) leapState(a)
+      $('hud').classList.toggle('offering', !!a.meal?.hand && !a.meal.watch)
+      if (play) actionState(a)
       set(
         $('feed').querySelector('span'),
         a.meal
-          ? play
+          ? play && !a.meal.hand
             ? a.meal.live && a.meal.stage !== 'eat'
               ? 'Hunting'
               : 'Feeding'
             : status
-          : play
-            ? 'Request feed'
-            : 'Feed'
+          : a.h.grazer
+            ? 'Hand feed'
+            : play && !a.h.wet
+              ? 'Request feed'
+              : 'Feed'
       )
       $('scale').style.transform = 'translateX(' + (-yaw * 312) / Math.PI + 'px)'
       audio.update(a, walking && !panel.open, camera, panel.open, game.rig(), $('music').checked)

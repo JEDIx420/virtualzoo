@@ -9,6 +9,12 @@ const stances = {
   hippo: [0.91, 0.38],
   bear: [0.58, 0.31],
   cat: [0.51, 0.19],
+  zebra: [0.53, 0.14],
+  giraffe: [0.68, 0.29],
+  stag: [0.39, 0.13],
+  panda: [0.36, 0.19],
+  camel: [0.59, 0.19],
+  kangaroo: [0.23, 0.16],
 }
 const resistance = { water: 1, mud: 0.89, sand: 0.56, rock: 0.22, grass: 0.06, earth: 0 }
 

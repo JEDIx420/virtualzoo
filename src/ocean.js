@@ -1184,8 +1184,21 @@ function innerFrame(tank, profile) {
 }
 
 function submergeRocks(tank, profile) {
+  const matrix = new T.Matrix4()
+  const box = new T.Box3()
   for (const node of tank.children) {
     if (!node.isInstancedMesh) continue
+    // A tall crag near a corner can poke through the glazing or the end
+    // of the building. Fit the rotated rock, not just its centre.
+    if (!node.geometry.boundingBox) node.geometry.computeBoundingBox()
+    for (let i = 0; i < node.count; i++) {
+      node.getMatrixAt(i, matrix)
+      box.copy(node.geometry.boundingBox).applyMatrix4(matrix)
+      matrix.elements[12] += Math.max(0, -35.9 - box.min.x) - Math.max(0, box.max.x - 35.9)
+      matrix.elements[14] += Math.max(0, -69.7 - box.min.z) - Math.max(0, box.max.z + 0.34)
+      node.setMatrixAt(i, matrix)
+    }
+    node.computeBoundingBox()
     // Rock materials are shared with terrestrial exhibits, so isolate the
     // underwater lighting and retain the original normal maps.
     node.material = immerse(node.material.clone(), '', '', '', profile)

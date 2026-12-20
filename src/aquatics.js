@@ -259,10 +259,14 @@ function crocodile(bones, root, variant, feedPoint) {
     // level independently when the animal slides off a bank into the pool.
     const dx = cos(yaw),
       dz = sin(yaw)
+    const submerged = a.submersion || 0
+    // Keep the tail and belly clear of the real bed without treating the
+    // ordinary floating height as a solid floor during a dive.
+    const buoyancy = Math.min(-0.42, y)
     function floor(u, v = 0) {
       if (!h) return 0
       const height = ground(h, x + u * dx - v * dz, z + u * dz + v * dx)
-      return clamp(max(height, -0.42) - y, -0.58, 0.58) * (1 - spin)
+      return clamp(max(height, buoyancy) - y, -0.58, 0.58) * (1 - spin)
     }
     const rear = floor(-0.22),
       front = floor(1.03)
@@ -281,7 +285,7 @@ function crocodile(bones, root, variant, feedPoint) {
     Body.rotation.set(
       TAU * roll + lean + 0.053 * sin(stride) * level,
       sway + 0.048 * coil - 0.032 * shake,
-      slope + gait.pitch - 0.009 * clamp(acceleration, -4, 4),
+      slope + gait.pitch - 0.009 * clamp(acceleration, -4, 4) - 0.069 * (a.diveRate || 0),
       'YXZ'
     )
     Chest.rotation.set(
@@ -295,7 +299,8 @@ function crocodile(bones, root, variant, feedPoint) {
       0.192 * tilt +
         0.065 * strike +
         0.082 +
-        0.1 * swim +
+        0.1 * swim -
+        0.098 * submerged +
         0.085 * alert * (1 - support) +
         0.022 * breath +
         0.128 * chew -

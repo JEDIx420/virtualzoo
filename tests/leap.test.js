@@ -10,6 +10,7 @@ import { rigCat } from '../src/cats.js'
 import { rigBear } from '../src/bears.js'
 import { rigAquatic, createAquatic } from '../src/aquatics.js'
 import { rigMegafauna } from '../src/megafauna.js'
+import { rigGrazer } from '../src/grazerRig.js'
 import { fullZoo } from './collection.mjs'
 
 const all = fullZoo.habitats
@@ -101,6 +102,7 @@ async function rig(h) {
       file.buffer.slice(file.byteOffset, file.byteOffset + file.length),
       ''
     )
+    if (h.grazer) return rigGrazer(gltf.scene, h)
     if (h.bear) return rigBear(h, gltf.scene)
     if (h.id === 'lion' || h.id === 'tiger') return rigCat(h.id, gltf.scene)
     if (h.id === 'crocodile' || h.ocean) return rigAquatic(h.id, gltf.scene, true, h.variant)
@@ -144,12 +146,20 @@ for (const h of all.filter((h) => !h.aviary && !h.snake)) {
         peak = Math.max(peak, a.leap?.height || 0)
         speed = Math.max(speed, p.distanceTo(last) / dt)
         if (contacts && a.leap?.height > 0) assert.ok(contacts.every((c) => !c.load))
+        if (a.leap?.kind === 'browse')
+          assert.ok(
+            contacts.every((c) => c.load > 0.9),
+            'hooves left the ground'
+          )
         last = p
       }
       assert.ok(!a.leap && speed < 12, h.key + ' mouth speed ' + speed)
       if (h.id === 'elephant') assert.ok(peak === 0 && up > 1.65, 'grounded trunk raise')
       else if (h.id === 'hippo' && land) assert.ok(peak === 0 && up > 0.08, 'grounded stamp')
-      else {
+      else if (h.id === 'giraffe' || h.id === 'camel') {
+        assert.equal(peak, 0)
+        assert.ok(up > 0.11, h.name + ' stretches up to browse')
+      } else {
         assert.ok(peak > 0.03 && a.x > origin + 0.08, h.key + ' moved forward and up')
         if (!land || h.ocean) assert.ok(up > peak * 0.7, h.key + ' head rises out of water')
       }

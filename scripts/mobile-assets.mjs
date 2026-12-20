@@ -5,6 +5,12 @@ import sharp from 'sharp'
 // Only the bundled rigs have the embedded JPEG + meshopt layout handled below.
 // Leave a fork's own GLBs and any external texture references alone.
 const models = new Set([
+  'giraffe',
+  'zebra',
+  'stag',
+  'panda',
+  'kangaroo',
+  'camel',
   'bear',
   'chicken',
   'crocodile',

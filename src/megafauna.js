@@ -377,7 +377,9 @@ function hippo(scene) {
     const pitch =
       -0.73 -
       0.58 * scene.rotation.z * water +
-      0.235 * water +
+      0.235 * water -
+      0.177 * (a.submersion || 0) -
+      0.093 * (a.diveRate || 0) +
       (j ? 0.154 * j.lift - 0.079 * j.impact : 0) +
       0.53 * liftHead -
       0.24 * gulp -
