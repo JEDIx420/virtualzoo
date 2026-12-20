@@ -1,4 +1,4 @@
-import { mapPages } from './park.js'
+import { loadIllustration, mapPages } from './park.js'
 
 const $ = (id) => document.getElementById(id)
 const number = (n) => String(n).padStart(2, '0')
@@ -98,18 +98,13 @@ export function parkMap(habitats, visit) {
   const viewport = $('mapViewport'),
     zones = $('zones')
   const lines = viewport.querySelectorAll('.mapTrail path')
-  const images = [$('mapPaper'), $('mapPortrait')]
+  const images = [$('mapPaper'), $('mapPortrait')].map((img) => img.decode())
   const pins = habitats.map((h, i) => {
     const pin = document.createElement('button')
     const image = new Image()
     image.alt = ''
     image.draggable = false
-    image.onerror = () => {
-      image.onerror = null
-      image.src = './map/grove.webp'
-    }
-    image.src = './' + encodeURI(h.mapArt)
-    images.push(image)
+    images.push(loadIllustration(image, h.mapArt))
     const label = document.createElement('span')
     const badge = document.createElement('b')
     badge.textContent = number(i + 1)
@@ -185,7 +180,7 @@ export function parkMap(habitats, visit) {
     e.preventDefault()
   }
   return {
-    ready: Promise.allSettled(images.map((img) => img.decode())),
+    ready: Promise.allSettled(images),
     keydown,
     open(index) {
       current = index

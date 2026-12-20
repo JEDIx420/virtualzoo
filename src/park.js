@@ -20,3 +20,23 @@ export function mapPages(habitats) {
   }
   return pages
 }
+
+// A temporary Pages error should not replace an animal's artwork for
+// the whole visit. Bypass the failed response on the second request.
+export async function loadIllustration(img, path) {
+  const source = new URL('./' + encodeURI(path), document.baseURI)
+  for (let attempt = 0; attempt < 2; attempt++) {
+    img.src = source.href
+    try {
+      await img.decode()
+      return
+    } catch {
+      if (img.complete && img.naturalWidth) return
+      if (!attempt) {
+        await new Promise((resolve) => setTimeout(resolve, 350))
+        source.searchParams.set('retry', '1')
+      }
+    }
+  }
+  img.src = './map/grove.webp'
+}

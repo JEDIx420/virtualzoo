@@ -21,6 +21,17 @@ try {
     if (m.type() === 'error' && !/Failed to load resource|context lost/i.test(m.text()))
       failures.push(m.text())
   })
+  const start = Math.max(
+    0,
+    habitats.findIndex((h) => h.butterfly)
+  )
+  const artwork = habitats[start].mapArt
+  let artAttempts = 0
+  await page.route('**/' + artwork + '*', (route) => {
+    if (++artAttempts === 1)
+      return route.fulfill({ status: 503, contentType: 'text/plain', body: 'Service unavailable' })
+    return route.continue()
+  })
   let attempts = 0
   const failed = new Set()
   await page.route('**/mobile/animals/*.glb', (route) => {
@@ -51,12 +62,7 @@ try {
     assert.equal(await page.isVisible('#error'), false, failures.join('\n'))
     assert.equal(await page.textContent('#percent'), '100%')
     await page.tap('#continue')
-    const first = recovering
-      ? 0
-      : Math.max(
-          0,
-          habitats.findIndex((h) => h.butterfly)
-        )
+    const first = recovering ? 0 : start
     if (habitats.length > 1) {
       const zone = mapPages(habitats).findIndex((page) => page.indices.includes(first))
       await page.tap('#entrance [data-zone="' + zone + '"]')
@@ -78,6 +84,13 @@ try {
   assert.ok(await page.evaluate(() => window.denied > 0), 'Exercise the canvas fallback')
   await page.tap('#learn')
   await page.locator('#specimen').evaluate((img) => img.decode())
+  assert.ok(artAttempts >= 2, 'Retry an interrupted illustration download')
+  const image = await page.locator('#specimen').evaluate((img) => new URL(img.src).pathname)
+  assert.equal(
+    image,
+    new URL(artwork, page.url()).pathname,
+    'The field guide should recover the correct artwork'
+  )
   const note = await page.textContent('#feature')
   await page.tap('#nextNote')
   assert.notEqual(await page.textContent('#feature'), note)

@@ -1,5 +1,5 @@
 import './entrance.css'
-import { mapPages } from './park.js'
+import { loadIllustration, mapPages } from './park.js'
 
 // Percentage positions on the landscape painting and its narrower centre crop.
 // The latter keeps palms and pavilions in proportion on portrait screens.
@@ -39,7 +39,7 @@ function ticket(habitats) {
     </div>`
   el.querySelector('strong').textContent = document.querySelector('.brand span')?.textContent || 'Virtual Zoo'
   const exhibit = habitats.find((h) => h.id === 'tiger') || habitats[0]
-  el.querySelector('.admit-print').src = './' + encodeURI(exhibit.mapArt)
+  loadIllustration(el.querySelector('.admit-print'), exhibit.mapArt)
   return el
 }
 
@@ -49,11 +49,7 @@ function habitatButton(h, index, visit) {
   const picture = new Image()
   picture.alt = ''
   picture.draggable = false
-  picture.onerror = () => {
-    picture.onerror = null
-    picture.src = './map/grove.webp'
-  }
-  picture.src = './' + encodeURI(h.mapArt)
+  loadIllustration(picture, h.mapArt)
   const caption = document.createElement('span')
   caption.innerHTML = '<small></small><strong></strong>'
   caption.querySelector('small').textContent = h.place
