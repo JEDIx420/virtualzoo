@@ -27,7 +27,7 @@ for (const h of habitats) {
           const phases = new Set()
           let grabbed = false,
             travel = 0,
-            roll = false,
+            roll = 0,
             change = 0
           const start = a.time
           while (a.meal && a.time - start < 32) {
@@ -53,7 +53,14 @@ for (const h of habitats) {
                 grabbed = true
               }
             }
-            if (a.roll > 0) roll = true
+            if (h.id === 'crocodile' && a.meal?.stage === 'eat') {
+              phases.add(label(a))
+              if (a.roll > 0) {
+                assert.ok(a.roll >= roll && a.bite < 0.24)
+                assert.equal(label(a), 'Death roll')
+                roll = a.roll
+              }
+            }
           }
           assert.equal(a.meals, repeat + 1)
           assert.ok(grabbed)
@@ -62,7 +69,13 @@ for (const h of habitats) {
             assert.ok(phases.has('Chasing'))
             assert.ok(phases.has(h.wet ? 'Lunging' : h.ocean ? 'Striking' : 'Pouncing'))
             assert.ok(travel > 2 && change > 0.25)
-            assert.equal(roll, h.variant !== 'gharial' && m.zone === 'pool')
+          }
+          if (h.id === 'crocodile') {
+            const large = food === 'Goat'
+            const order = ['Grabbing', 'Head shake', ...(large ? ['Death roll'] : []), 'Feeding']
+            assert.deepEqual([...phases].slice(-order.length), order)
+            assert.ok(large ? roll > 0.99 : roll === 0)
+            assert.equal(a.roll, 0)
           }
         }
       }

@@ -131,27 +131,21 @@ for (const h of habitats) {
   })
 }
 
-test('crocodile stalks or chases according to the food, then rolls in water', () => {
+test('crocodile stalks or chases prepared portions, shakes and swallows without rolling', () => {
   assert.deepEqual(new Set(croc.food), new Set(['Fish', 'Chicken', 'Mutton']))
   for (const food of croc.food) {
     const a = newAnimal(croc)
     toss(a, food)
     const states = new Set()
-    let maxRoll = 0
     for (let i = 0; a.meal && i < 20 / dt; i++) {
       step(a, dt, true)
       states.add(label(a))
-      if (a.roll > 0) {
-        assert.ok(a.swim > 0.45 && a.eat > 0)
-        assert.equal(label(a), 'Death roll')
-        assert.ok(a.roll >= maxRoll)
-        maxRoll = a.roll
-      }
+      assert.equal(a.roll, 0)
     }
     assert.equal(a.meals, 1)
     assert.equal(states.has('Stalking'), food !== 'Chicken')
-    assert.ok(states.has('Chasing') && states.has('Feeding'))
-    assert.ok(maxRoll > 0.99)
+    assert.ok(states.has('Chasing'))
+    assert.deepEqual([...states].slice(-4, -1), ['Grabbing', 'Head shake', 'Feeding'])
     assert.equal(a.roll, 0)
   }
 })

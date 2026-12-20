@@ -1,13 +1,10 @@
 import * as T from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { loadCustom } from './resources.js'
 
 // Local GLB exhibits deliberately do not enter the native rigs. Each model
 // owns its animation clips, skeleton, and optional animated mouth marker.
 export async function createCustomAnimal(h) {
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  const url = (import.meta.env?.BASE_URL || './') + h.model.src
-  return rigCustomAnimal(h, await loader.loadAsync(url))
+  return rigCustomAnimal(h, await loadCustom(h.model.src))
 }
 
 export function rigCustomAnimal(h, { scene, animations = [] }) {

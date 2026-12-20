@@ -294,36 +294,39 @@
         </div>
       </section>
       <section id="journal">
-        <figure>
-          <canvas id="specimen" width="560" height="350" aria-hidden="true"></canvas>
-          <figcaption>
-            <div class="eyebrow" id="location"></div>
-            <h2 id="common"></h2>
-            <em id="latin"></em>
-          </figcaption>
-        </figure>
-        <div id="leaf">
-          <div class="eyebrow"><i data-lucide="book-open"></i> Field guide <span id="folio"></span></div>
-          <h3 id="feature"></h3>
-          <p id="note" aria-live="polite"></p>
-          <div class="pageTurn">
-            <button id="backNote" class="glass circle" aria-label="Previous fact">
-              <i data-lucide="arrow-left"></i>
-            </button>
-            <span id="dots"></span>
-            <button id="nextNote" class="glass circle" aria-label="Next fact">
-              <i data-lucide="arrow-right"></i>
-            </button>
-          </div>
-          <div id="study">
-            <button class="pill primary" id="observe"><i data-lucide="binoculars"></i><span></span></button>
-            <button class="glass pill" id="listen">
-              <i data-lucide="audio-lines"></i><span>Hear call</span>
-            </button>
-          </div>
-          <a id="reference" target="_blank" rel="noopener"
-            >Species reference <i data-lucide="arrow-up-right"></i
-          ></a>
+        <div class="journalTop">
+          <img src="./mark.svg?v=2" alt="" /> Field guide
+          <span id="location"></span>
+        </div>
+        <div id="spread">
+          <picture aria-hidden="true">
+            <source media="(max-width: 720px) and (min-height: 501px)" srcset="./map/portrait.webp" />
+            <img src="./map/paper.webp" alt="" draggable="false" />
+          </picture>
+          <figure>
+            <figcaption>
+              <h2 id="common"></h2>
+              <em id="latin"></em>
+            </figcaption>
+            <img id="specimen" alt="" draggable="false" />
+          </figure>
+          <section id="leaf" aria-label="Animal facts">
+            <div class="noteCaption"><i data-lucide="book-open"></i> Field note <span id="folio"></span></div>
+            <div class="fact" aria-live="polite" aria-atomic="true">
+              <h3 id="feature"></h3>
+              <p id="note"></p>
+            </div>
+            <div class="pageTurn">
+              <button id="backNote" aria-label="Previous fact"><i data-lucide="arrow-left"></i></button>
+              <span id="dots"></span>
+              <button id="nextNote" aria-label="Next fact"><i data-lucide="arrow-right"></i></button>
+            </div>
+          </section>
+        </div>
+        <div id="study">
+          <a id="reference" target="_blank" rel="noopener">Source <i data-lucide="arrow-up-right"></i></a>
+          <button class="glass pill" id="listen"><i data-lucide="audio-lines"></i><span>Hear call</span></button>
+          <button class="pill primary" id="observe"><i data-lucide="binoculars"></i><span></span></button>
         </div>
       </section>
     </dialog>
@@ -356,6 +359,7 @@
       <img src="./mark.svg?v=2" alt="" />
       <h2>__ZOO_wordmark__</h2>
       <p id="errorText"></p>
+      <button class="pill primary" id="lighter" hidden>Try lighter graphics</button>
       <button class="pill primary" onclick="location.reload()">Try again</button>
     </section>
     <script type="module" src="./src/main.js"></script>

@@ -172,36 +172,7 @@ export function parkMap(habitats, visit) {
   $('mapNext').onclick = () => turn(page + 1)
   $('locate').onclick = locate
 
-  // Swipes may start on a habitat. Keep a short tap on that same target
-  // clickable and suppress the synthetic click following a page turn.
-  let start, swiped
-  viewport.onpointerdown = (e) => {
-    if (!e.isPrimary || e.button !== 0) return
-    start = e
-    swiped = false
-    const target = e.target.closest('button') || viewport
-    target.setPointerCapture(e.pointerId)
-  }
-  viewport.onpointercancel = () => {
-    start = null
-  }
-  viewport.onpointerup = (e) => {
-    if (start?.pointerId !== e.pointerId) return
-    const dx = e.clientX - start.clientX,
-      dy = e.clientY - start.clientY
-    start = null
-    if (Math.abs(dx) > Math.max(40, Math.abs(dy) * 1.3)) {
-      swiped = true
-      turn(page + (dx < 0 ? 1 : -1))
-    }
-  }
-  viewport.addEventListener(
-    'click',
-    (e) => {
-      if (swiped && e.detail) e.stopPropagation()
-    },
-    true
-  )
+  onSwipe(viewport, (delta) => turn(page + delta))
   function keydown(e) {
     if (e.altKey || e.ctrlKey || e.metaKey) return
     if (e.code === 'KeyM') $('panel').close()
@@ -222,4 +193,37 @@ export function parkMap(habitats, visit) {
       locate()
     },
   }
+}
+
+export function onSwipe(viewport, turn) {
+  // Swipes may start on a button. Keep a short tap on that same target
+  // clickable and suppress the synthetic click following a page turn.
+  let start, swiped
+  viewport.onpointerdown = (e) => {
+    if (!e.isPrimary || e.button !== 0) return
+    start = e
+    swiped = false
+    const target = e.target.closest('button') || viewport
+    target.setPointerCapture(e.pointerId)
+  }
+  viewport.onpointercancel = () => {
+    start = null
+  }
+  viewport.onpointerup = (e) => {
+    if (start?.pointerId !== e.pointerId) return
+    const dx = e.clientX - start.clientX,
+      dy = e.clientY - start.clientY
+    start = null
+    if (Math.abs(dx) > Math.max(40, Math.abs(dy) * 1.3)) {
+      swiped = true
+      turn(dx < 0 ? 1 : -1)
+    }
+  }
+  viewport.addEventListener(
+    'click',
+    (e) => {
+      if (swiped && e.detail) e.stopPropagation()
+    },
+    true
+  )
 }

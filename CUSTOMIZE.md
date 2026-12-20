@@ -47,7 +47,8 @@ The complete 21-template collection keeps each species at its physical site even
 
 - `name`, `latin` and `place` label the animal, scientific name and habitat. `play` sets the word or phrase after “Play as”.
 - `notes` replaces the field guide entry with a nonempty array of short strings. When adding a different species, change `latin` to disable the template’s facts and recorded calls.
-- Map illustrations live in [public/map/](public/map/) under their template names. Changing `latin` selects `grove.webp` as a fallback for a new species. To supply your own illustration, save it as `public/map/my-animal.webp` and add `mapArt: 'map/my-animal.webp'` to the exhibit. Leave the name out of the image so the map can size the text for phones.
+- The map and field guide share illustrations. They live in [public/map/](public/map/) under their template names. Changing `latin` selects `grove.webp` as a fallback for a new species. To supply your own illustration, save it as `public/map/my-animal.webp` and add `mapArt: 'map/my-animal.webp'` to the exhibit. Leave the name out of the image so the map can size the text for phones.
+- [The mobile asset builder](scripts/mobile-assets.mjs) creates smaller textures for the bundled GLBs and environment maps in development and production. A custom model keeps its original URL, so size its textures for phones before adding it.
 - To add a portrait, place an image in `public/` and set `cover` alongside `title`. The three fields are `url`, `species` and `latin`. Paths start inside `public/`, as in `url: 'field-cover.webp'`.
 
 ## Pick a template and menu

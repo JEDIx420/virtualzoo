@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { fullZoo } from './collection.mjs'
 import demo from '../examples/custom-zoo.js'
 import { buildZoo, extent, standardZoo } from '../src/exhibits.js'
 import { newAnimal, step, toss } from '../src/simulation.js'
@@ -165,11 +166,14 @@ test('a solitary imported GLB moves, eats, and updates its mouth without a built
 test('each standard species has an interactive field guide and only matching calls', async () => {
   const { hasVoice } = await import('../src/calls.js')
   const { fieldRecord } = await import('../src/fieldGuide.js')
-  for (const h of standardZoo.habitats) {
+  for (const h of fullZoo.habitats) {
     const guide = fieldRecord(h)
     assert.equal(guide.notes.length, 3, h.key)
+    assert.equal(guide.headings.length, guide.notes.length, h.key)
+    assert.ok(guide.headings.every(title => title.trim()), h.key)
+    assert.equal(new Set(guide.headings).size, 3, h.key)
     assert.match(guide.source, /^https:\/\//)
-    assert.equal(hasVoice(h), !h.ocean, h.key)
+    assert.equal(hasVoice(h), !(h.ocean || h.snake || h.aviary), h.key)
   }
   const fork = buildZoo({
     title: 'Wildlife',

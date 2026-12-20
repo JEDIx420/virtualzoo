@@ -157,6 +157,8 @@ function item(id) {
 }
 export function mealDisplay(scene) {
   const models = new Map()
+  const neck = new T.Quaternion()
+  const crosswise = new T.Quaternion().setFromEuler(new T.Euler(0, 1.56, -0.38, 'YXZ'))
   let current
   return (a, rig) => {
     const { meal: m, h, eat: u } = a
@@ -171,9 +173,11 @@ export function mealDisplay(scene) {
     current = models.get(serving)
     const elephant = h.id === 'elephant',
       lift = elephant ? 0.22 : 0.05
-    const alpha = h.bear
-      ? 1 - smooth((u - 0.34) / 0.15)
-      : 1 - smooth((u - (elephant ? 0.51 : rig.feedPoint ? 0.44 : 0.09)) / 0.1)
+    const alpha = m.bite
+      ? 1 - m.bite.swallow
+      : h.bear
+        ? 1 - smooth((u - 0.34) / 0.15)
+        : 1 - smooth((u - (elephant ? 0.51 : rig.feedPoint ? 0.44 : 0.09)) / 0.1)
     current.visible = alpha > 0
     if (!current.visible) return
     const cat = h.id === 'tiger' || h.id === 'lion'
@@ -196,7 +200,10 @@ export function mealDisplay(scene) {
       current.rotation.y = m.present + Math.atan2(Math.sin(turn), Math.cos(turn)) * grip
       current.rotation.z += 0.27 * grip
     }
-    if (a.roll) current.rotation.set(0, -a.yaw + 1.55, a.roll * Math.PI * 2, 'YXZ')
+    if (m.bite) {
+      current.rotation.set(0, 0.46, 0)
+      current.quaternion.slerp(rig.feedPoint.getWorldQuaternion(neck).multiply(crosswise), smooth(u / 0.12))
+    }
     if (u > lift) {
       if (rig.feedPoint) rig.feedPoint.getWorldPosition(target)
       else

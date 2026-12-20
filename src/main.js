@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { compact, lite, inBatches, readyToExplore } from './resources.js'
 import { clearAngle, roster, cycleMember, control, playerSubject } from './player.js'
 import { triggerLeap, leapLabel } from './leap.js'
 import { createBear } from './bears.js'
@@ -20,6 +21,7 @@ import {
   newAnimal,
   startLife,
   clamp,
+  smooth,
   damp,
   angle,
   ground,
@@ -107,20 +109,40 @@ async function load(i) {
   rig.anchor.add(rig.root, rig.group.root)
   scene.add(rig.anchor)
 }
-function report(e) {
+let stopped = false
+function lighterGraphics() {
+  const url = new URL(location.href)
+  url.searchParams.set('quality', 'lite')
+  location.replace(url.href)
+}
+function graphicsFailure(event) {
+  event?.preventDefault()
+  if (stopped) return
+  if (!lite) {
+    stopped = true
+    lighterGraphics()
+  } else report(new Error('Graphics interrupted'), true)
+}
+function report(e, graphics = false) {
+  if (stopped) return
+  stopped = true
   console.error(e)
+  $('panel').close()
   $('error').hidden = false
-  $('errorText').textContent = renderer
-    ? 'A zoo asset could not load. Check your connection and try again.'
-    : 'This 3D tour needs WebGL 2. Enable hardware acceleration or try another browser.'
-  $('loading').hidden = true
+  $('errorText').textContent = graphics
+    ? 'The browser stopped the 3D view. Close other tabs and try again.'
+    : renderer
+      ? 'A zoo asset could not load. Check your connection and try again.'
+      : 'This 3D tour needs WebGL 2. Enable hardware acceleration or try another browser.'
+  $('lighter').hidden = lite
+  $('lighter').onclick = lighterGraphics
+  $('hud').hidden = $('loading').hidden = true
 }
 function resize() {
   camera.aspect = innerWidth / innerHeight
-  renderer.setSize(innerWidth, innerHeight, false)
-  renderer.setPixelRatio(
-    min(devicePixelRatio, 1.68, Math.sqrt((slow ? 1050000 : 2150000) / (innerWidth * innerHeight)))
-  )
+  const pixels = lite ? 440000 : compact ? (slow ? 520000 : 880000) : slow ? 1050000 : 2150000
+  const ratio = min(devicePixelRatio, lite ? 1.15 : 1.68, Math.sqrt(pixels / (innerWidth * innerHeight)))
+  renderer.setDrawingBufferSize(innerWidth, innerHeight, ratio)
   camera.updateProjectionMatrix()
 }
 function select(i) {
@@ -279,10 +301,15 @@ function feed(food) {
     }
     tracking = true
     ui.toast(a.meal.live ? food + ' released' : 'Keeper throwing ' + food.toLowerCase())
-    const narrowHunt = a.meal.live && camera.aspect < 0.82
-    if (!playing && !mode && (narrowHunt || Math.abs(visitor.x - a.h.x) > 10)) {
+    const distant = !a.h.ocean && a.meal.z < -15
+    const followHunt = a.meal.live && (camera.aspect < 0.82 || distant)
+    if (!playing && !mode && (followHunt || Math.abs(visitor.x - a.h.x) > 10)) {
       changeCamera(1)
-      if (narrowHunt) azimuth = atan2(a.meal.z - a.z, a.meal.x - a.x) + PI - 0.14
+      if (followHunt) {
+        const hunter = huntSubject(a)
+        azimuth = atan2(a.meal.z - hunter.z, a.meal.x - hunter.x) + PI - 0.14
+        if (!a.h.ocean) elevation = 0.43
+      }
     }
     if (!playing && !mode) {
       visitor.yaw = atan2(a.h.x + a.x - visitor.x, visitor.z - a.z)
@@ -559,13 +586,16 @@ function view(dt) {
     target.z = a.z * 0.8 - (h.ocean ? 3.7 : 2.6)
     target.y = h.ocean ? a.y : a.y + 1.06
   }
+  // A fixed fraction of a long pursuit can send the animal below the
+  // bottom of the screen, especially when the camera hits the front glass.
+  const followGap = mode === 1 && hunting && !h.ocean ? hypot(a.meal.x - a.x, a.meal.z - a.z) : 0
   if ((feeding && a.meal.stage !== 'eat') || (mode === 1 && hunting)) {
     // Keep the hunter in shot during a long approach. Open up to both
     // animals when they are within striking distance.
     const weight = h.ocean
       ? min(mode === 1 ? 0.13 : 0.39, 2.94 / max(1, hypot(a.meal.x - a.x, a.meal.z - a.z)))
       : mode === 1
-        ? 0.21
+        ? min(0.21, 1.7 / max(1, followGap))
         : hunting
           ? 0.48
           : 0.38
@@ -596,7 +626,7 @@ function view(dt) {
   }
   if (h.ocean && hunting && (mode === 1 || feeding)) target.y += (a.meal.y - a.y) * 0.41
   focus.lerp(target, 1 - Math.exp(-7 * dt))
-  chaseRange = a.meal?.live ? damp(chaseRange, spread, 4.5, dt) : spread
+  chaseRange = a.meal?.live ? damp(chaseRange, max(spread, followGap), 4.5, dt) : spread
   const pursuit = h.ocean ? min(10, chaseRange) : chaseRange
   const wide = mode === 3,
     high = mode === 4
@@ -612,7 +642,7 @@ function view(dt) {
       : mode === 2
         ? distance * [0.62, 0.68, 0.68, 0.73, 0.67, 0.62, 0.62][h.slot]
         : mode === 1
-          ? distance * 1.18
+          ? distance * (1.18 + 0.25 * smooth((pursuit - 2) / 5))
           : distance + (hunting ? 0.61 : 0.42) * pursuit
   const framing = !playing || wide || high || hunting ? 1 : Math.pow(a.scale || 1, 0.78)
   const d = range * zoom * (wide || high ? 1 : aspect) * framing
@@ -643,10 +673,11 @@ function view(dt) {
 }
 let previous = 0
 function frame(ms) {
+  if (stopped) return
   const elapsed = previous ? clamp((ms - previous) / 1e3, 0.001, 0.15) : 0.016
   previous = ms
   // The map freezes the world. Keep the mixer current, but leave the GPU
-  // free for panning and pinching over the last rendered frame.
+  // free for the illustrated map and field guide.
   if (ui.paused) {
     const a = playerSubject(animals[index])
     ui.tick(a, label(a), playing, !!rigs[index], visitor.yaw, false, camera)
@@ -741,13 +772,25 @@ function frame(ms) {
 }
 let poorFrames = 0
 async function init() {
-  renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' })
-  renderer.shadowMap.enabled = true
+  const canvas = $('view')
+  canvas.addEventListener('webglcontextlost', graphicsFailure, { once: true })
+  renderer = new T.WebGLRenderer({
+    canvas,
+    antialias: !compact,
+    powerPreference: compact ? 'default' : 'high-performance',
+  })
+  const floatTargets =
+    renderer.extensions.has('EXT_color_buffer_float') ||
+    renderer.extensions.has('EXT_color_buffer_half_float')
+  renderer.debug.onShaderError = (gl, program) => {
+    console.error(gl.getProgramInfoLog(program))
+    graphicsFailure()
+  }
+  renderer.shadowMap.enabled = !lite
   renderer.shadowMap.type = T.PCFSoftShadowMap
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.02
-  resize()
-  addEventListener('resize', resize)
+  renderer.setSize(560, 350, false)
   ui = interfaceFor({
     motion,
     rig: () => rigs[index],
@@ -780,7 +823,7 @@ async function init() {
     progress(4 + Math.floor((++done * 56) / (habitats.length + 2)), 'Loading habitats and wildlife')
   await Promise.all([
     ui.ready,
-    buildWorld(scene, park).then((w) => {
+    buildWorld(scene, park, floatTargets).then((w) => {
       world = w
       loaded()
     }),
@@ -791,18 +834,28 @@ async function init() {
       displayPrey = show
       loaded()
     }),
-    ...habitats.map((h, i) => load(i).then(loaded)),
+    inBatches(habitats, compact ? 2 : 8, async (_, i) => {
+      if (stopped) return
+      await load(i)
+      loaded()
+      if (compact) await repaint()
+    }),
   ])
   progress(63, 'Preparing textures')
   await repaint()
-  world.prewarm(renderer)
-  renderer.setPixelRatio(1)
-  renderer.setSize(560, 350, false)
+  if (!lite) await world.prewarm(renderer)
+  if (stopped) return
   camera.aspect = 560 / 350
   camera.updateProjectionMatrix()
   // Submit a real draw of each view to allocate skin textures, buffers,
   // shadow maps and reflection targets before the first visit.
   for (const [i, h] of habitats.entries()) {
+    if (stopped) return
+    if (lite && i > 0) {
+      // All assets are local. Delay GPU allocations until each first visit.
+      Object.assign(animals[i], startLife(h), { hunters: rigs[i].group.members })
+      continue
+    }
     progress(66 + Math.floor((28 * i) / habitats.length), 'Preparing ' + h.place.toLowerCase())
     await repaint()
     for (const [j, rig] of rigs.entries()) rig.root.visible = rig.group.root.visible = i === j
@@ -815,8 +868,7 @@ async function init() {
       renderer.render(scene, camera)
       displayPrey.warm(false)
     }
-    // Capture a habitat portrait at the same aspect ratio on every device.
-    // The field guide keeps this portrait, including for newly added animals.
+    // Warm the rig in a close view so all its materials get compiled.
     const size = h.rigSize || 1
     const range = [4.5, 2.87, 3.18, 5.68, 4.03, 4.86, 4.76][h.slot] * size
     const lead = h.variant === 'gharial' ? 0.78 : [0.27, 0.12, 0.15, 0.68, 0.24, 0.48, 0.38][h.slot] * size
@@ -838,15 +890,13 @@ async function init() {
       camera.lookAt(h.x + a.x, y, a.z)
     }
     renderer.render(scene, camera)
-    ui.thumbnail(i, renderer.domElement)
-    // The portrait is a posed field-guide shot. Start each resident once
-    // and preserve that state on every subsequent visit.
+    // Keep the initial state across subsequent visits.
     Object.assign(a, startLife(h), { hunters: rigs[i].group.members })
   }
   progress(95, 'Opening the viewing galleries')
   // Prime each distinct transition, including custom water/land orders.
   const transitions = new Set()
-  for (let i = 0; i < habitats.length - 1; i++) {
+  for (let i = 0; !lite && !stopped && i < habitats.length - 1; i++) {
     const h = habitats[i]
     const transition = Number(!!h.ocean) * 2 + Number(!!habitats[i + 1].ocean)
     if (transitions.has(transition)) continue
@@ -859,8 +909,13 @@ async function init() {
     renderer.render(scene, camera)
   }
   await waitForGPU()
+  if (stopped) return
   resize()
+  addEventListener('resize', resize)
+  const gl = renderer.getContext()
+  if (gl.isContextLost() || gl.getError() === gl.OUT_OF_MEMORY) return graphicsFailure()
   jump(0)
+  readyToExplore()
   progress(100, 'Ready to explore')
   await repaint()
   const loading = $('loading')
@@ -895,7 +950,14 @@ async function waitForGPU() {
   const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
   if (!fence) return
   gl.flush()
-  while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) await repaint()
+  const deadline = performance.now() + 12000
+  while (
+    !stopped &&
+    !gl.isContextLost() &&
+    performance.now() < deadline &&
+    gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED
+  )
+    await repaint()
   gl.deleteSync(fence)
 }
 init().catch(report)

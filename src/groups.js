@@ -347,7 +347,8 @@ function trackMeal(m, a, dt) {
   if (taking) {
     m.strike = prey.strike
     const mouth =
-      1 - smooth((a.eat - 0.04) * 10) + 0.29 * max(0, sin(a.eat * PI * 7)) * smooth((1 - a.eat) * 4)
+      prey.bite?.jaw ??
+      (1 - smooth((a.eat - 0.04) * 10) + 0.29 * max(0, sin(a.eat * PI * 7)) * smooth((1 - a.eat) * 4))
     m.bite = damp(m.bite, mouth, mouth > m.bite ? 13 : 21, dt)
   } else if (!hunting) {
     m.bite = damp(m.bite, 0, 18, dt)
@@ -361,6 +362,7 @@ function trackMeal(m, a, dt) {
   const cue = m.cue
   cue.stage = prey.stage
   cue.food = prey.food
+  cue.bite = prey.bite
   cue.strike = m.strike
   cue.age = prey.age
   cue.x = prey.x / m.scale
@@ -664,6 +666,7 @@ export async function createGroup(h, leaderRig) {
           // Keep keeper targets in the rig's coordinates, just like live prey.
           m.pose.meal = meal && {
             food: meal.food,
+            bite: meal.bite,
             stage: meal.stage,
             age: meal.age,
             stalk: meal.stalk,

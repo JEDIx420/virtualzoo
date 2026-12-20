@@ -1,7 +1,6 @@
 import * as T from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { loadAnimal } from './resources.js'
 import { clamp, damp, smooth, ground } from './simulation.js'
 
 import { takedown } from './takedown.js'
@@ -10,7 +9,6 @@ import { coat } from './catCoat.js'
 
 const { sin, cos, PI } = Math
 const tau = 2 * PI
-const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 
 // The visible upper and lower teeth follow different parts of the rig.
 function muzzle({ Head, Jaw }, tiger) {
@@ -134,7 +132,7 @@ function gripSolver({ Spine, Chest, Neck, Head, Jaw }) {
 }
 
 export async function createCat(id) {
-  const { scene } = await loader.loadAsync('./animals/' + id + '.glb')
+  const { scene } = await loadAnimal(id)
   return rigCat(id, scene)
 }
 

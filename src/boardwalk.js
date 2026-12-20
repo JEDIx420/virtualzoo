@@ -1,3 +1,4 @@
+import { ink } from './resources.js'
 import * as T from 'three'
 import { sectionName } from './trails.js'
 const { hypot, atan2, cos, sin, PI } = Math
@@ -5,13 +6,13 @@ const { hypot, atan2, cos, sin, PI } = Math
 // A kiln-fired tile inset with a coloured section stripe. Both faces of a
 // direction sign must be typeset separately to keep the arrows correct.
 function tile(parent, x, y, z, width, height, yaw, draw) {
-  const c = document.createElement('canvas')
-  c.width = 768
-  c.height = Math.round((768 * height) / width)
-  const g = c.getContext('2d')
+  const pixels = Math.round((768 * height) / width)
+  const g = ink(768, pixels)
+  if (!g) return
+  const c = g.canvas
   g.fillStyle = '#fff3d8'
-  g.fillRect(0, 0, c.width, c.height)
-  draw(g, c.height)
+  g.fillRect(0, 0, 768, pixels)
+  draw(g, pixels)
   const map = new T.CanvasTexture(c)
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 4

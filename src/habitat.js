@@ -142,7 +142,8 @@ function waterfall(parent, x, y, z, height, width) {
 // The river, marsh and bayou share the simulation's shoreline. Solid scenery
 // stays on the protected island or behind the edge of the patrol area.
 // Clear the line of the crocodilian sprints and low side-on camera.
-const baskingBank = (x, z) => x > -15.9 && x < 0 && z > -7.55 && z < -2.15
+const baskingBank = (x, z) =>
+  (x > -15.9 && x < 0 && z > -7.55 && z < -2.15) || (x > -8 && x < -1.4 && z > -27.6 && z < -24.2)
 
 function wetland(parent, h, data, add, random) {
   const river = h.variant === 'gharial'

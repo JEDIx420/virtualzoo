@@ -67,6 +67,12 @@ test('prey skins, catch point, injury toggle and cleanup through each live hunt'
         display(animal, rig, true)
         scene.updateMatrixWorld(true)
         if (!meal) break
+        if (h.id === 'crocodile' && eat > 0.14 && eat < (name === 'Goat' ? 0.78 : 0.44)) {
+          const bite = name === 'Goat' ? [0.13, 0.5, 0] : aquatic ? [0.035, 0.005, 0] : [0.025, 0.205, 0]
+          const marker = root.localToWorld(new T.Vector3(...bite))
+          assert.ok(pose.visible && pose.scale.x === 1, id + ' consumed before the swallow')
+          assert.ok(marker.distanceTo(rig.feedPoint.position) < 0.002, id + ' lost its grip')
+        }
         assert.ok(pose.matrixWorld.elements.every(Number.isFinite), id)
         if (meal.stage === 'hunt') {
           assert.equal(effects.visible, false)

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import config from './zoo.config.js'
 import { buildZoo } from './src/exhibits.js'
+import { mobileAssets } from './scripts/mobile-assets.mjs'
 
 // Put the configured title and portrait in the first HTML response.
 // The browser can start the cover before Three.js or the animal rigs load.
@@ -15,6 +16,7 @@ function escape(value) {
 export default defineConfig({
   build: { outDir: 'build' },
   plugins: [
+    mobileAssets(),
     {
       name: 'zoo-cover',
       generateBundle() {

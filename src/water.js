@@ -1,5 +1,6 @@
 import { climate } from './climate.js'
 import * as T from 'three'
+import { compact, lite } from './resources.js'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { habitats, ground, clamp } from './simulation.js'
 
@@ -45,7 +46,7 @@ const pools = {
   mugger: { rim: [0.14, 0.29, 0.085], deep: [0.027, 0.138, 0.064], flow: 0.81, falls: 5.76 },
   alligator: { rim: [0.18, 0.128, 0.058], deep: [0.036, 0.048, 0.028], flow: 0.52 },
 }
-export function estuary() {
+export function estuary(floatTargets = true) {
   const shader = {
     uniforms: {
       ...Reflector.ReflectorShader.uniforms,
@@ -177,11 +178,12 @@ export function estuary() {
   }
   const water = new Reflector(new T.PlaneGeometry(48, 44, 138, 128), {
     shader,
-    textureWidth: 864,
-    textureHeight: 512,
+    textureWidth: lite ? 320 : compact ? 512 : 864,
+    textureHeight: lite ? 192 : compact ? 320 : 512,
     multisample: 0,
     clipBias: 0.002,
   })
+  if (!floatTargets || lite) water.getRenderTarget().texture.type = T.UnsignedByteType
   water.rotation.x = -Math.PI / 2
   water.material.transparent = true
   water.material.depthWrite = false

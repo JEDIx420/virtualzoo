@@ -349,10 +349,28 @@ export function toss(a, food) {
 export function act(a) {
   if (!a.eat) a.action = 0.55
 }
+// One clock for both residents, the bite marker and the meal. Whole goats
+// need a roll even if captured on the bank. Fish and cut portions do not.
+function crocodileBite(food, u) {
+  const large = food === 'Goat'
+  const beat = clamp((u - 0.14) / 0.3)
+  // Start with a sharp wrench and let the last reversal lose momentum.
+  const shake = smooth(beat * 5) * smooth((1 - beat) * 3) * sin(PI * beat * (5.9 - 1.35 * beat))
+  const roll = large && u > 0.44 && u < 0.78 ? smooth((u - 0.44) / 0.34) : 0
+  const gulp = clamp(large ? (u - 0.78) / 0.22 : (u - 0.45) / 0.46)
+  const swallow = smooth((gulp - 0.14) / 0.66)
+  const lift = smooth(gulp / 0.35) * smooth((1 - gulp) / 0.44)
+  // Keep pressure on the prey through the shake and roll, then re-grip
+  // as the throat lifts. Never reopen the jaws in the middle of a roll.
+  const grip = (large ? 0.19 : 0.056) * (1 - swallow)
+  const jaw = grip + (1 - grip) * (1 - smooth((u - 0.025) / 0.084)) + 0.23 * lift
+  const phase = u < 0.14 ? 'Grabbing' : u <= 0.44 ? 'Head shake' : roll ? 'Death roll' : 'Feeding'
+  return { large, shake, roll, lift, swallow, jaw, phase }
+}
 export function label(a) {
   if (a.h.snake) return snakeLabel(a)
   const m = a.meal
-  if (a.roll > 0) return 'Death roll'
+  if (m?.bite) return m.bite.phase
   if (a.eat > 0) return 'Feeding'
   if (m) {
     if (m.stage === 'flight') return 'Keeper feeding'
@@ -496,16 +514,13 @@ export function step(a, dt, playing = false, drive = 0, steer = 0, held = false,
           speed = clamp(clearance * 0.73, -0.46, h.pace) * smooth(1.32 - err) * smooth((1 - u) * 5)
         }
       }
-      mouth = 1 - smooth((u - 0.04) * 10) + 0.29 * Math.max(0, sin(u * PI * 7)) * smooth((1 - u) * 4)
-      if (
-        h.id === 'crocodile' &&
-        h.variant !== 'gharial' &&
-        (m.winner || a).swim > 0.45 &&
-        u > 0.1 &&
-        u < 0.8
-      )
-        a.roll = smooth((u - 0.1) / 0.7)
-      else a.roll = 0
+      if (h.id === 'crocodile') {
+        m.bite = crocodileBite(m.food, u)
+        mouth = m.bite.jaw
+        a.roll = m.bite.roll
+      } else {
+        mouth = 1 - smooth((u - 0.04) * 10) + 0.29 * Math.max(0, sin(u * PI * 7)) * smooth((1 - u) * 4)
+      }
       if (u >= 1) {
         a.eat = 0
         finishMeal(owner, m.food)

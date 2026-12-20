@@ -267,7 +267,7 @@ try {
     assert.equal(await page.textContent('#memberName'), 'Bull crocodile')
     await page.click('#feed')
     await page.getByRole('button', { name: 'Chicken', exact: true }).click()
-    for (const state of ['Chasing', 'Death roll', 'Floating']) {
+    for (const state of ['Chasing', 'Head shake', 'Feeding', 'Floating']) {
       await page.waitForFunction((s) => document.querySelector('#species').textContent === s, state, {
         timeout: 40000,
       })
@@ -340,7 +340,14 @@ try {
     assert.equal(await page.locator('#common').textContent(), h.name)
     assert.equal(await page.locator('#latin').textContent(), h.latin)
     const record = fieldRecord(h)
-    for (const note of record.notes) {
+    const art = await page.locator('#specimen').evaluate(async (img) => {
+      await img.decode()
+      return img.naturalWidth > 0 && img.src
+    })
+    assert.equal(art, new URL(h.mapArt, page.url()).href)
+    assert.equal(await page.isVisible('#reference'), !!record.source)
+    for (const [j, note] of record.notes.entries()) {
+      assert.equal(await page.locator('#feature').textContent(), record.headings[j])
       assert.equal(await page.locator('#note').textContent(), note)
       if (record.notes.length > 1) await page.tap('#nextNote')
     }
@@ -432,6 +439,14 @@ try {
         null,
         { timeout: 30000 }
       )
+    }
+    if (goat) {
+      for (const state of ['Grabbing', 'Head shake', 'Death roll']) {
+        await page.waitForFunction((s) => document.querySelector('#species').textContent === s, state, {
+          timeout: 45000,
+        })
+      }
+      console.log('Mugger grabbed and shook the goat before rolling')
     }
     if (original) {
       await page.waitForFunction(() => document.querySelector('#species').textContent === 'Feeding', null, {

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { compact, lite, textureRoot, loadAsset, inBatches } from './resources.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { habitats, ground, smooth, extent } from './simulation.js'
 import { ocean } from './ocean.js'
@@ -52,11 +53,11 @@ async function assets() {
   ]
   for (const id of floors) files.push(id + '_Diffuse', id + '_nor_gl')
   await Promise.all([
-    new GLTFLoader().loadAsync(base + 'habitat.gltf').then(({ scene }) => {
+    loadAsset(new GLTFLoader(), base + 'habitat.gltf').then(({ scene }) => {
       for (const m of scene.children) geo[m.name] = m.geometry
     }),
-    ...files.map(async (name) => {
-      const t = await loader.loadAsync(base + name + '.webp')
+    inBatches(files, compact ? 4 : 10, async (name) => {
+      const t = await loadAsset(loader, textureRoot + 'env/' + name + '.webp')
       textures[name] = t
       if (!/nor_gl|_alpha/.test(name)) t.colorSpace = T.SRGBColorSpace
       t.wrapS = t.wrapT = T.RepeatWrapping
@@ -333,7 +334,7 @@ function landscape(parent, h, i, assets) {
   mesh(parent, g, mat)
 }
 
-export async function buildWorld(scene, layout) {
+export async function buildWorld(scene, layout, floatTargets = true) {
   const data = await assets()
   materials(data)
   grow(data, rng(169))
@@ -341,16 +342,17 @@ export async function buildWorld(scene, layout) {
   scene.add(campus)
   const park = reserve(scene, campus, data, batch, rng, layout)
   const waterColor = new T.Color(0x015b77)
-  scene.environment = daylight()
+  if (!lite && floatTargets) scene.environment = daylight()
   const sun = new T.DirectionalLight(0xffebc7, 2.75)
   const sky = new T.HemisphereLight(0xe3f7ff, 0xcdb792, 1.48)
   scene.add(sun, sky, sun.target)
-  sun.castShadow = true
-  sun.shadow.mapSize.set(2048, 2048)
+  sun.castShadow = !lite
+  const shadowSize = compact ? 1024 : 2048
+  sun.shadow.mapSize.set(shadowSize, shadowSize)
   Object.assign(sun.shadow.camera, { near: 0.1, far: 88, left: -19, right: 19, top: 19, bottom: -19 })
   sun.shadow.normalBias = 0.019
   sun.shadow.bias = -0.00015
-  const water = habitats.some((h) => h.wet || h.id === 'anaconda') ? estuary() : null
+  const water = habitats.some((h) => h.wet || h.id === 'anaconda') ? estuary(floatTargets) : null
   if (water) scene.add(water)
   const air = new T.FogExp2(0xb0c9c6, 0.0136),
     mist = new T.FogExp2(0x015b77, 0.071)
@@ -491,8 +493,8 @@ export async function buildWorld(scene, layout) {
   }
   // Upload all the maps, including off-axis signs and foliage, while the
   // entry screen is still up. The regular warmup views compile the shaders.
-  function prewarm(renderer) {
-    const textures = new Set([scene.environment])
+  async function prewarm(renderer) {
+    const textures = new Set(scene.environment ? [scene.environment] : [])
     scene.traverse((node) => {
       const materials = Array.isArray(node.material) ? node.material : [node.material]
       for (const material of materials) {
@@ -502,7 +504,11 @@ export async function buildWorld(scene, layout) {
         }
       }
     })
-    for (const map of textures) renderer.initTexture(map)
+    let count = 0
+    for (const map of textures) {
+      renderer.initTexture(map)
+      if (compact && ++count % 12 === 0) await new Promise(requestAnimationFrame)
+    }
   }
   return { exhibits, update, prewarm }
 }

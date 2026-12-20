@@ -1424,100 +1424,6 @@ dialog .eyebrow svg {
   height: 14px;
   vertical-align: middle;
 }
-#journal {
-  display: grid;
-  grid-template-columns: 1.1fr 1fr;
-}
-#journal figure {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  background: #0a1111;
-}
-#specimen {
-  width: 100%;
-  aspect-ratio: 1.32;
-  object-fit: cover;
-  height: auto;
-  object-position: 62% 52%;
-  flex: 1 0 0;
-  min-height: 0;
-  mask-image: linear-gradient(black 77%, transparent 100%);
-}
-#journal figcaption {
-  padding: 0 26px 29px;
-  position: relative;
-  margin-top: -9px;
-}
-#journal h2 {
-  font-size: clamp(33px, 3.05vw, 43px);
-  margin: 14px 0 4px;
-}
-#journal em {
-  font:
-    italic 400 19px News,
-    serif;
-  color: #fffd;
-}
-#leaf {
-  padding: 42px 31px 28px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-#leaf h3 {
-  font:
-    430 33px/1.05 News,
-    serif;
-  letter-spacing: -0.022em;
-  margin: 24px 0 10px;
-}
-#folio {
-  font-size: 11px;
-  letter-spacing: 0.09em;
-  font-variant-numeric: tabular-nums;
-  color: #fffa;
-  margin-left: 8px;
-}
-#note {
-  font-size: 16px;
-  line-height: 1.56;
-  font-weight: 410;
-  margin: 0;
-  min-height: 7.85em;
-  flex: 1;
-}
-.pageTurn,
-#study,
-#dots {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.pageTurn {
-  margin: 18px 0 21px;
-}
-#dots {
-  gap: 6px;
-}
-#dots i {
-  height: 2px;
-  width: 14px;
-  background: #fff3;
-}
-#dots .lit {
-  background: var(--gold);
-}
-.pageTurn .circle {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-}
-#study {
-  margin-top: 6px;
-  gap: 9px;
-}
 #listen[aria-pressed='true'] {
   color: var(--gold);
   border-color: var(--gold);
@@ -1530,11 +1436,6 @@ dialog .eyebrow svg {
     transform: scaleY(0.5);
   }
 }
-#reference {
-  font-size: 12px;
-  margin-top: 20px;
-  color: #fffb;
-}
 @media (max-width: 800px) {
   #bindings {
     grid-template-columns: 1fr;
@@ -1545,49 +1446,6 @@ dialog .eyebrow svg {
   }
   #panel[data-page='tips'] {
     max-width: 535px;
-  }
-  #panel[data-page='journal'] {
-    max-width: 470px;
-  }
-  #journal {
-    display: block;
-  }
-  #journal figure {
-    height: clamp(185px, 32dvh, 298px);
-  }
-  #journal figcaption {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    padding: 0 20px 16px;
-    width: 100%;
-    background: linear-gradient(transparent, #071010ed);
-    padding-top: 40px;
-  }
-  #journal h2 {
-    font-size: 32px;
-    margin: 8px 0 1px;
-  }
-  #journal em {
-    font-size: 16px;
-  }
-  #leaf {
-    padding: 21px 20px 18px;
-  }
-  #leaf h3 {
-    font-size: 28px;
-    margin: 17px 0 8px;
-  }
-  #note {
-    font-size: 15px;
-    line-height: 1.48;
-    min-height: 6em;
-  }
-  .pageTurn {
-    margin: 13px 0;
-  }
-  #reference {
-    margin-top: 14px;
   }
   #learn {
     font-size: 13px;
@@ -1606,11 +1464,6 @@ dialog .eyebrow svg {
     gap: 8px;
     font-size: 12px;
   }
-  #study .pill {
-    font-size: 13px;
-    padding: 0 11px;
-    gap: 7px;
-  }
   #tips:before {
     background-size: auto 330px;
   }
@@ -1618,34 +1471,6 @@ dialog .eyebrow svg {
 @media (max-height: 570px) {
   #learn {
     font-size: 12px;
-  }
-  #panel[data-page='journal'] {
-    max-width: 720px;
-  }
-  #journal {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-  }
-  #journal figure {
-    height: 100%;
-  }
-  #leaf {
-    padding: 19px 16px;
-  }
-  #leaf h3 {
-    font-size: 25px;
-    margin: 17px 0 6px;
-  }
-  #note {
-    font-size: 14px;
-  }
-  #study .pill {
-    padding: 0 9px;
-    height: 35px;
-    font-size: 12px;
-  }
-  .pageTurn {
-    margin: 10px 0;
   }
 }
 

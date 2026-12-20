@@ -199,7 +199,7 @@ for (const h of habitats.filter((h) => h.live && !h.ocean)) {
       const a = newAnimal(h)
       a.hunters = members
       update(0, a)
-      toss(a, h.live[0])
+      toss(a, h.wet && h.live.includes('Goat') ? 'Goat' : h.live[0])
       const prey = a.meal
       // Place a companion in ambush with the adult approaching from afar.
       hunter.yaw = 0
@@ -222,8 +222,8 @@ for (const h of habitats.filter((h) => h.live && !h.ocean)) {
         }
       }
       assert.ok(a.meals === 1 && maxBite > 0.61 && maxStrike > 0.8)
-      if (h.variant === 'gharial') assert.equal(maxRoll, 0)
-      else if (h.wet) assert.ok(maxRoll > 0.99, 'Female crocodile performs the roll')
+      if (h.wet && prey.food === 'Goat') assert.ok(maxRoll > 0.99, 'Female crocodile performs the roll')
+      else assert.equal(maxRoll, 0)
       root.updateMatrixWorld(true)
       assert.ok(hunter.rig.feedPoint.matrixWorld.elements.every(Number.isFinite))
     }

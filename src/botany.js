@@ -1,3 +1,4 @@
+import { ink } from './resources.js'
 import * as T from 'three'
 
 const { cos, sin, PI, sqrt, pow, abs } = Math
@@ -9,10 +10,10 @@ const radial = (a, r, h) => vec(r * cos(a), h, r * sin(a))
 // Pigment changes at the midrib, vein strokes and missing leaflets keep
 // the close plants legible at the rail without downloading another atlas.
 function foliageTexture(random) {
-  const c = document.createElement('canvas')
   const s = 768
-  c.width = c.height = s * 2
-  const ctx = c.getContext('2d')
+  const ctx = ink(s * 2, s * 2)
+  if (!ctx) return null
+  const c = ctx.canvas
   ctx.lineCap = 'round'
   function stem(x, y, X, Y, w) {
     ctx.lineWidth = w
@@ -429,8 +430,10 @@ function heliconia() {
 export function makeBotany({ geo, mats, textures }, random, breeze) {
   geo.bloom = heliconia()
   mats.bloom = new T.MeshLambertMaterial({ side: T.DoubleSide, vertexColors: true, emissive: 0x120a00 })
+  const foliage = foliageTexture(random)
   const crown = new T.MeshLambertMaterial({
-    map: foliageTexture(random),
+    map: foliage || textures.fern_02_diff_1k,
+    alphaMap: foliage ? null : textures.fern_02_alpha,
     side: T.DoubleSide,
     alphaTest: 0.39,
     vertexColors: true,

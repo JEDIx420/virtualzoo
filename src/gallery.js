@@ -1,3 +1,4 @@
+import { ink } from './resources.js'
 import * as T from 'three'
 import { placard } from './boardwalk.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -82,12 +83,11 @@ export function materials({ geo, mats, textures }) {
 const stopNumber = (i) => String(i + 1).padStart(2, '0')
 
 function board(parent, x, y, z, w, height, title, subtitle, number, turn = 0) {
-  const c = document.createElement('canvas')
-  c.width = 1024
-  c.height = 320
-  const ctx = c.getContext('2d')
+  const ctx = ink(1024, 320)
+  if (!ctx) return
+  const c = ctx.canvas
   ctx.fillStyle = '#121a1a'
-  ctx.fillRect(0, 0, c.width, c.height)
+  ctx.fillRect(0, 0, 1024, 320)
   ctx.strokeStyle = '#dfbf88'
   ctx.lineWidth = 3
   ctx.strokeRect(12, 12, 1000, 296)

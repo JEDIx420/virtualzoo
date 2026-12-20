@@ -1,15 +1,13 @@
 import * as T from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { loadAnimal } from './resources.js'
 import { clamp, damp, smooth, ground } from './simulation.js'
 
 import { makeLeg, makeSupport } from './megaik.js'
 const { abs, cos, PI, sin, max } = Math
 
 export async function createMegafauna(id) {
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  return rigMegafauna(id, await loader.loadAsync('./animals/' + id + '.glb'))
+  return rigMegafauna(id, await loadAnimal(id))
 }
 
 export function rigMegafauna(id, { scene, animations }, keepTemplate = true) {

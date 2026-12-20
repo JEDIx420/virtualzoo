@@ -81,20 +81,26 @@ test('crocodile contacts alternate and remain planted over dry terrain', async (
     assert.ok(speed < 0.1 && l.height < 0.052, 'foot planting')
   }
 })
-test('crocodile transitions to swimming, snaps, rolls its body and recovers', async () => {
+test('crocodile locks onto a goat, shakes, rolls its body and recovers', async () => {
   const rig = await load('crocodile')
   const a = newAnimal(habitats[0]),
     dt = 1 / 60
-  let submerged = false,
+  let left = 0,
+    right = 0,
     inverted = false,
     open = false
-  toss(a, 'Fish')
+  toss(a, 'Goat')
   for (let i = 0; i < 1000; i++) {
     step(a, dt, true)
     pose(rig, a, dt)
     const body = rig.root.getObjectByName('Body')
     const up = new Vector3(0, 1, 0).transformDirection(body.matrixWorld)
-    if (a.swim > 0.8) submerged = true
+    if (a.meal?.bite?.phase === 'Head shake') {
+      const yaw = rig.root.getObjectByName('Neck').rotation.y
+      left = Math.min(left, yaw)
+      right = Math.max(right, yaw)
+      assert.ok(!inverted && !a.roll)
+    }
     if (up.y < -0.9 && a.roll) inverted = true
     if (rig.root.getObjectByName('Jaw').rotation.z < -0.245) open = true
     for (const b of ['Tail9', 'ForeLC', 'Skull'])
@@ -104,7 +110,8 @@ test('crocodile transitions to swimming, snaps, rolls its body and recovers', as
       break
     }
   }
-  assert.ok(open && inverted && submerged && a.meals === 1)
+  assert.ok(open && inverted && a.meals === 1)
+  assert.ok(right - left > 0.35)
 })
 test('great white alternates gliding, banked turns and vertical travel without stopping', async () => {
   const rig = await load('shark')
@@ -218,7 +225,9 @@ for (const h of habitats.filter((h) => h.id === 'crocodile')) {
       const a = newAnimal(h)
       assert.ok(toss(a, 'Live fish'))
       let miss = Infinity,
-        roll = 0
+        submerged = false,
+        left = 0,
+        right = 0
       const m = a.meal
       for (let i = 0; a.meal && i < 30 / dt; i++) {
         step(a, dt, true)
@@ -229,12 +238,17 @@ for (const h of habitats.filter((h) => h.id === 'crocodile')) {
           miss = p.distanceTo(new Vector3(m.x, m.y, m.z))
           assert.ok(rig.root.getObjectByName('Jaw').rotation.z < -0.12, 'strike with closed jaw')
         }
-        roll = Math.max(roll, a.roll)
+        assert.equal(a.roll, 0)
+        if (a.swim > 0.8) submerged = true
+        if (a.meal?.bite?.phase === 'Head shake') {
+          const yaw = rig.root.getObjectByName('Neck').rotation.y
+          left = Math.min(left, yaw)
+          right = Math.max(right, yaw)
+        }
       }
       assert.equal(a.meals, 1)
       assert.ok(miss < 0.18, 'feeding marker missed fish by ' + miss + ' m')
-      if (h.variant === 'gharial') assert.equal(roll, 0)
-      else assert.ok(roll > 0.95)
+      assert.ok(submerged && right - left > 0.22, 'fish requires a lateral head shake')
     }
   })
 }

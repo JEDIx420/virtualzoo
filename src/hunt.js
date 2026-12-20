@@ -14,62 +14,48 @@ export function contactDistance(h, hunter, meal) {
   return h.reach * scale
 }
 
-// The wet enclosure has a narrow strip of dry land beside its main pool.
-// Stay clear of the island and glass, including while the player is steering.
+// Leave room for a turn between a release and the edge of the run.
+// The two exposed sandbars flank the crocodile pool. Never ask a goat to
+// cross the channel or a fish to swim over the planted island.
 const zones = {
-  pool: [4.4, 12.1, -17.5, -6.9],
-  bank: [-13.6, -2.3, -5.1, -3.68],
-  range: [-13.7, 13.7, -22.5, -3.8],
-  ocean: [-18, 18, -27, -9.4],
+  pool: [3.8, 12.1, -22.6, -7.9],
+  bank: [-13.6, -0.4, -5.8, -3.92],
+  sandbar: [-7, -2.35, -26.8, -25.05],
+  range: [-13.7, 13.7, -22.5, -4.8],
+  ocean: [-18, 18, -31, -9.4],
 }
-export function release(a, food) {
+
+function releaseSite(a, food, seed) {
   const zone = a.h.ocean ? 'ocean' : a.h.wet ? (food === 'Live fish' ? 'pool' : 'bank') : 'range'
-  const side = a.x > 1 ? -1 : 1
-  let [x, z, yaw] = {
-    bank: [a.x < -6 ? -3.4 : -7.2, -4.48, a.x < -6 ? 0 : PI],
-    pool: [a.x < 7 ? 6.1 : 10.9, a.z < -11 ? -7.6 : -10.3, -1.25],
-    ocean: [side * 8.2, -9.9, side > 0 ? -0.69 : PI + 0.69],
-    range: [side * 6.1, -7.7, side > 0 ? -0.62 : PI + 0.62],
-  }[zone]
-  // Alternate release sites. Never spawn under another hunter, even if
-  // a previous pursuit ended at the usual release point.
-  if (a.hunters?.length) {
-    const choices = {
-      pool: [
-        [9, -7.5, -1.12],
-        [6.7, -15.7, 0.6],
-        [11.3, -13.5, 2.42],
-        [4.9, -8.8, -0.78],
-      ],
-      bank: [
-        [-7.5, -4.45, PI],
-        [-3.2, -4.65, PI],
-        [-11.6, -4.32, 0],
-      ],
-      range: [
-        [7.4, -7.3, -0.62],
-        [-6.4, -12.8, -1.2],
-        [0, -16, 2.52],
-        [8, -18, 0.55],
-        [-10, -6.3, 0.47],
-      ],
-    }[zone]
-    const hunters = [a, ...a.hunters]
-    let best = -Infinity
-    for (let n = 0; choices && n < choices.length; n++) {
-      const site = choices[(a.meals + n) % choices.length]
-      const room = min(
-        ...hunters.map(
-          (hunter) => hypot(site[0] - hunter.x, site[1] - hunter.z) - a.h.reach * (hunter.scale || 1)
-        )
-      )
-      if (room > best) {
-        ;[x, z, yaw] = site
-        best = room
-      }
-      if (room > (zone === 'bank' ? 2.6 : 3.1)) break
-    }
+  const hunters = [a, ...(a.hunters || [])]
+  const clearance = { pool: 4.4, bank: 5.2, range: 5.8, ocean: 8 }[zone]
+  // Sample across the open terrain, taking the first clear site instead of
+  // always driving the prey into the corner farthest from the hunters.
+  let best,
+    bestGap = -Infinity
+  for (let n = 0; n < 24; n++) {
+    const u = (0.78 + seed * 0.41 + n * 0.754878) % 1
+    const v = (0.52 + seed * 0.63 + n * 0.56984) % 1
+    const area = zone === 'bank' && cos(seed + n * 2.4) < -0.25 ? 'sandbar' : zone
+    const [left, right, back, front] = zones[area]
+    const land = zone === 'bank'
+    const x = left + (right - left) * (0.09 + 0.82 * u)
+    const z = back + (front - back) * (land ? 0.2 + 0.6 * v : 0.09 + 0.82 * v)
+    const gap = min(
+      ...hunters.map((hunter) => hypot(x - hunter.x, z - hunter.z) - a.h.reach * (hunter.scale || 1))
+    )
+    if (gap <= bestGap) continue
+    bestGap = gap
+    const yaw = land ? (u < 0.5 ? 0 : PI) : atan2(0.5 - v, 0.5 - u) + 0.94 * sin(seed + n)
+    best = { zone: area, x, z, yaw }
+    if (gap >= clearance) break
   }
+  return best
+}
+
+export function release(a, food) {
+  const seed = a.time * 0.7 + a.meals * 2.38
+  const { zone, x, z, yaw } = releaseSite(a, food, seed)
   const m = {
     live: true,
     food,
@@ -86,7 +72,7 @@ export function release(a, food) {
     stalk: true,
     escape: 0,
     course: yaw,
-    seed: a.time * 0.7 + a.meals * 2.38,
+    seed,
     turn: 0,
     strike: 0,
   }
@@ -184,9 +170,15 @@ function evade(a, m, dt) {
   const repel = (d) => 2.54 * smooth(1 - d / margin)
   vx += repel(x - left) - repel(right - x)
   vz += repel(z - back) - repel(front - z)
-  if (m.zone === 'bank') {
-    vz = clamp(vz * 0.23 + (-4.47 - z) * 2, -0.6, 0.6)
+  if (m.zone === 'bank' || m.zone === 'sandbar') {
+    vz = clamp(vz * 0.23 + ((front + back) * 0.5 - z) * 2, -0.6, 0.6)
     if (abs(vx) < 0.28) vx = cos(m.yaw)
+  } else if (bolt && hypot(vx, vz) < 0.72) {
+    // If the escape vector points straight into a boundary, peel off
+    // sideways before the forward and repulsion forces cancel out.
+    const side = sin(seed) > 0 ? 1 : -1
+    vx -= side * sin(aim)
+    vz += side * cos(aim)
   }
   if (evadeTo !== undefined && (!m.dodgeUntil || t > m.dodgeUntil + 0.28)) {
     m.dodgeUntil = t + 0.38

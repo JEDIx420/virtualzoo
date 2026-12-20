@@ -8,11 +8,11 @@ Start at the saltwater crocodiles. Follow the signs at each junction and look fo
 
 Press **M** or choose **Zoo map** to open an illustrated guide with seven pages. The sections run from **Crocodiles** through **Big cats**, **Giants**, **Aquarium**, **Bears**, **Aviaries** and **Snakes**. The map opens to your section and highlights your current habitat. Swipe or use the arrows to turn the page, or choose a section by name. Tap an animal to travel there.
 
-All models and the prey load before entry. The game draws each exhibit to prepare the graphics hardware and capture the field guide portraits. Expect a longer wait the first time you load the park.
+All models and prey load before entry. The game normally draws each exhibit while the cover is up. Phones use smaller textures, a capped drawing buffer and smaller sign canvases. If a mobile tab reopens within five minutes of an interrupted startup, it tries lighter graphics when session storage is available. [Open with lighter graphics](https://jedix420.github.io/virtualzoo/?quality=lite) to skip shadows and prepare most exhibits on their first visit.
 
 **Content note** Live hunts include simulated blood and injury by default. Uncheck **Show blood and injury** in the feed menu or under **?** to turn the effects off. The browser remembers the setting when local storage is available.
 
-Open **Field guide** at a viewing window to flip through three notes about that animal. Each guide links to its source and offers a camera angle for a closer look. Try **Hear call** on the original eight land and wetland species and the three bears. Bear growls are synthesized. Listen for tropical forest recordings and positional wingbeats in the aviaries. The aquariums have underwater ambience. The gharial’s buzz is synthesized, and the mugger and saltwater crocodile use different excerpts of a general crocodilian sound effect.
+Open **Field guide** at a viewing window to see the animal’s illustration from the map. Swipe, tap the dots or use the arrows to read three field notes. Each guide links to its source and offers a camera angle for a closer look. Try **Hear call** on the original eight land and wetland species and the three bears. Bear growls are synthesized. Listen for tropical forest recordings and positional wingbeats in the aviaries. The aquariums have underwater ambience. The gharial’s buzz is synthesized, and the mugger and saltwater crocodile use different excerpts of a general crocodilian sound effect.
 
 ## Make your own version
 
@@ -40,12 +40,12 @@ The original Virtual Zoo code and documentation use the [MIT license](LICENSE). 
 | Bite or reach | Hold and release Space | Hold and release Bite or Reach |
 | Release live prey | H for the first option | Feed or Request feed, then choose a live animal |
 | Offer prepared food | F for the first option | Select a prepared meal in the same menu |
-| Field guide | G, then left or right to read more | Field guide, then the arrows |
+| Field guide | G, then left or right to read more | Field guide, then swipe or tap a fact |
 | Hear a call | V | Hear call in the field guide |
 | Hide or show the interface | I, Esc to restore | Crossed eye, tap the scene to restore |
 | Open controls | ? | Question mark |
 
-The first camera is **Visitor** while walking and **Orbit** while playing. Select **2** for Follow, **3** for Close-up, **4** for Far view or **5** for Overhead. Drag to adjust an angle. Select the same view again to reset it. Releasing live prey from Visitor on a narrow portrait screen switches to Follow. Moving on the boardwalk returns to first person.
+The first camera is **Visitor** while walking and **Orbit** while playing. Select **2** for Follow, **3** for Close-up, **4** for Far view or **5** for Overhead. Drag to adjust an angle. Select the same view again to reset it. Releasing live prey from Visitor switches to Follow on narrow screens and for distant land or wetland releases. Moving on the boardwalk returns to first person.
 
 In a group habitat, **E** puts you in control of the first adult. Use **Q** to take over another member where they are standing or swimming. Each animal keeps its own momentum. Cats leap, bears bound, crocodilians hop or lunge and sharks surge upward. Hippos push off underwater and stamp on shore. Elephants raise their trunks. The movement action rests briefly after each use and is unavailable during meals. The walk-in aviaries and snake displays use observation cameras.
 
@@ -55,9 +55,11 @@ Prepared food goes to the animal you controlled when you requested it. All hunte
 
 Release a fish in the pool or a chicken on the crocodile bank. Offer goats to saltwater and mugger crocodiles, American alligators and both big cats. The big cats can also hunt deer or chicken. Offer tuna to any of the four sharks. The elephant and hippo menus offer plants. Gharials have a fish-only menu. Bears accept fish and apples. The anaconda and both pythons take rabbits and rats. The anaconda rests beside a shallow pool with canopy reflections and ripples from falling drops. Offer the king cobra a snake. Snake feeding switches to a close observation camera. Use **E** to return to the path. The snakes are oversized and the strike, grip, constriction or envenomation and swallowing sequences compress feeding into about 7–14 seconds.
 
+Live prey enter at different distances and on either side of the enclosure, with space to move away from nearby hunters. Look for goats and chickens on the near bank or the far sandbar. Crocodilians shake fish, birds and prepared food before swallowing. A whole goat triggers a grab, head shake, full death roll and swallow.
+
 Every predator in the enclosure responds to live prey. A deer can veer away from one lioness and run toward another. The two crocodiles race for fish, while the tigress and male tiger pursue independently. The first hunter to reach the prey with its jaws aligned gets the catch. A message identifies the successful hunter. The other animals can approach or yield space during the meal.
 
-Try **E**, then **H** for an automatic hunt in Orbit. The camera widens for a group pursuit and follows the hunter taking the catch. Use **5** to see the flanking routes from above. The cats brace at the edge of the deer as it falls. Look for a roll in deep water, a rising attack by the great white, and a dive toward the coral shelf by the hammerhead.
+Try **E**, then **H** for an automatic hunt in Orbit. The camera widens for a group pursuit and follows the hunter taking the catch. Use **5** to see the flanking routes from above. The cats brace at the edge of the deer as it falls. Look for a rising attack by the great white, and a dive toward the coral shelf by the hammerhead.
 
 The lead animal pursues the food automatically. Steer in animal mode to take over the lead animal. The other hunters remain active and can still catch the prey. Automatic pursuit resumes after six seconds without steering.
 
@@ -67,7 +69,7 @@ The seventeen outdoor enclosures each measure 48 × 44 metres. The four adjoinin
 
 | Residents | Motion to look for |
 | --- | --- |
-| Bull and smaller female saltwater crocodile | A bounding sprint on dry ground, folded legs in water, a tail that follows turns, stalking, a snap and a rolling recovery |
+| Bull and smaller female saltwater crocodile | A bounding sprint on dry ground, folded legs in water, a tail that follows turns, stalking, a snap, a head shake and a roll for large prey |
 | Male and female gharial | Long narrow jaws, a low belly slide, a raised ghara on the male and a quick fish strike without a roll |
 | Mugger crocodile pair | Stocky build, broad snouts, bounding strides and competing approaches through the marsh |
 | American alligator pair | Rounded jaws, diagonal footfalls and low swimming profiles in the cypress bayou |
@@ -111,6 +113,7 @@ npm run dev
 - `npm test` runs the simulation, aquatic and heavy animal rig tests, and aquarium tests. These include plant and swing phases, jaw closure, trunk delivery, the death roll, swimming, enclosure boundaries, pursuit, food choices and shoal avoidance. Group and prey tests cover the family sizes, companion movement, prey escape, catch alignment and repeated hunts across the full live prey menu. Contact tests sample five cat rigs from six angles. The suite also runs ten-minute observations at several hours, checks for repeated destinations, samples dawn and dusk flights, and tests repeated shark feeds and corner recoveries.
 - `node tests/feline-rigs.mjs` starts a temporary Vite server and samples each cat's loaded skin in Chrome at simulated update rates of 30, 60 and 90 Hz. It measures one vertex per paw, muzzle distance at pickup and joint stability. The rates describe the test inputs.
 - Run `npm run build`, start `npm run preview`, then run `npm run test:tour` in another terminal with Chrome installed. The browser test checks all seven map pages, habitat names and illustrations on desktop and phone layouts. It exercises keyboard navigation and touch gestures, interactive guides, controls, sound, loading all nine GLBs before entry, rapid switching without new asset requests, walking past all four aquarium windows, camera changes and the crocodile hunt and roll. It also uses touch input to complete feeding cycles and aviary walks. Set `ZOO_URL` to run against another deployment.
+- Run `npm run test:mobile` against the preview of the full zoo to test reduced canvas memory, an interrupted model download, a lost graphics context and an interrupted startup. Set `WEBKIT=1` for Playwright WebKit.
 
 ## Implementation
 
@@ -131,9 +134,9 @@ npm run dev
 
 The [Pages workflow](.github/workflows/pages.yml) tests and builds pushes to main, then publishes only `build/`. The original standalone crocodile prototype remains in `dist/`. Open its index file locally or run `node tests/habitat.cjs` to check its original simulation.
 
-## Park map artwork
+## Map and field guide artwork
 
-The [map](src/parkMap.js) shows a schematic route between habitats, with spacing adjusted for readability. The [illustrations](public/map/) include portrait and landscape backgrounds and individual habitat scenes. They were generated with OpenAI’s built-in imagegen tool and encoded as WebP. The browser displays the image and habitat name independently of the 3D scene.
+The field guide uses the same artwork as the [map](src/parkMap.js). The map shows a schematic route between habitats, with spacing adjusted for readability. The [illustrations](public/map/) include portrait and landscape backgrounds and individual habitat scenes. They were generated with OpenAI’s built-in imagegen tool and encoded as WebP. The browser displays the image and habitat name independently of the 3D scene.
 
 ## Cover art
 

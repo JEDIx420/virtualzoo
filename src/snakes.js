@@ -66,8 +66,10 @@ export function initSnake(a, random) {
 export function feedSnake(a, food) {
   if (a.meal || ![...(a.h.live || []), ...a.h.food].includes(food)) return false
   const live = !!a.h.live?.includes(food)
+  const anchor = (a.h.id === 'cobra' ? 0.35 : 0.331) * shape[a.h.id].size
   a.meal = {
-    site: strikeSite(a),
+    site: strikeSite(a, anchor),
+    anchor,
     stage: 'hunt',
     age: 0,
     food,
@@ -121,7 +123,11 @@ export function stepSnake(a, dt) {
   const height = cobra ? 0.054 : rat ? 0.129 : 0.183
   const intake = smooth(t, release, done)
   const walking = smooth(t, release - 0.39, release + 0.21) * (1 - smooth(t, done - 0.38, done + 0.26))
-  const align = sin(3.16 * m.clock) * (1 - watch) * 0.27
+  // Follow the actual line of approach, then settle into the strike.
+  const { site, anchor } = m
+  const bearing = Math.atan2(m.z - site.originZ, m.x - site.originX)
+  const offset = Math.atan2(sin(bearing - site.yaw), cos(bearing - site.yaw))
+  const align = m.live ? (1 - watch) * max(-0.57, min(0.57, offset)) : 0
   f.coil = !cobra && m.live ? smooth(t, 0.51, 1.52) * (1 - releaseCoil) : 0
   f.sweep = !cobra && m.live ? smooth(t, 0.04, 1.23) * (1 - smooth(t, release - 1.05, release + 0.61)) : 0
   f.hood = cobra ? mix(f.hood, (0.7 + 0.3 * watch) * (1 - 0.91 * lunge), respond) : 0
@@ -138,7 +144,6 @@ export function stepSnake(a, dt) {
     (1 - smooth(t, done, done + 0.33))
   a.eat = intake
   const poised = spec.alert * (cobra ? 0.88 : 1.28) + brace * (cobra ? 0.23 : 0.06)
-  const site = m.site
   f.brace = brace
   const advance = -0.28 * brace + 1.02 * lunge - 1.1 * retract + 0.057 * f.pulse + 0.075 * walking
   const turn = site.yaw + align + 0.12 * retract + 0.087 * f.pulse
@@ -160,7 +165,6 @@ export function stepSnake(a, dt) {
   // The lower jaw rotates down nearly to ground level at full gape.
   // Keep the skull high until the jaw has started closing around prey.
   a.y = max(a.y, spec.size * (0.088 + 0.244 * a.bite))
-  const anchor = (cobra ? 0.35 : 0.331) * spec.size
   let run = m.live ? 1 - smooth(m.clock, 0, strike - 0.046) : 0
   if (!cobra && !rat) {
     // Two bounds, a listening pause, then four quicker bounds. Position
@@ -170,11 +174,14 @@ export function stepSnake(a, dt) {
     const settle = Math.floor(hops)
     if (m.live) run = 1 - (settle + smooth(hops - settle, 0.13, 0.87)) / 6
   }
-  const bend = 0.34 * sin((1 - run) * 6.98) - 0.21
-  m.x = site.x + anchor * cos(site.yaw) + run * site.entrance
+  const bend = 0.12 * sin(PI * run) * sin(site.approach - site.yaw)
+  const ux = cos(site.approach),
+    uz = sin(site.approach)
+  m.x = site.x + anchor * cos(site.yaw) + run * site.length * ux - bend * uz
   m.y = height - (m.live || cobra ? 0 : rat ? 0.046 : 0.061)
-  m.z = site.z + anchor * sin(site.yaw) + run * bend
-  const approach = site.entrance < 0 ? PI : 0
+  m.z = site.z + anchor * sin(site.yaw) + run * site.length * uz + bend * ux
+  const approach =
+    site.approach + Math.atan2(0.12 * PI * cos(PI * run) * sin(site.approach - site.yaw), site.length)
   m.yaw = site.yaw + Math.atan2(sin(approach - site.yaw), cos(approach - site.yaw)) * smooth(run, 0, 0.38)
   if (t >= 0) {
     m.stage = 'eat'

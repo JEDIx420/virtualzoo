@@ -1,6 +1,5 @@
 import * as T from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { loadAnimal } from './resources.js'
 import { angle, clamp, damp, ground, smooth } from './simulation.js'
 import { createGoat } from './goat.js'
 import { takedown } from './takedown.js'
@@ -9,7 +8,6 @@ import { pelagic, immerseShark } from './ocean.js'
 const { sin, cos, PI, min, max, abs, hypot } = Math
 const tau = PI * 2
 const V = () => new T.Vector3()
-const loading = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 
 // Each leg follows a stance trajectory on the ground. Solve in the animal's
 // sagittal plane so that the elbow / stifle and hock can flex independently.
@@ -493,8 +491,7 @@ export async function createPreyDisplay(scene, foods) {
   const [chicken, deer] = await Promise.all(
     ['chicken', 'deer'].map(
       (id) =>
-        foods.includes(id === 'chicken' ? 'Live chicken' : 'Deer') &&
-        loading.loadAsync('./animals/' + id + '.glb').then((g) => g.scene)
+        foods.includes(id === 'chicken' ? 'Live chicken' : 'Deer') && loadAnimal(id).then((g) => g.scene)
     )
   )
   return preyDisplay(scene, chicken, deer, foods.includes('Goat'))
@@ -525,6 +522,7 @@ export function preyDisplay(scene, chicken, deer, goat = true) {
   const mouth = V(),
     grab = V(),
     offset = V(),
+    neck = new T.Quaternion(),
     q = new T.Quaternion()
   let previous,
     lastYaw = 0,
@@ -558,12 +556,12 @@ export function preyDisplay(scene, chicken, deer, goat = true) {
     const eat = m.stage === 'eat',
       u = eat ? a.eat : 0
     const contact = eat && deer && !a.h.wet ? takedown(a) : null
-    const down = contact ? contact.fall : smooth(u / (goat ? 0.174 : 0.126))
+    const down = contact ? contact.fall : smooth(u / (m.bite ? 0.13 : 0.126))
     turn = damp(turn, clamp(angle(m.yaw - lastYaw) / max(0.001, dt), -2, 2), 6, dt)
     lastYaw = m.yaw
     animal.update(a, m, dt, down, turn, contact)
-    const fade = smooth((u - (deer ? 0.76 : 0.47)) / 0.23)
-    const chew = 1 - (deer ? 0 : fin ? 0.65 : 0.46) * smooth((u - 0.17) / 0.44)
+    const fade = m.bite?.swallow ?? smooth((u - (deer ? 0.76 : 0.47)) / 0.23)
+    const chew = 1 - (deer ? 0 : fin ? 0.65 : 0.46) * (m.bite?.swallow ?? smooth((u - 0.17) / 0.44))
     pose.visible = fade < 1
     pose.position.set(a.h.x + m.x, m.y, m.z)
     pose.rotation.set(0, -m.yaw, 0, 'YXZ')
@@ -583,17 +581,24 @@ export function preyDisplay(scene, chicken, deer, goat = true) {
         mouth.set(a.h.x + mx, my, mz)
       } else {
         rig.feedPoint.getWorldPosition(mouth)
-        const close = smooth(u / (goat ? 0.151 : 0.091))
-        const roll = fin ? 0.85 : goat ? 1.54 : 1.37
+        const close = smooth(u / (goat ? 0.123 : 0.091))
         if (!toward) toward = sin(a.yaw - m.yaw) > 0 ? 1 : -1
+        // Let the legs hang under their own weight as the torso is lifted,
+        // then fold them alongside the jaw as it turns over on the bank.
+        const tuck = sin(PI * a.roll)
+        const roll = fin ? 0.85 : goat ? -toward * (0.56 + 0.97 * tuck) : 1.37
+        const align = m.bite && !goat ? m.bite.swallow : 0
         q.setFromEuler(
           new T.Euler(
-            roll + a.roll * tau,
-            -a.yaw + toward * (fin ? 0.84 : 1.46),
+            roll,
+            (m.bite ? 0 : -a.yaw) + toward * (fin ? 0.84 : 1.46) * (1 - align),
             0.08 * sin(a.time * 9),
             'YXZ'
           )
         )
+        // Stay in the jaw's frame through the shake and inversion. Rotating
+        // around the prey's own spine would slip the body through the teeth.
+        if (m.bite) q.premultiply(rig.feedPoint.getWorldQuaternion(neck))
         pose.quaternion.slerp(q, down)
         offset
           .set(...grip)
@@ -605,7 +610,7 @@ export function preyDisplay(scene, chicken, deer, goat = true) {
       if (bloodEnabled) effects.step(a, mouth, smooth(u / 0.042) * (1 - smooth((u - 0.57) / 0.42)))
       else effects.clear()
     } else effects.clear()
-    animal.surface(mouth, bloodEnabled ? smooth(u / 0.084) : 0, fade)
+    animal.surface(mouth, bloodEnabled ? smooth(u / 0.084) : 0, m.bite ? smooth((fade - 0.53) / 0.47) : fade)
   }
   // A hidden startup pass primes the skin/material variants,
   // the imported textures and the particles ahead of the first hunt.

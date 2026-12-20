@@ -1,8 +1,7 @@
-// Each entry has a source for its natural history and a camera for observing
-// the relevant feature on the in-game animal. Keep custom species independent.
+// Headings and notes follow the same page order. Keep custom species independent.
 const records = {
   crocodile: {
-    title: 'Built for the estuary',
+    headings: ['Built for the estuary', 'A tail with two jobs', 'Longer than a car'],
     notes: [
       'Salt glands in its tongue help this crocodile get rid of excess salt. That lets it move between fresh water and salty coastal channels.',
       'Its tail stores fat and drives the animal through the water. Watch the legs draw in as the tail starts to sweep from side to side.',
@@ -12,7 +11,7 @@ const records = {
     source: 'https://animals.sandiegozoo.org/animals/crocodilian',
   },
   tiger: {
-    title: 'A coat that breaks the outline',
+    headings: ['Hidden in the grass', 'Whose stripes are these?', 'A swim in the heat'],
     notes: [
       'Vertical stripes break up the outline of a crouching tiger among grass and tree trunks. The cat uses that cover to get close before it springs.',
       'Every tiger has a different stripe pattern. In the wild a clear photograph of its flank can help identify an individual.',
@@ -22,7 +21,7 @@ const records = {
     source: 'https://animals.sandiegozoo.org/animals/tiger',
   },
   lion: {
-    title: 'A hunt with shifting roles',
+    headings: ['A lioness lies in wait', 'Who gives chase?', 'A yawn goes round the pride'],
     notes: [
       'A lioness on the wing can drive prey toward another waiting in the middle. Watch the pride from above to see their paths come together.',
       'Who gives chase can change from one hunt to the next. The prey and the lionesses present both influence which animal takes each role.',
@@ -32,7 +31,7 @@ const records = {
     source: 'https://animals.sandiegozoo.org/animals/lion',
   },
   elephant: {
-    title: 'Two fingertips on a nose',
+    headings: ['Two fingertips on a nose', 'How elephants drink', 'A rumble from afar'],
     notes: [
       'The African elephant has two finger-like tips on its trunk. Together they can pinch a small leaf or grip an armful of branches.',
       'The trunk combines the nose and upper lip. When an elephant drinks, it draws water up into the trunk and then pours it into its mouth.',
@@ -42,7 +41,7 @@ const records = {
     source: 'https://animals.sandiegozoo.org/animals/elephant',
   },
   hippo: {
-    title: 'The art of staying submerged',
+    headings: ['Just above the waterline', 'Bounding along the riverbed', 'A breath without waking'],
     notes: [
       'The ears, eyes and nostrils sit high on the head. A hippo can listen, look around and breathe while most of its body stays under water.',
       'Hippos push off the riverbed in long, slow bounds. Their feet touch down between glides.',
@@ -52,7 +51,7 @@ const records = {
     source: 'https://animals.sandiegozoo.org/animals/hippo',
   },
   shark: {
-    title: 'A warm hunter in cool water',
+    headings: ['A warm hunter in cool water', 'The White Shark Café', 'From fish to seals'],
     notes: [
       'An adult white shark can keep parts of its body as much as 15 °C warmer than the surrounding sea.',
       'Some white sharks travel from the California coast to a patch of open ocean halfway to Hawaii. Researchers call it the White Shark Café.',
@@ -62,7 +61,7 @@ const records = {
     source: 'https://www.montereybayaquarium.org/animals/animals-a-to-z/white-shark',
   },
   hammerhead: {
-    title: 'Sensing prey beneath the sand',
+    headings: ['Sensing prey beneath the sand', 'Eyes set far apart', 'The curve of the fin'],
     notes: [
       'Tiny pores across the broad head detect faint electrical signals. Even a stingray buried in sand can give away its position.',
       'The flattened head has a name of its own, the cephalofoil. Look from overhead to see how far apart the eyes sit.',
@@ -72,7 +71,7 @@ const records = {
     source: 'https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/sphyrna-mokarran/',
   },
   bullShark: {
-    title: 'From the surf to the river',
+    headings: ['Spot the rounded snout', 'From the surf to the river', 'Teeth that grip and cut'],
     notes: [
       'Watch the outline as the shark turns. A short, rounded snout and a deep body give the bull shark its stocky profile.',
       'Bull sharks can cross from salt water into fresh water. Some travel thousands of kilometres up the Amazon.',
@@ -82,7 +81,7 @@ const records = {
     source: 'https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/bull-shark/',
   },
   tigerShark: {
-    title: 'Stripes that fade with age',
+    headings: ['Stripes that fade with age', 'Trace the tapering tail', 'A night hunt near shore'],
     notes: [
       'Look along the flanks behind the dorsal fin. Young tiger sharks have dark blotches that form bars as they grow. The markings fade in older sharks.',
       'Follow the outline from head to tail. The broad head and shoulders taper into a slender tail with a long upper lobe.',
@@ -92,7 +91,7 @@ const records = {
     source: 'https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/tiger-shark/',
   },
   gharial: {
-    title: 'A snout made for fishing',
+    headings: ['A snout made for fishing', 'A buzz from the snout', 'Sun and sandbanks'],
     notes: [
       'The long, narrow jaws carry rows of interlocking teeth. With a quick sideways strike, an adult gharial can catch a slippery fish.',
       'The knob on an adult male’s snout is the ghara, named after an Indian pot. It helps turn a breath through the nostrils into a loud buzz.',
@@ -102,7 +101,7 @@ const records = {
     source: 'https://nationalzoo.si.edu/animals/gharial',
   },
   mugger: {
-    title: 'An engineer of the riverbank',
+    headings: ['A burrow in the riverbank', 'How wide is that snout?', 'Young diggers'],
     notes: [
       'Muggers dig burrows in the banks of rivers and marshes. Underground shelter buffers them against both extreme heat and cold.',
       'The mugger has an unusually broad snout for a true crocodile. Compare its outline from above with the narrow jaws of the gharial.',
@@ -112,7 +111,7 @@ const records = {
     source: 'https://animaldiversity.org/accounts/Crocodylus_palustris/',
   },
   alligator: {
-    title: 'Eyes above the bayou',
+    headings: ['A nose above the bayou', 'Inside a gator hole', 'A rush from the water'],
     notes: [
       'Look at the rounded end of the snout. Upward-facing nostrils let the alligator breathe with barely any of its body above the water.',
       'An alligator can excavate a depression beside a waterway. This “gator hole” gives it shelter as temperatures drop.',
@@ -122,7 +121,7 @@ const records = {
     source: 'https://nationalzoo.si.edu/animals/american-alligator',
   },
   grizzly: {
-    title: 'Shoulders built for digging',
+    headings: ['Shoulders built for digging', 'What makes a grizzly?', 'Pine seeds before winter'],
     notes: [
       'Look for the hump just behind the neck. Powerful shoulder muscles and long claws help a grizzly dig up roots and bulbs.',
       'Grizzlies belong to the brown bear species. In North America the name usually refers to bears that live inland.',
@@ -132,7 +131,7 @@ const records = {
     source: 'https://www.nps.gov/subjects/bears/brown-bears.htm',
   },
   brownBear: {
-    title: 'A winter under the roots',
+    headings: ['A winter under the roots', 'Ten beats a minute', 'Watch the front paws'],
     notes: [
       'A brown bear can dig a winter den under tree roots or into the side of a hill. A cave or a hollow tree can work just as well.',
       'Inside the den its heartbeat can slow to about ten beats a minute. Some bears spend as long as six months there.',
@@ -142,7 +141,7 @@ const records = {
     source: 'https://animals.sandiegozoo.org/animals/brown-bear',
   },
   blackBear: {
-    title: 'A climber in many colours',
+    headings: ['Claws that grip the bark', 'Can a black bear be white?', 'Berries or salmon?'],
     notes: [
       'How would you recognise a cinnamon-coloured black bear? Look at the paws. The curved claws give the bear a grip on tree bark as it climbs.',
       'Some American black bears have blond, blue-grey or even white coats. All belong to the same species.',
@@ -152,7 +151,7 @@ const records = {
     source: 'https://www.nps.gov/subjects/bears/black-bears.htm',
   },
   aviary: {
-    title: 'A call through the canopy',
+    headings: ['A call through the canopy', 'How a macaw cracks a nut', 'Wings that act as brakes'],
     notes: [
       'Listen for the loud calls of the macaws. A screech can help a bird keep in touch with its flock through dense leaves, even during play.',
       'Find the blue-and-gold macaw and look at its feet. A macaw can grip a nut in one foot and use its curved bill to crack the shell.',
@@ -162,7 +161,7 @@ const records = {
     source: 'https://animals.sandiegozoo.org/animals/macaw',
   },
   vultures: {
-    title: 'A flight on rising air',
+    headings: ['Spot the male condor', 'Riding the rising air', 'Hisses and clicks'],
     notes: [
       'Find the Andean condor with a white collar and a fleshy comb above its bill. The comb tells you this bird is male.',
       'Watch the long feathers spread at the wingtips. They help the condor steer as it rides columns of rising warm air called thermals.',
@@ -172,7 +171,7 @@ const records = {
     source: 'https://animals.sandiegozoo.org/animals/andean-condor',
   },
   anaconda: {
-    title: 'An ambush at water level',
+    headings: ['An ambush at water level', 'The world’s heaviest snake', 'Swallowing prey whole'],
     notes: [
       'Look at the top of the head. The eyes and nostrils sit high enough for the anaconda to see and breathe with the rest of its body underwater.',
       'The green anaconda is the world’s heaviest snake. Water supports its bulk and hides it from animals coming to the bank to drink.',
@@ -182,7 +181,7 @@ const records = {
     source: 'https://animals.sandiegozoo.org/animals/anaconda',
   },
   reticulated: {
-    title: 'Diamonds in the undergrowth',
+    headings: ['Diamonds in the undergrowth', 'Waiting for prey', 'A tooth for hatching'],
     notes: [
       'Follow the dark lines along the python’s back. They cross in a series of X shapes, forming a net of diamonds.',
       'In the wetlands of Southeast Asia, the python can wait in water or under brush until prey comes within striking distance.',
@@ -192,7 +191,7 @@ const records = {
     source: 'https://animaldiversity.org/accounts/Python_reticulatus/',
   },
   rockpython: {
-    title: 'A shiver that warms the eggs',
+    headings: ['A shiver that warms the eggs', 'Guarding the clutch', 'Patches or diamonds?'],
     notes: [
       'A female Indian rock python curls around her eggs. By shivering in short bursts she generates just enough heat to warm the clutch.',
       'The mother rarely leaves her eggs while they develop. After hatching, the young snakes soon fend for themselves.',
@@ -202,7 +201,7 @@ const records = {
     source: 'https://animaldiversity.org/accounts/Python_molurus/',
   },
   cobra: {
-    title: 'The ribs behind the hood',
+    headings: ['The ribs behind the hood', 'A snake that eats snakes', 'A nest of warm leaves'],
     notes: [
       'When a king cobra feels threatened, it spreads the ribs in its neck to form a hood. It can also rise with the hood folded to see over tall grass.',
       'What does a king cobra hunt? Other snakes are on the menu, including other cobras.',
@@ -215,17 +214,17 @@ const records = {
 
 export function fieldRecord(h) {
   const entry = records[h.profile]
-  if (h.notes) return { title: h.place, notes: h.notes, view: 2 }
-  return (
-    entry || {
-      title: h.place,
-      view: 2,
-      notes: [
-        'The keeper offers ' +
-          h.food.map((item) => item.toLowerCase()).join(', ') +
-          '. Watch how this animal moves as it approaches food.',
-        'Use the close-up camera to study its head, then switch to the overhead view to follow its route.',
-      ],
-    }
-  )
+  if (h.notes) return { title: h.place, headings: h.notes.map(() => h.place), notes: h.notes, view: 2 }
+  if (entry) return { ...entry, title: entry.headings[0] }
+  return {
+    title: h.place,
+    headings: [h.place, 'A closer look'],
+    view: 2,
+    notes: [
+      'The keeper offers ' +
+        h.food.map((item) => item.toLowerCase()).join(', ') +
+        '. Watch how this animal moves as it approaches food.',
+      'Use the close-up camera to study its head, then switch to the overhead view to follow its route.',
+    ],
+  }
 }

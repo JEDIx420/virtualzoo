@@ -1,6 +1,5 @@
 import * as T from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { loadAnimal } from './resources.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { makeSupport, makeLeg } from './megaik.js'
 import { clamp, damp, smooth } from './simulation.js'
@@ -9,9 +8,7 @@ const { abs, sin, cos, PI, max } = Math
 let source
 export async function createBear(h) {
   // Share the source mesh and textures. Every occupant has its own skeleton.
-  source ??= new GLTFLoader()
-    .setMeshoptDecoder(MeshoptDecoder)
-    .loadAsync(import.meta.env.BASE_URL + 'animals/bear.glb')
+  source ??= loadAnimal('bear')
   return rigBear(h, clone((await source).scene))
 }
 

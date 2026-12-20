@@ -1,7 +1,7 @@
 import { capacity, portions, remaining } from './feeding.js'
 import { climate } from './climate.js'
 import { aviaryViews } from './aviary.js'
-import { parkMap } from './parkMap.js'
+import { parkMap, onSwipe } from './parkMap.js'
 import { sectionName } from './park.js'
 import {
   Gamepad2,
@@ -272,13 +272,6 @@ export function interfaceFor(game) {
     }
     $('scale').append(s)
   }
-  // Only the field guide uses a posed snapshot from the game's WebGL canvas.
-  const portraits = habitats.map(() => {
-    const tile = document.createElement('canvas')
-    tile.width = 560
-    tile.height = 350
-    return tile
-  })
   for (const [i, h] of habitats.entries()) {
     const tick = document.createElement('button')
     tick.setAttribute('aria-label', 'Visit ' + h.name)
@@ -339,28 +332,29 @@ export function interfaceFor(game) {
     }
   }
   $('listen').onclick = hear
+  onSwipe($('spread'), (delta) => $(delta > 0 ? 'nextNote' : 'backNote').click())
   $('learn').onclick = () => {
     const h = habitats[current],
       record = fieldRecord(h)
     set($('common'), h.name)
     set($('latin'), h.latin)
     set($('location'), number(current + 1) + '   /   ' + h.place)
-    set($('feature'), record.title)
-    const photo = portraits[current]
-    $('specimen').getContext('2d').drawImage(photo, 0, 0)
+    $('specimen').src = $('stops').children[current].querySelector('img').src
     let page = 0
     const size = record.notes.length
+    const tabs = record.notes.map((_, i) => {
+      const button = document.createElement('button')
+      button.setAttribute('aria-label', 'Fact ' + (i + 1))
+      button.onclick = () => turn(i - page)
+      return button
+    })
+    $('dots').replaceChildren(...tabs)
     function turn(delta) {
       page = (page + delta + size) % size
       set($('folio'), number(page + 1) + ' / ' + number(size))
+      set($('feature'), record.headings[page])
       set($('note'), record.notes[page])
-      $('dots').replaceChildren(
-        ...record.notes.map((_, i) => {
-          const dot = document.createElement('i')
-          if (i === page) dot.className = 'lit'
-          return dot
-        })
-      )
+      tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', String(i === page)))
     }
     $('backNote').onclick = () => turn(-1)
     $('nextNote').onclick = () => turn(1)
@@ -577,10 +571,6 @@ export function interfaceFor(game) {
     },
     pose: audio.calls.pose,
     toast,
-    thumbnail(i, source) {
-      const tile = portraits[i]
-      tile.getContext('2d').drawImage(source, 0, 0, tile.width, tile.height)
-    },
     view,
     location,
     player,

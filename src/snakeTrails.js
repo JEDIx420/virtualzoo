@@ -338,7 +338,7 @@ export function moveHead(a, spec, dt) {
 
 // Pick a strike corridor at the actual head position. Avoid launching a
 // catch through the glass, even if the snake is turning at the boundary.
-export function strikeSite(a) {
+export function strikeSite(a, anchor) {
   const yaw = a.yaw
   let angle = yaw
   for (const delta of [0, 0.52, -0.52, 1, -1, 1.47, -1.47, 2, -2]) {
@@ -349,7 +349,29 @@ export function strikeSite(a) {
   }
   const x = a.x + 1.02 * cos(angle),
     z = a.z + 1.02 * sin(angle)
-  const side = x < 1.49 ? 1 : -1
-  const entrance = side * (a.h.id === 'cobra' ? 2.51 : 2.63)
-  return { originX: a.x, originZ: a.z, yaw: angle, entrance, x, z }
+  // Approach the ambush point from open soil. Bias the path away from
+  // the head and shorten it near the edge of the slithering shelf.
+  const seed = a.time * 0.74 + a.meals * 2.4 + (a.feeding.seed ?? 0) * 6.28
+  const target = 2.65 + 0.91 * sin(seed * 1.58)
+  const px = x + anchor * cos(angle),
+    pz = z + anchor * sin(angle)
+  let best,
+    bestScore = -Infinity
+  for (let n = 0; n < 24; n++) {
+    const approach = seed + n * 2.4
+    const ux = cos(approach),
+      uz = sin(approach)
+    const length = Math.min(
+      target,
+      (4.22 - Math.sign(ux) * px) / Math.abs(ux),
+      (uz > 0 ? -2.51 - pz : pz + 9.1) / Math.abs(uz)
+    )
+    const score = length + Math.min(0, cos(approach - angle) + 0.42) * 3
+    if (score > bestScore) {
+      best = { originX: a.x, originZ: a.z, yaw: angle, approach, length, x, z }
+      bestScore = score
+    }
+    if (score === target) break
+  }
+  return best
 }

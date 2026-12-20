@@ -1,7 +1,6 @@
 import * as T from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { loadAnimal } from './resources.js'
 import { requiemModel, requiemScale } from './requiem.js'
 import { hammerheadModel } from './hammerhead.js'
 import { crocodilians, sculptCrocodilian, maleFeatures } from './crocodilians.js'
@@ -13,7 +12,6 @@ import { cruiseEffort } from './swim.js'
 const { sin, cos, PI, abs, min, max } = Math
 const TAU = PI * 2
 const clamp = T.MathUtils.clamp
-const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 let crocodileSource
 
 // The GLBs contain the bind poses and skin weights. Drive the skeleton from
@@ -21,13 +19,13 @@ let crocodileSource
 export async function createAquatic(id, variant) {
   // One fetch, decode and texture set across all four crocodilian habitats.
   if (id === 'crocodile') {
-    crocodileSource ??= loader.loadAsync(import.meta.env.BASE_URL + 'animals/crocodile.glb')
+    crocodileSource ??= loadAnimal('crocodile')
     const { scene } = await crocodileSource
     return rigAquatic(id, clone(scene), true, variant)
   }
   if (requiemScale[id]) return rigAquatic(id, requiemModel(id))
   if (id === 'hammerhead') return rigAquatic(id, hammerheadModel())
-  const { scene } = await loader.loadAsync(`${import.meta.env.BASE_URL}animals/${id}.glb`)
+  const { scene } = await loadAnimal(id)
   return rigAquatic(id, scene)
 }
 
@@ -122,16 +120,19 @@ function spray(root, variant) {
   const o = new T.Object3D(),
     up = new T.Vector3(0, 1, 0),
     direction = new T.Vector3()
-  return (eat, swim, level, lunge) => {
+  return (eat, swim, level, lunge, large) => {
     mist.visible = false
     if ((!eat && !lunge) || swim < 0.45) return
     let count = 0
     for (const { start, x, z, vx, vy, vz, size } of drops) {
       // The first fan follows the head leaving the water. A second sheet
       // breaks from the sides when the shoulders come down again.
+      if (start > 0.5 && !lunge && !large) break
       const u = lunge
         ? lunge.age - lunge.windup - (start < 0.5 ? start - 0.19 : lunge.flight * (0.68 + 0.14 * start))
-        : 3 * eat - start
+        : start > 0.5
+          ? 4.12 * (eat - 0.44) - (start - 0.52) * 0.73
+          : 3 * eat - start
       if (u <= 0 || u >= vy / 4.905) continue
       const height = u * (vy - 4.905 * u)
       const radius = size * min(1, height * 24)
@@ -168,6 +169,7 @@ function scalePose(update, bones, size) {
       meal.y = m.y / size
       meal.z = m.z / size
       meal.food = m.food
+      meal.bite = m.bite
       meal.stage = m.stage
       meal.live = m.live
       meal.strike = m.strike
@@ -221,11 +223,12 @@ function crocodile(bones, root, variant, feedPoint) {
     const j = a.leap
     const height = j ? j.height / j.size : 0
     const lunge = j?.kind === 'lunge'
-    splash(eat, swim, -y - height, lunge && j)
+    const mealBite = a.meal?.bite
+    splash(eat, swim, -y - height, lunge && j, mealBite?.large)
     const live = a.meal?.live
     const strike = live ? a.meal.strike : 0
-    const hold = live ? smooth(eat * 20) * (1 - smooth((eat - 0.83) * 6)) : 0
-    const tilt = live ? smooth((eat - 0.64) * 10) * (1 - smooth((eat - 0.84) * 7)) : 0
+    const shake = (mealBite?.shake || 0) * (gharial ? 0.64 : 1)
+    const tilt = mealBite?.lift || 0
     const v = abs(speed)
     const move = min(1, v * 1.46 + 0.46 * abs(turn))
     support = damp(support, move, 7, dt)
@@ -247,7 +250,7 @@ function crocodile(bones, root, variant, feedPoint) {
     jaw = damp(jaw, opening, opening > jaw ? 16 : 32, dt)
     const alert = smooth(0.5 + 0.5 * sin(0.62 * t + 0.78 * sin(0.91 * t)))
     const gape =
-      (live ? 0 : alligator ? 0.047 : gharial ? 0.079 : mugger ? 0.24 : 0.16) *
+      (live || mealBite ? 0 : alligator ? 0.047 : gharial ? 0.079 : mugger ? 0.24 : 0.16) *
       alert *
       (1 - support) *
       (1 - swim) *
@@ -272,23 +275,23 @@ function crocodile(bones, root, variant, feedPoint) {
     const lift = gharial ? 0.11 : alligator ? 1.13 : 1
     const thrust = gait.heave * (1 - fold)
     const heave = lift * (0.062 + 0.017 * cos(stride * 2)) * walk * (1 - gait.run) + thrust / 1.244
-    Body.position.y = 0.25 + rise / 1.244 + heave + 0.032 * swim
+    Body.position.y = 0.25 + rise / 1.244 + heave + 0.032 * swim + 0.11 * spin * (1 - swim)
     Body.position.z = 0.037 * level * cos(stride)
     Body.position.x = 0.5 + 0.056 * reach + 0.094 * strike
     Body.rotation.set(
       TAU * roll + lean + 0.053 * sin(stride) * level,
-      sway + 0.048 * coil,
+      sway + 0.048 * coil - 0.032 * shake,
       slope + gait.pitch - 0.009 * clamp(acceleration, -4, 4),
       'YXZ'
     )
     Chest.rotation.set(
       0.022 * breath - 0.08 * spin,
-      -sway * 1.66 - 0.06 * coil,
+      -sway * 1.66 - 0.06 * coil + 0.087 * shake,
       gait.flex + 0.013 * breath + 0.025 * chew
     )
     Neck.rotation.set(
-      0.035 * sin(t * 0.92),
-      hold * 0.079 * sin(37 * eat) - 0.09 * coil - 0.23 * gaze + 0.036 * sin(t * 0.73 + 0.4 * breath),
+      0.035 * sin(t * 0.92) - 0.074 * shake,
+      0.238 * shake - 0.09 * coil - 0.23 * gaze + 0.036 * sin(t * 0.73 + 0.4 * breath),
       0.192 * tilt +
         0.065 * strike +
         0.082 +
@@ -331,12 +334,21 @@ function crocodile(bones, root, variant, feedPoint) {
         Neck.rotation.z += 0.058 * reach
       }
     }
+    // Tuck the snout toward the spin axis before going belly-up. On land
+    // the shoulders lift slightly to clear the bank as the legs fold in.
+    if (spin) {
+      Neck.rotation.z *= 1 - spin
+      Neck.rotation.y *= 1 - spin
+      Chest.rotation.z *= 1 - spin
+    }
     // During the last two metres solve the look direction from the actual
     // neck joint. This removes yaw from steering and the swimming wave, and
     // places the prey midway between the open jaws as the head comes down.
     const m = a.meal
     const midpoint = 0.5 * (Skull.rotation.z + Jaw.rotation.z)
-    const length = (variant ? crocodilians[variant].mouth : 0.93) - Skull.position.x
+    // Draw the grip toward the throat only once the head has tipped back.
+    const draw = (mealBite?.swallow || 0) * smooth((1 - eat) / 0.09)
+    const length = ((variant ? crocodilians[variant].mouth : 0.93) - Skull.position.x) * (1 - 0.51 * draw)
     feedPoint.position.x = Skull.position.x + length * cos(midpoint)
     feedPoint.position.y = -0.034 + length * sin(midpoint)
     if (m && m.stage !== 'flight' && !m.winner && eat < 0.11) {
