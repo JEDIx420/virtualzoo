@@ -1,31 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import { Scene, PerspectiveCamera, Vector3 } from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
-import { rigGrazer } from '../src/grazerRig.js'
+import { loadRig } from './grazerFixture.mjs'
 import { handFeeding } from '../src/handFeed.js'
 import { newAnimal, toss, step } from '../src/simulation.js'
 import { fullZoo } from './collection.mjs'
-
-// Run the production skeleton and food mesh without allocating a WebGL context.
-async function load(h) {
-  const file = await readFile(new URL('../public/animals/' + h.id + '.glb', import.meta.url))
-  globalThis.self = globalThis
-  globalThis.createImageBitmap = async () => ({ width: 1, height: 1 })
-  try {
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-    const { scene } = await loader.parseAsync(
-      file.buffer.slice(file.byteOffset, file.byteOffset + file.length),
-      ''
-    )
-    return rigGrazer(scene, h)
-  } finally {
-    delete globalThis.self
-    delete globalThis.createImageBitmap
-  }
-}
 
 const point = new Vector3()
 function gap(food, lip) {
@@ -39,13 +18,17 @@ function gap(food, lip) {
 
 for (const h of fullZoo.habitats.filter((h) => h.grazer)) {
   test(h.id + ' takes a portion from the hand and keeps it at the muzzle while chewing', async () => {
-    const rig = await load(h)
     const scene = new Scene()
     const draw = handFeeding(scene)
     const hand = scene.children[0]
-    const a = newAnimal(h)
     const dt = 1 / 50
-    for (const aspect of [390 / 664, 16 / 9]) {
+    const rig = await loadRig(h)
+    for (const aspect of [390 / 844, 390 / 664, 16 / 9]) {
+      const a = newAnimal(h)
+      if (aspect < 0.5) {
+        a.x = 12
+        a.z = -15
+      }
       const camera = new PerspectiveCamera(50, aspect, 0.045, 106)
       assert.ok(toss(a, h.food[0]))
       let checked = 0
@@ -55,6 +38,8 @@ for (const h of fullZoo.habitats.filter((h) => h.grazer)) {
         rig.root.position.set(h.x + a.x, a.y, a.z)
         rig.root.rotation.y = -a.yaw
         draw(a, rig, camera)
+        if (a.meal?.elapsed > 1.5 && Math.hypot(a.x - a.meal.x, a.z - a.meal.z) > 2.5)
+          assert.ok(Math.abs(hand.position.z + 0.71) < 0.01, 'glove followed animal across paddock')
         if (!a.meal || a.meal.age < 0.49 || a.meal.age > 1.56 || i % 4) continue
         assert.ok(hand.visible)
         const portion = hand.children.slice(1).find((c) => c.visible)
@@ -62,6 +47,16 @@ for (const h of fullZoo.habitats.filter((h) => h.grazer)) {
         const distance = gap(portion, lip)
         assert.ok(distance < 0.078, h.id + ' missed food by ' + distance + ' m')
         camera.updateMatrixWorld()
+        if (a.meal.age < 0.81) {
+          const palm = hand.position.clone().project(camera)
+          assert.ok(
+            Math.abs(palm.x) < 0.84 && Math.abs(palm.y) < (aspect < 1 ? 0.48 : 0.76) && palm.z < 1,
+            'keeper glove off screen ' + [aspect, palm.x, palm.y, palm.z]
+          )
+        }
+        const release = hand.children[0].morphTargetInfluences[0]
+        if (a.meal.age < 0.56) assert.ok(release < 0.01)
+        if (a.meal.age > 1.14) assert.ok(release > 0.91)
         const screen = lip.project(camera)
         assert.ok(
           Math.abs(screen.x) < 0.7 && Math.abs(screen.y) < 0.56 && screen.z < 1,

@@ -58,6 +58,17 @@ function poseRoot(rig, a) {
 }
 let displayPrey
 let closeSide = 1
+// Standing envelope, framing distance and visual centre of each body.
+// A raised giraffe neck and a bounding buck need room above the withers.
+const profile = {
+  zebra: [1.73, 3.71, 0.23],
+  giraffe: [5.2, 10.52, 0.49],
+  stag: [1.91, 4.08, 0.21],
+  panda: [0.99, 2.38, 0.17],
+  kangaroo: [1.62, 3.41, -0.12],
+  camel: [2.16, 4.63, 0.32],
+}
+let strideView = 0
 const $ = (s) => document.getElementById(s)
 let renderer,
   world,
@@ -238,6 +249,7 @@ function dive() {
 }
 function resetFocus() {
   clearance = 0
+  strideView = 0
   const a = playerSubject(animals[index])
   focus.set(a.h.x + a.x, a.y + a.h.height * (a.scale || 1), a.z)
   azimuth = playing ? 1.46 : 1.14
@@ -287,7 +299,9 @@ function changeCamera(choice) {
     const yaw = body.yaw
     // Pick a side once per shot, favouring open water behind the shark.
     // Re-evaluating it during a turn would flip the camera across its face.
-    closeSide = h.ocean && sin(yaw + 0.98) < sin(yaw - 0.98) ? -1 : 1
+    const inside = h.grazer && body.z > -9
+    const pickLeft = sin(yaw + 0.98) < sin(yaw - 0.98)
+    closeSide = (inside && !pickLeft) || (h.ocean && pickLeft) ? -1 : 1
     azimuth = yaw + closeSide * 0.98
   }
   if (mode === 3) azimuth = 0.285
@@ -565,7 +579,15 @@ function view(dt) {
     const heading = hunting && !h.ocean ? atan2(a.meal.z - a.z, a.meal.x - a.x) - 0.14 : a.yaw - 0.32
     azimuth += clamp(angle(heading + PI - azimuth) * (1 - Math.exp(-3.6 * dt)), -dt * 2.2, dt * 2.2)
   }
-  if (mode === 2 && tracking) azimuth += angle(a.yaw + closeSide * 0.98 - azimuth) * (1 - Math.exp(-3.6 * dt))
+  const envelope = mode === 2 && h.grazer ? profile[h.id] : null
+  if (envelope) {
+    const moving = smooth(Math.abs(a.speed) / (0.82 * h.pace * (a.scale || 1)))
+    strideView = damp(strideView, max(moving, a.leap ? 1 : 0), 4.1, dt)
+  }
+  if (mode === 2 && tracking) {
+    const offset = 0.98 + (envelope ? 0.48 * strideView : 0)
+    azimuth += angle(a.yaw + closeSide * offset - azimuth) * (1 - Math.exp(-3.6 * dt))
+  }
   const feeding = a.meal?.auto && tracking && mode === 0
   if (feeding) {
     const m = a.meal
@@ -600,7 +622,19 @@ function view(dt) {
       (holding && !h.ocean ? 0.15 : 0),
     a.z + offset * sin(a.yaw)
   )
-  if (mode === 2) {
+  if (envelope) {
+    // Ease out to a side profile while moving so the complete footfall and
+    // push-off stay visible. Lead the same focus filter used by Orbit.
+    const [height, , centre] = envelope
+    const scale = a.scale || 1
+    const ahead = (centre + 0.24 * (1 - strideView) * h.height) * scale + a.speed / 7
+    target.x += ahead * cos(a.yaw)
+    target.z += ahead * sin(a.yaw)
+    target.y =
+      a.y +
+      scale * height * (0.457 - 0.045 * strideView - (h.id === 'giraffe' ? 0 : 0.094 * (a.forage || 0))) +
+      (a.leap?.height || 0) * 0.65
+  } else if (mode === 2) {
     const ahead =
       (a.scale || 1) *
       (h.id === 'crocodile' ? h.reach * 0.54 : [1.03, 0.67, 0.71, 1.27, 0.87, 1.13, 1.01][h.slot])
@@ -664,7 +698,7 @@ function view(dt) {
   const pursuit = h.ocean ? min(10, chaseRange) : chaseRange
   const wide = mode === 3,
     high = mode === 4
-  const aspect = max(1, 0.84 / camera.aspect)
+  const aspect = max(1, (envelope && h.id === 'giraffe' ? 0.46 : 0.84) / camera.aspect)
   const range = wide
     ? h.ocean
       ? 16.5
@@ -674,7 +708,9 @@ function view(dt) {
         ? 11
         : 27
       : mode === 2
-        ? distance * [0.62, 0.68, 0.68, 0.73, 0.67, 0.62, 0.62][h.slot]
+        ? envelope
+          ? envelope[1] * (0.97 + 0.105 * strideView)
+          : distance * [0.62, 0.68, 0.68, 0.73, 0.67, 0.62, 0.62][h.slot]
         : mode === 1
           ? distance * (1.18 + 0.25 * smooth((pursuit - 2) / 5))
           : distance + (hunting ? 0.61 : 0.42) * pursuit

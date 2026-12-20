@@ -1,20 +1,12 @@
 import * as T from 'three'
+import { coatAndEars } from './grazerCoat.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
+import { grazerStride } from './grazerStride.js'
 import { loadAnimal } from './resources.js'
-import { angle, clamp, damp, smooth, ground, newAnimal } from './simulation.js'
+import { clamp, damp, ground, newAnimal } from './simulation.js'
 
-const { sin, cos, hypot, PI, atan2, abs, min, max } = Math
+const { sin, cos, PI, min, max } = Math
 const tau = PI * 2
-// Walking stride, gallop stride, lag between ipsilateral feet, neck angles
-// for feeding, and a comfortable amount of lowering during foraging.
-const gait = {
-  zebra: [1.51, 4.31, 0.27, -0.24, -0.09, 0.05, -1.33],
-  giraffe: [2.87, 5.27, 0.1, -0.51, -0.27, 0.55, 0.14],
-  stag: [1.24, 3.56, 0.24, -0.13, -0.045, 0.04, -1.66],
-  panda: [0.91, 1.77, 0.23, 0.24, 0.05, -0.04, -0.99],
-  kangaroo: [0.69, 3.13, 0, -0.14, -0.07, 0.07, -0.39],
-  camel: [1.94, 4.55, 0.07, -0.36, -0.13, 0.23, -1.36],
-}
 export const herd = {
   zebra: [
     ['Mare', 0.96],
@@ -30,181 +22,186 @@ export const herd = {
   camel: [['Cow', 0.93]],
 }
 
-function leg(b, h, front, side, pad) {
-  const roo = h.id === 'kangaroo'
-  const prefix = (front ? 'Fore' : 'Hind') + (side < 0 ? 'L' : 'R')
-  const bones = [0, 1, 2, 3].map((i) => b[prefix + i])
-  const [hip, knee, hock, foot] = bones.map((j) => j.position.clone().add(b.Torso.position))
-  const first = knee.clone().sub(hip),
-    second = hock.clone().sub(knee),
-    last = foot.clone().sub(hock)
-  const [l1, l2, l3] = [first, second, last].map((v) => hypot(v.x, v.y))
-  const [r1, r2, r3] = [first, second, last].map((v) => atan2(v.y, v.x))
-  const stand = hip.y - foot.y
-  const walk = (side < 0 ? 0.5 : 0) + (front ? 0 : gait[h.id][2])
-  const gallop = (side < 0 ? (h.id === 'stag' ? 0.052 : 0.123) : 0) + (front ? 0.46 : 0)
-  let anchor = null
-  function put(i, x, y, z, rotation) {
-    const bone = bones[i]
-    bone.position.set(x, y - b.Torso.position.y, z)
-    bone.rotation.z = rotation
-  }
-  return (a, cycle, motion, run, stride, bob, lean, air) => {
-    const offset = roo ? 0 : walk + (gallop - walk) * run
-    const phase = (cycle + offset + 2) % 1
-    const duty = roo ? 0.65 - 0.39 * run : 0.63 - 0.32 * run
-    const swing = clamp((phase - duty) / (1 - duty))
-    const arc = sin(PI * swing) ** 2 * motion
-    const lift = a.leap?.kind === 'browse' ? 0 : a.leap?.lift || 0
-    const s = a.scale || 1,
-      c = cos(a.yaw),
-      t = sin(a.yaw)
-    let x = foot.x + stride * (duty * 0.5 - phase + smooth(swing)) * motion
-    let z = foot.z + side * (a.footing?.width || 0) * motion
-    const swingFoot = swing > 0 || lift > 0.05 || air > 0.015 || motion < 0.035
-    if (swingFoot || (roo && front)) anchor = null
-    else {
-      // Plant in the world, including through an arc. Drop a stale plant
-      // after a camera cut, a hard pivot or changing between gaits.
-      anchor ??= { x: a.x + (x * c - z * t) * s, z: a.z + (x * t + z * c) * s }
-      const dx = (anchor.x - a.x) / s,
-        dz = (anchor.z - a.z) / s
-      const fx = dx * c + dz * t,
-        fz = dz * c - dx * t
-      if (hypot(fx - x, fz - z) > 0.19 * stand) anchor = null
-      else {
-        x = fx
-        z = fz
-      }
-    }
-    const xx = a.x + (x * c - z * t) * s,
-      zz = a.z + (x * t + z * c) * s
-    const terrain = clamp((ground(h, xx, zz) - a.y) / s, -0.23, 0.23)
-    let y =
-      foot.y + terrain + stand * (arc * (0.112 + 0.19 * run) * (a.footing?.lift || 1) + lift * 0.26) + air
-    // Macropods advance their hind feet together. The forepaws lower in
-    // the slow, tail-braced stride and tuck against the chest during hops.
-    if (roo && front) {
-      const angle = -lean * 1.15
-      for (const [i, v] of [hip, knee, hock, foot].entries()) {
-        put(
-          i,
-          v.x + 0.18 * lean - 0.081 * run + 0.046 * motion * sin(cycle * tau),
-          v.y + bob - 0.57 * lean + 0.047 * run,
-          v.z,
-          angle * 0.37
-        )
-      }
-      pad.load = 0
-      return
-    }
-    if (roo) y = foot.y + terrain + arc * (0.102 + 0.035 * run) + lift * 0.19 + air
-    const fold = (front ? 1 : -1) * (0.59 * arc * (1.3 - swing) + 0.56 * lift)
-    const third = r3 + fold
-    const u = x - l3 * cos(third),
-      v = y - l3 * sin(third)
-    const sx = hip.x + 0.049 * stand * motion * sin(tau * (phase + 0.15))
-    const sy = hip.y + bob
-    const bearing = atan2(v - sy, u - sx)
-    const d = clamp(hypot(u - sx, v - sy), abs(l1 - l2) + 0.0001, l1 + l2 - 0.0001)
-    const flex = Math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1))
-    const upper = bearing + (front ? -flex : flex)
-    const x0 = u - d * cos(bearing),
-      y0 = v - d * sin(bearing)
-    const x1 = x0 + l1 * cos(upper),
-      y1 = y0 + l1 * sin(upper)
-    put(0, x0, y0, hip.z, angle(upper - r1))
-    put(1, x1, y1, (z + hip.z) * 0.5, angle(atan2(v - y1, u - x1) - r2))
-    put(2, u, v, z, fold)
-    put(3, x, y, z, -0.71 * arc * (1 - swing) - 0.32 * lift)
-    pad.x = xx / s
-    pad.z = zz / s
-    pad.load = (1 - smooth(arc * 2.4)) * (1 - lift) * (1 - smooth(air * 18))
-  }
+// Angles relative to the articulated neck, mid-neck and skull. The
+// feeding rail and low browse poses are independent of speed and camera.
+const reach = {
+  zebra: [-0.24, -0.09, 0.05, -1.39, -0.28, 0.62],
+  giraffe: [-0.51, -0.27, 0.55, 0.135, 0.072, -0.13],
+  stag: [-0.13, -0.045, 0.04, -1.944, -0.43, 0.829],
+  panda: [0.24, 0.05, -0.04, -0.794, -0.18, 0.426],
+  kangaroo: [-0.14, -0.07, 0.07, -0.185, -0.072, 0.136],
+  camel: [-0.36, -0.13, 0.23, -1.68, -0.39, 0.524],
 }
 
-export function rigGrazer(root, h) {
+function spine(b, h) {
+  const [neck, mid, head, down, curve, look] = reach[h.id]
+  const roo = h.id === 'kangaroo',
+    long = h.id === 'giraffe',
+    panda = h.id === 'panda'
+  const chest = b.Chest.position.clone(),
+    hip = b.Hip.position.clone()
+  const torsoY = b.Torso.position.y
+  const size = min(1.6, torsoY)
+  const stride = grazerStride(b, h)
+  const [fl, fr, hl, hr] = stride.contacts
+  let bank = 0,
+    slope = 0,
+    front = 0,
+    rear = 0,
+    swivel = 0,
+    drive = 0,
+    browse = 0
+  function update(dt, a) {
+    const t = a.time
+    const food = a.offer || 0
+    const j = a.leap
+    const target = (a.forage || 0) * (1 - food)
+    const g = stride.advance(a, dt, target)
+    browse = g.reset ? target : damp(browse, target, food ? 11 : 8, dt)
+    const graze = browse * (1 - g.lift)
+    const chew = max(a.chew || 0, 0.69 * graze)
+    const { phase, run, trot, motion, brace, lift } = g
+    const wave = tau * phase,
+      body = motion * (1 - lift)
+    const gallop = panda || h.id === 'camel' ? 0 : run
+    const load = (j?.load || 0) + (j?.impact || 0)
+    const breathe = sin(t * 2.08 + 0.56 * sin(t * 0.73))
+    const sway = sin(t * 0.68 + 0.57 * sin(t * 1.12))
+    const shift = (a, b, rate) => (g.reset ? b : damp(a, b, rate, dt))
+    const cross = a.footing?.bank || 0
+    bank = shift(bank, clamp(a.speed * a.turn * 0.023, -0.166, 0.166) + cross, 7.3)
+    const grade = (x) => ground(h, a.x + x * g.c * g.s, a.z + x * g.t * g.s)
+    slope = shift(
+      slope,
+      clamp((grade(chest.x) - grade(hip.x)) / g.s / (chest.x - hip.x), -0.27, 0.27) * (1 - food),
+      9
+    )
+    const swaySize = panda ? 0.057 : h.id === 'camel' ? 0.042 : 0.027
+    front = shift(front, (fr.weight - fl.weight) * body * swaySize, 15)
+    rear = shift(rear, (hr.weight - hl.weight) * body * swaySize, 15)
+    drive = shift(drive, clamp((a.acceleration || 0) * 0.01, -0.055, 0.045), 5.8)
+    swivel = shift(swivel, clamp(a.turn * 0.12, -0.17, 0.17), 6)
+    const balance = drive + 0.14 * (j?.pitch || 0)
+    const hipBob = -cos(wave - 0.99),
+      chestBob = -cos(wave - 3.39)
+    const flex = sin(wave * 2 - 1.36)
+    const step = body * ((0.012 + 0.012 * trot) * flex * (1 - gallop) - 0.029 - 0.024 * trot - 0.022 * run)
+    const air = g.air
+    const compress = roo ? run * max(0, sin(PI * clamp(phase / g.duty))) * 0.099 : 0
+    const settle = graze * (h.id === 'stag' ? 0.151 : panda ? 0.089 : h.id === 'camel' ? 0.081 : 0.025)
+    b.Torso.position.y =
+      torsoY + size * (step + 0.0045 * breathe - 0.084 * load) - settle + air - 0.084 * brace - compress
+    b.Torso.position.z = (front + rear) * size * 0.39
+    b.Hip.position.copy(hip)
+    b.Chest.position.copy(chest)
+    const push = roo ? 0 : body * gallop
+    const pitch = slope + balance
+    b.Hip.position.y += hip.x * pitch + 0.061 * push * size * hipBob
+    b.Chest.position.y += chest.x * pitch + 0.058 * push * size * chestBob
+    b.Hip.position.z += size * rear * 0.51
+    b.Chest.position.z += size * front * 0.51
+    b.Hip.rotation.set(
+      bank + rear,
+      swivel * 0.28 + clamp((hr.reach - hl.reach) * 0.16, -0.125, 0.125),
+      pitch + 0.033 * push * flex
+    )
+    b.Chest.rotation.set(
+      bank + front,
+      -swivel * 0.42 + clamp((fr.reach - fl.reach) * 0.165, -0.13, 0.13),
+      pitch - 0.041 * push * flex + 0.005 * breathe
+    )
+    let liftNeck = 0
+    if (roo) {
+      // Pitch about the pelvis. Moving just the arms leaves the short
+      // forelimbs reaching for the ground from a standing shoulder.
+      const lean = brace * (1.266 + 0.045 * sin(wave - 0.6)) + 0.43 * max(run * motion, lift)
+      const x = chest.x - hip.x,
+        y = chest.y - hip.y
+      b.Chest.position.x = hip.x + x * cos(lean) + y * sin(lean)
+      b.Chest.position.y = b.Hip.position.y - x * sin(lean) + y * cos(lean)
+      b.Chest.rotation.z = pitch - lean
+      b.Hip.rotation.z = pitch * 0.38 - 0.24 * lean
+      liftNeck = 0.54 * lean * (1 - graze)
+      // Keep the tail on the substrate for the support phase. The base
+      // rises behind the animal for a hop and the tip follows with lag.
+      const hop = max(lift, run * motion)
+      const bankHeight = clamp((grade(-0.54) - a.y) / g.s, -0.129, 0.129)
+      const tipHeight = clamp((grade(-1.03) - grade(-0.54)) / g.s, -0.11, 0.11)
+      const tail =
+        -0.017 -
+        brace * (0.228 + 0.026 * cos(wave)) -
+        hop * (0.496 + 0.087 * sin(wave - 0.87)) -
+        bankHeight * 1.74
+      b.Tail.rotation.z = tail - b.Hip.rotation.z
+      if (b.TailTip)
+        b.TailTip.rotation.z =
+          0.35 * brace + hop * (0.362 + 0.058 * sin(wave - 1.56)) + bankHeight * 1.74 - tipHeight * 1.84
+    } else b.Tail.rotation.z = -0.32 * run - 0.071 * body * sin(wave - 0.25) - 0.048 * sin(3.23 * t)
+    b.Tail.rotation.x = (roo ? 0.032 : 0.144) * sin(2.19 * t + sin(2 * t)) + 0.086 * body * sin(wave)
+    b.Tail.rotation.y =
+      (roo ? 0.06 : 0.174) * sway + swivel + (roo ? 0 : 0.325 * max(0, sin(0.78 * t)) ** 8 * sin(6 * t))
+
+    // Stabilise the head relative to the horizon as the weight moves
+    // between girdles. Let the lag travel up the long neck on each stride.
+    const nod =
+      body * ((0.024 + 0.011 * trot) * flex * (1 - run) + (long ? 0.085 : 0.051) * run * sin(wave - 0.74))
+    const stretch = j?.kind === 'browse' ? j.lift : 0
+    const chewing = sin(t * 10.28 + 0.49 * sin(2.61 * t))
+    const relaxed = (1 - food) * (1 - 0.86 * graze)
+    const gaze = a.gaze * (1 - food)
+    b.Neck.rotation.z =
+      neck * food +
+      down * graze +
+      nod +
+      0.014 * breathe -
+      (roo ? 0.014 : 0.153) * run +
+      0.19 * stretch +
+      liftNeck -
+      0.39 * pitch
+    b.Mid.rotation.z = mid * food + curve * graze + 0.34 * nod + 0.091 * stretch
+    b.Head.rotation.z =
+      head * food + look * graze - 0.79 * nod + 0.116 * run + 0.019 * chew * chewing - 0.51 * pitch
+    b.Neck.rotation.y = -0.31 * gaze + 0.041 * sway * relaxed
+    b.Head.rotation.y = -0.46 * gaze + relaxed * (0.092 * sin(1.18 * t) + 0.121 * sway)
+    b.Head.rotation.x = -0.68 * bank + 0.034 * relaxed * sin(0.83 * t)
+    b.Jaw.rotation.z = -0.21 * a.bite - chew * (0.089 + 0.072 * chewing)
+    b.Jaw.rotation.y = chew * 0.043 * sin(t * 10.28 + 0.81 + 0.49 * sin(2.61 * t))
+    g.bank = bank
+    stride.solve(g)
+  }
+  return { update, contacts: stride.contacts }
+}
+
+export function rigGrazer(root, h, member = -1) {
+  let skin
   const b = {}
   root.traverse((j) => {
     if (j.name) b[j.name] = j
     if (j.isSkinnedMesh) {
       j.frustumCulled = false
       j.castShadow = j.receiveShadow = true
-      j.material.metalness = 0
-      j.material.roughness = 0.91
+      skin = j
     }
   })
-  const [walkStride, runStride, , neck, mid, head, down] = gait[h.id]
-  const roo = h.id === 'kangaroo',
-    long = h.id === 'giraffe'
-  const torsoY = b.Torso.position.y
-  const contacts = Array.from({ length: 4 }, () => ({ x: 0, z: 0, load: 0 }))
-  const legs = contacts.map((p, i) => leg(b, h, i < 2, i % 2 ? 1 : -1, p))
-  let cycle = 0,
-    motion = 0,
-    run = 0
-  function update(dt, a) {
-    const t = a.time,
-      s = a.scale || 1
-    const speed = abs(a.speed) / s
-    const stepping = max(speed, 0.49 * abs(a.turn))
-    const food = a.offer || 0
-    const graze = (a.forage || 0) * (1 - food)
-    const chew = max(a.chew || 0, 0.69 * graze)
-    const jump = a.leap
-    motion = damp(motion, smooth(stepping / 0.68), 10, dt)
-    run = damp(run, smooth((speed - h.pace * 1.14) / (h.pace * 1.33)), 6, dt)
-    const stride = (walkStride + (runStride - walkStride) * run) / (a.footing?.cadence || 1)
-    cycle = (cycle + dt * max(0.58 * motion, stepping / stride) * (a.speed < 0 ? -1 : 1) + 1) % 1
-    const wave = tau * cycle
-    const beat = sin(wave),
-      weight = sin(2 * wave - 0.46)
-    const air = roo ? run * motion * 0.39 * max(0, sin(PI * clamp((cycle - 0.23) / 0.77))) ** 1.4 : 0
-    const lean = roo ? max(graze, 0.75 * motion * (1 - run) * (0.76 + 0.24 * beat)) : 0
-    const compression = (jump?.load || 0) + (jump?.impact || 0)
-    const bob =
-      air +
-      (motion * ((0.014 + 0.016 * run) * weight + 0.037 * run * beat) -
-        0.008 * motion -
-        0.073 * compression -
-        (h.id === 'stag' ? 0.119 : 0.028) * graze) *
-        min(1.45, torsoY) -
-      lean * 0.18
-    b.Torso.position.y = torsoY + bob
-    const whorls = sin(0.7 * t + 0.4 * sin(0.67 * t))
-    b.Chest.rotation.x = b.Hip.rotation.x = -(a.footing?.bank || 0)
-    b.Hip.rotation.y = motion * 0.043 * beat
-    b.Hip.rotation.z = -0.032 * motion * run * weight + (jump?.pitch || 0) * 0.071
-    b.Chest.rotation.z =
-      motion * 0.035 * run * weight + 0.006 * sin(t * 2.47) + 0.091 * (jump?.pitch || 0) - lean * 0.67
-    b.Chest.rotation.y = -0.034 * motion * beat
-    b.Tail.rotation.z = roo
-      ? -0.21 * lean - 0.27 * run - 0.09 * beat * run
-      : -0.19 * run - 0.041 * sin(3.23 * t)
-    b.Tail.rotation.x = (roo ? 0.049 : 0.17) * sin(2.39 * t + sin(2.68 * t)) + 0.115 * motion * beat
-    b.Tail.rotation.y = roo ? 0.06 * whorls : 0.17 * whorls + 0.33 * max(0, sin(1.24 * t)) ** 8 * sin(7 * t)
-    const nod = motion * (0.028 * weight + 0.093 * run * sin(wave - 0.81))
-    const stretch = jump?.kind === 'browse' ? jump.lift : 0
-    b.Neck.rotation.z = neck * food + down * graze + nod + 0.017 * sin(t * 1.9) - 0.21 * run + 0.19 * stretch
-    b.Mid.rotation.z = mid * food + down * 0.29 * graze + 0.33 * nod + 0.09 * stretch
-    b.Head.rotation.z =
-      head * food + 0.31 * graze * (long ? -0.71 : 1) - nod * 0.67 + 0.13 * run + 0.042 * chew * sin(t * 9.72)
-    b.Neck.rotation.y = -0.31 * a.gaze + 0.037 * whorls * (1 - food)
-    b.Head.rotation.y = -0.43 * a.gaze + (1 - food) * (0.13 * sin(1.28 * t) + 0.14 * whorls)
-    b.Jaw.rotation.z = -0.21 * a.bite - chew * (0.095 + 0.076 * sin(t * 11.8))
-    b.Jaw.rotation.y = chew * 0.051 * sin(t * 11.8 + 0.8)
-    for (const solve of legs) solve(a, cycle, motion, run, Math.sign(a.speed) * stride, bob, lean, air)
+  const detail = coatAndEars(skin, b, h.id, member)
+  const motion = spine(b, h)
+  return {
+    root,
+    contacts: motion.contacts,
+    update(dt, a) {
+      motion.update(dt, a)
+      detail(dt, a)
+    },
+    feedPoint: b.Muzzle,
   }
-  return { root, update, contacts, feedPoint: b.Muzzle }
 }
 
 export async function createGrazer(h) {
   const { scene } = await loadAnimal(h.id)
-  const lead = rigGrazer(scene, h)
   const root = new T.Group()
   root.position.x = h.x
   const members = herd[h.id].map(([name, scale], index) => {
-    const rig = rigGrazer(clone(scene), h)
+    const rig = rigGrazer(clone(scene), h, index)
     rig.root.scale.setScalar(scale)
     root.add(rig.root)
     const x = index ? 5.4 : -4.4,
@@ -223,6 +220,7 @@ export async function createGrazer(h) {
       wait: 2 + Math.random() * 7,
     }
   })
+  const lead = rigGrazer(scene, h)
   lead.group = {
     root,
     members,

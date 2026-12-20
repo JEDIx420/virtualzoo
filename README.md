@@ -105,7 +105,9 @@ In both walk-in aviaries, follow the boardwalk or press **E** to move between lo
 
 **Keep the same view.** Select Overhead with 5 or from the camera menu, then use the trail arrows or map. The camera stays overhead across all 28 habitats. Both bird aviaries have Skywatch on 6. Walking returns you to the path.
 
-The new mammals use procedural animation. Their motion takes cues from [giraffe running footage and gait analysis](https://pmc.ncbi.nlm.nih.gov/articles/PMC6376938/), [kangaroo tail propulsion](https://pmc.ncbi.nlm.nih.gov/articles/PMC4126630/) and [zebra behaviour](https://animals.sandiegozoo.org/animals/zebra). The jump heights, feeding distances and durations are tuned for play.
+In **Grasslands** and **World trail**, select **3** for Close-up. The camera turns alongside a moving animal and opens up enough to show its footfalls. At the rail, the controls briefly fade so you can see the hand release the food.
+
+The six mammals use procedural animation. Each limb follows a curved path to its next foothold, then stays planted while the body moves over it. Separate joints drive the ears, lower jaw and the tip of the kangaroo’s tail. Their motion takes cues from [giraffe running footage and gait analysis](https://pmc.ncbi.nlm.nih.gov/articles/PMC6376938/), [kangaroo tail propulsion](https://pmc.ncbi.nlm.nih.gov/articles/PMC4126630/) and [zebra behaviour](https://animals.sandiegozoo.org/animals/zebra). The jump heights, feeding distances and durations are tuned for play.
 
 **Watch for tracks.** Paws and feet leave different impressions on grass, sand, earth and mud. Rain shortens their lifetime. On slopes, animals slow down, lift their feet higher and brace across the grade. Herd members anticipate crossings and give one another room, even when you drive one of them.
 
@@ -131,13 +133,14 @@ npm run dev
 - `npm test` runs the simulation, aquatic and heavy animal rig tests, and aquarium tests. These include plant and swing phases, jaw closure, trunk delivery, the death roll, swimming, enclosure boundaries, pursuit, food choices and shoal avoidance. Group and prey tests cover the family sizes, companion movement, prey escape, catch alignment and repeated hunts across the full live prey menu. Contact tests sample five cat rigs from six angles. The suite also runs ten-minute observations at several hours, checks for repeated destinations, samples dawn and dusk flights, and tests repeated shark feeds and corner recoveries.
 - `node tests/feline-rigs.mjs` starts a temporary Vite server and samples each cat's loaded skin in Chrome at simulated update rates of 30, 60 and 90 Hz. It measures one vertex per paw, muzzle distance at pickup and joint stability. The rates describe the test inputs.
 - Run `npm run build`, start `npm run preview`, then run `npm run test:tour` in another terminal with Chrome installed. The browser test checks all nine map pages, habitat names and illustrations on desktop and phone layouts. It exercises keyboard navigation and touch gestures, interactive guides, controls, sound, loading all fifteen GLBs before entry, rapid switching without new asset requests, walking past all four aquarium windows, camera changes and the crocodile hunt and roll. It also uses touch input to complete feeding cycles and aviary walks. Set `ZOO_URL` to run against another deployment.
+- Run `npm run test:grazers` against the preview to walk, run, jump or stretch, and hand-feed all six mammals through the game controls. Set `ZOO_FRAMES` to a local directory for gameplay frames and `ZOO_URL` for a deployed site.
 - Run `npm run test:mobile` against the preview of the full zoo to test reduced canvas memory, an interrupted model download, a lost graphics context and an interrupted startup. Set `WEBKIT=1` for Playwright WebKit.
 
 ## Implementation
 
 - [Release plans](PLAN.md)
 - [Admission](src/entrance.js) and [illustrations](docs/illustrations.md) cover the stamped ticket and interactive park map.
-- [Herd movement](src/grazing.js), [foot placement](src/grazerRig.js), [hand feeding](src/handFeed.js) and [springs](src/spring.js) support the six large mammal enclosures.
+- [Herd movement](src/grazing.js), [foot placement](src/grazerStride.js), [body motion](src/grazerRig.js), [coat and ears](src/grazerCoat.js), [hand feeding](src/handFeed.js) and [springs](src/spring.js) support the six large mammal enclosures.
 - [Butterflies](src/butterflies.js) follow curved paths to individual flowers in the [nectar garden](src/butterflyGarden.js).
 - [Trails](src/trails.js) supplies the visitor geometry, section names, movement boundaries and indoor aquarium lighting. [Boardwalk](src/boardwalk.js) renders the paths, rails and signboards.
 - [Climate](src/climate.js) controls daylight and weather. [Music](src/score.js) schedules an original instrumental loop in the browser.

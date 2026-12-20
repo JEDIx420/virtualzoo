@@ -609,7 +609,9 @@ export function interfaceFor(game) {
       if (play || a.h.snake) set($('species'), play || a.meal ? status : a.h.latin)
       $('play').disabled = !ready
       feedState(a, ready)
-      $('hud').classList.toggle('offering', !!a.meal?.hand && !a.meal.watch)
+      const offering = !!a.meal?.hand && !a.meal.watch
+      $('hud').classList.toggle('offering', offering)
+      $('hud').classList.toggle('handoff', offering && a.meal.stage === 'eat' && a.meal.age < 2.66)
       if (play) actionState(a)
       set(
         $('feed').querySelector('span'),

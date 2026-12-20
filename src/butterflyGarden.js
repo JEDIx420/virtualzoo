@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { compact } from './resources.js'
 import { plant } from './botany.js'
 import { aviaryNet, distanceToWalk } from './aviaryLandscape.js'
 
@@ -93,28 +94,28 @@ function flowerStem() {
   return g
 }
 
-// Serrated overlapping ray florets curl back from the pollen disc.
+// A cupped central ridge and ribbed pigmentation keep the ray florets
+// legible at the short focal distance of the Macro camera.
 function blossom() {
   const p = [],
     col = [],
     ix = []
-  for (let k = 0; k < 19; k++) {
+  for (let k = 0; k < (compact ? 12 : 16); k++) {
     const a = k * 2.4,
-      r = 0.78 + 0.21 * cos(k * 7)
-    for (let j = 0; j <= 4; j++) {
-      const f = j / 4,
-        d = 0.17 + f * r
-      for (const side of [-1, 1]) {
-        const w = side * [0.06, 0.17, 0.208, 0.164, 0.018][j]
-        p.push(
-          cos(a) * d - sin(a) * w,
-          f * (0.58 - 0.65 * f + 0.23 * sin(k)) + k * 0.005,
-          sin(a) * d + cos(a) * w
-        )
-        col.push(0.62 + f * 0.5, 0.32 + 0.78 * f, 0.53 + 0.5 * f)
+      r = 0.76 + 0.16 * cos(k * 7)
+    const hue = 0.8 + 0.16 * sin(k * 11)
+    for (let j = 0; j <= 5; j++) {
+      const f = j / 5,
+        d = 0.13 + f * r
+      for (const side of [-1, 0, 1]) {
+        const w = side * [0.05, 0.104, 0.148, 0.168, 0.14, 0.045][j]
+        const cup = f * (0.46 - 0.61 * f + 0.21 * sin(k)) + k * 0.005 + Math.abs(w) * 0.36
+        p.push(cos(a) * d - sin(a) * w, cup, sin(a) * d + cos(a) * w)
+        const rim = hue * (side ? 0.99 : 0.83)
+        col.push(rim * (0.33 + f * 0.85), rim * (0.14 + f), rim * (0.31 + 0.91 * f))
+        const n = p.length / 3 - 1
+        if (j && side > -1) ix.push(n - 4, n - 1, n, n - 4, n, n - 3)
       }
-      const n = p.length / 3
-      if (j) ix.push(n - 4, n - 3, n - 1, n - 4, n - 1, n - 2)
     }
   }
   const g = new T.BufferGeometry()
@@ -125,23 +126,55 @@ function blossom() {
   return g
 }
 
+// Darken the base of the pollen cup. The spiral of seed heads only
+// needs fragment detail on the few flowers at the front of the bed.
+function pollen() {
+  const m = new T.MeshLambertMaterial({ color: 0xffb72c })
+  m.onBeforeCompile = (s) => {
+    s.vertexShader =
+      'varying vec3 seed;\n' +
+      s.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+      #include <begin_vertex>
+      seed = position;
+    `
+      )
+    s.fragmentShader =
+      'varying vec3 seed;\n' +
+      s.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+      #include <color_fragment>
+      float r = length(seed.xz);
+      float t = atan(seed.z,seed.x+.00001);
+      float pin = sin(13.*t + 32.*r)*sin(21.*t - 46.*r);
+      float disc = smoothstep(-.48,.84,seed.y);
+      float light = .8 + .36*pin*(1.-smoothstep(.025,.15,fwidth(r)));
+      diffuseColor.rgb *= mix(vec3(.37,.16,.09),vec3(1.,.94,.53),disc)*light;
+    `
+      )
+  }
+  return m
+}
+
 export function butterflyLandscape(parent, h, data, batch, random) {
   const { add, finish } = batch(parent, data)
   const rnd = random(7138)
   const { mats, geo } = data
   geo.daisy ??= blossom()
-  geo.pollen ??= new T.IcosahedronGeometry(1, 1)
+  geo.pollen ??= new T.IcosahedronGeometry(1, compact ? 1 : 2)
   geo.stalk ??= flowerStem()
-  mats.stalk ??= new T.MeshLambertMaterial({ color: 0x7fae42, vertexColors: true, side: T.DoubleSide })
-  mats.pollen ??= new T.MeshLambertMaterial({ color: 0xffac13 })
+  mats.stalk ??= new T.MeshLambertMaterial({ color: 0x73943e, vertexColors: true, side: T.DoubleSide })
+  mats.pollen ??= pollen()
   mats.daisy ??= new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
   for (const [b, tips] of blooms.flat().entries()) {
     const palette = petals[(b * 5 + Math.floor(b / 4)) % petals.length]
     for (const { x, y, z } of tips) {
       const r = rnd(0.082, 0.148)
       add('stalk', x, 0, z, 1, y, 1, rnd(0, tau), rnd() < 0.55 ? 0xacc5a6 : 0xffffff)
-      add('daisy', x, y, z, r, r, r, rnd(0, tau), rnd() < 0.8 ? palette : 0xffde80, rnd(-0.4, 0.4))
-      add('pollen', x, y + 0.017, z, r * 0.26, r * 0.19, r * 0.26)
+      add('daisy', x, y, z, r, r, r, rnd(0, tau), rnd() < 0.8 ? palette : 0xffde80, rnd(-0.24, 0.24))
+      add('pollen', x, y + 0.017, z, r * 0.29, 0.019, r * 0.29)
       if (rnd() < 0.33) add('fern', x, 0, z, 0.74, y * 1.34, 0.74, rnd(0, tau), 0xa1cd76)
     }
   }
@@ -176,6 +209,19 @@ export function butterflyLandscape(parent, h, data, batch, random) {
       plant(add, 'bush', x, 0, z, r, r * 1.66, r, j, green)
     } else if (j % 6 === 3) add('stone', x, -0.15, z, r, size * 0.54, r, j, 0xa6a38a)
     else add(j % 3 ? 'blades' : 'fern', x, 0, z, r, size * 1.59, r, j, green)
+  }
+  // Surround each bed with low groundcover. Keep the flower heads and
+  // flight lanes clear at eye height, including the telephoto view.
+  for (const [cx, cz] of beds.flat()) {
+    for (let i = 0; i < 28; i++) {
+      const a = i * 2.4,
+        d = 0.52 * Math.sqrt(i + 0.64)
+      const x = cx + cos(a) * d,
+        z = cz + sin(a) * d
+      if (distanceToWalk(x, z) < 2.06) continue
+      const r = rnd(0.56, 1.09)
+      add(i % 3 ? 'fern' : 'blades', x, 0, z, r, r * 0.96, r, a, i % 2 ? 0x8cab5a : 0xbdd978)
+    }
   }
   aviaryNet(parent, mats.iron)
   finish()

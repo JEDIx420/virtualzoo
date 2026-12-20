@@ -1689,3 +1689,16 @@ dialog .eyebrow svg {
   opacity: 0;
   pointer-events: none;
 }
+
+/* Clear the keeper's hand during the bite. The camera and navigation
+   remain available, and dragging out of the shot restores the controls. */
+#caption {
+  transition: opacity 0.22s;
+}
+#hud.handoff {
+  background: linear-gradient(#050a0c94, transparent 19%, transparent 82%, #030909a8);
+}
+#hud.handoff #caption {
+  opacity: 0;
+  visibility: hidden;
+}
