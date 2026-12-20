@@ -33,21 +33,21 @@ const features = {
     0.016,
   ],
   panda: [
-    [0.82, 0.696, 0.082],
-    [0.884, 0.689, -0.075],
+    [0.861, 0.674, 0.071],
+    [0.865, 0.669, -0.071],
     0.016,
-    [0.92, 0.58, 0.0],
+    [0.95, 0.582, 0.0],
     0.067,
     [0.95, 0.996, 1.08],
-    0.036,
+    0.029,
   ],
   kangaroo: [
-    [0.528, 1.337, 0.051],
-    [0.489, 1.344, -0.079],
+    [0.514, 1.337, 0.06],
+    [0.511, 1.344, -0.07],
     0.014,
     [0.64, 1.249, -0.015],
     0.039,
-    [0.66, 0.862, 1.04],
+    [0.435, 0.704, 0.92],
     0.021,
   ],
   camel: [
@@ -69,7 +69,8 @@ function groom(mesh, id, rest) {
   if (tufts.has(source)) return tufts.get(source)
   const g = new T.BufferGeometry()
   const src = source.attributes
-  const count = compact ? 3700 : id === 'panda' ? 19500 : 12200
+  const panda = id === 'panda'
+  const count = panda ? (compact ? 7400 : 43800) : compact ? 3700 : 12200
   const vertices = count * 3
   const dst = {
     position: new T.BufferAttribute(new Float32Array(vertices * 3), 3),
@@ -98,18 +99,28 @@ function groom(mesh, id, rest) {
     p.copy(v).applyMatrix4(rest)
     if (p.y < 0.12 || p.distanceToSquared(muzzle) < radius * radius * 1.32) continue
     if (id === 'stag' && p.y > 1.312) continue
+    if (panda && (p.x > 0.825 || (p.y > 0.55 && p.x > 0.768 && Math.abs(p.z) < 0.12))) continue
     const onHead = p.y > features[id][0][1] * 0.83 && p.x > features[id][0][0] * 0.73
     const crest = id === 'zebra' && p.y > 1.22 && p.x < 1 && Math.abs(p.z) < 0.052
     n.fromBufferAttribute(src.normal, i).normalize()
     flow.set(crest ? -0.38 : -0.73, crest ? 1 : -0.76, random() * 0.35 - 0.175)
+    if (panda) {
+      // The hair fans from the snout over the cheeks, then falls
+      // down the flanks. Let the outer hairs stand up on each pinna.
+      const ear = p.y > 0.828 && Math.abs(p.z) > 0.097 && p.x > 0.54
+      flow.set(-0.47 - 0.36 * Math.sin(5 * p.x), ear ? 0.8 : p.y > 0.79 ? -0.36 : -0.98, onHead ? 3 * p.z : 0)
+    }
     flow.addScaledVector(n, -flow.dot(n)).normalize()
     side.crossVectors(flow, n).normalize()
     const len = length * unit * (0.49 + random() * 0.49) * (crest ? 2.3 : onHead ? 0.4 : 1)
-    const width = (0.00042 + random() * 0.00064) * unit
-    const curl = random() * 0.43 + 0.118
+    const width = (0.00042 + random() * 0.00064) * unit * (panda ? 1.36 : 1)
+    const curl = random() * 0.43 + (panda ? 0.26 : 0.118)
     const scatter = (random() - 0.5) * 0.58
     for (let k = 0; k < 3; k++) {
       q.copy(v)
+      // Scatter the roots along the tangent to avoid bunching on
+      // densely tessellated whiskers and the tips of small tufts.
+      if (panda) q.addScaledVector(side, scatter * 0.012 * unit)
       if (k < 2) q.addScaledVector(side, k ? width : -width).addScaledVector(n, -0.00033 * unit)
       else
         q.addScaledVector(flow, len)
@@ -132,14 +143,14 @@ function groom(mesh, id, rest) {
 
 // Keep the strand direction and eyelids attached to the skin through jaw,
 // spine and ear rotations. Use the same program for all six species.
-function surface(material, uniforms) {
-  material.customProgramCacheKey = () => 'grazerCoat-v1'
+function surface(material, uniforms, panda, strand = false) {
+  material.customProgramCacheKey = () => 'grazerCoat-v2' + panda + strand
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms)
     const vars = `
  uniform vec4 eyeR,eyeL,nose;
  uniform vec3 coatTint;
- uniform float closing;
+ uniform float closing, grizzle;
  varying vec3 coatPoint;
  `
     shader.vertexShader =
@@ -160,6 +171,12 @@ function surface(material, uniforms) {
       vars +
       shader.fragmentShader
         .replace(
+          '#include <normal_fragment_begin>',
+          strand
+            ? '#include <normal_fragment_begin>\n normal = normalize(vNormal);'
+            : '#include <normal_fragment_begin>'
+        )
+        .replace(
           '#include <map_fragment>',
           `
  #include <map_fragment>
@@ -171,12 +188,43 @@ function surface(material, uniforms) {
  // Desaturate sunlit ochre and russet fur while keeping the pale markings.
  vec3 tint=mix(vec3(.92,.965,1.),coatTint,smoothstep(.035,.28,hair.r-hair.b));
  vec3 fur=hair*tint;
+ // A muted grey-brown coat on the doe and young. Keep the pale chest,
+ // facial stripe and black tips of the fur visible through the warmer red.
+ float lightness=dot(fur,vec3(.299,.587,.114));
+ fur=mix(fur,vec3(1.06,1.,.93)*lightness,grizzle);
  vec3 coatD=coatPoint*vec3(114.,229.,193.);
  float pixel=max(length(dFdx(coatD)),length(dFdy(coatD)));
  vec3 grain=fract(floor(coatD*vec3(1.24,3.1,2.75))*.1087);
  grain+=dot(grain,grain.yzx+33.33);
  float fibre=fract((grain.x+grain.y)*grain.z)-.5;
  fur*=1.+fibre*.267*(1.-smoothstep(.32,1.28,pixel));
+ ${
+   panda
+     ? `
+ // Give the black guard hairs a cool sheen, keeping eyes and nose dark.
+ // Both pads run diagonally from the brow to the edge of the cheek.
+ vec3 p=coatPoint;
+ float d=abs(p.z);
+ float streak=sin(103.*p.y+49.*p.x+35.*d);
+ float jitter=streak*.002+.006*fibre;
+ vec2 eyePatch=mat2(.737,.676,-.676,.737)*vec2(d-.094,p.y-.648);
+ float mask=(1.-smoothstep(.86,1.12,length((eyePatch+jitter)/vec2(.082,.046))))*smoothstep(.712,.785,p.x);
+ float face=smoothstep(.698,.76,p.x)*smoothstep(.518,.56,p.y)*(1.-smoothstep(.773,.837,p.y));
+ float cheek=face*(1.-wet);
+ // Retain the material's variation in the guard hairs, soften the
+ // sculpted ridges, and leave the naturally stained lower coat warm.
+ vec3 down=mix(vec3(.532,.453,.343),vec3(.775,.750,.682),smoothstep(.26,.73,p.y));
+ vec3 guard=vec3(.013,.012,.013)+.20*hair;
+ float pale=smoothstep(.024,.235,hair.r);
+ vec3 lightCoat=mix(down,fur,.57);
+ fur=mix(guard,lightCoat,pale);
+ fur=mix(fur,mix(lightCoat,vec3(.006,.005,.005)+.35*min(hair,vec3(.028)),mask),cheek);
+ fur=mix(fur,hair,wet);
+ float strandGlow=fract(142.*p.x-95.*p.y+41.*d+.34*streak);
+ fur*=1.+(.18*fibre+.047*(strandGlow-.5))*(1.-smoothstep(.82,2.2,pixel));
+ `
+     : ''
+ }
  vec3 iris=mix(vec3(.006,.004,.003),vec3(.064,.033,.016),smoothstep(.33,.88,length(off)));
  diffuseColor.rgb=mix(fur,iris,eye*(1.-closing));
  `
@@ -195,6 +243,14 @@ function surface(material, uniforms) {
  // Sky reflection on the cornea and soft scattering on the rim of the coat.
  float rim=pow(1.-abs(clamp(dot(normal,normalize(vViewPosition)),-1.,1.)),3.);
  outgoingLight+=rim*diffuseColor.rgb*.118*(1.-wet);
+ ${
+   panda
+     ? `
+ vec3 nap=vec3(.021,.023,.025)*(.24+rim)*min(1.,length(irradiance));
+ outgoingLight+=nap*(1.-smoothstep(.02,.19,diffuseColor.r))*(1.-max(eye,wet));
+ `
+     : ''
+ }
  float gleam=1.-smoothstep(.034,.219,length(vec2(off.x-.061+.65*off.z,off.y-.226)));
  outgoingLight+=vec3(.252,.307,.364)*eye*(1.-closing)*gleam*min(1.,length(irradiance));
  #include <opaque_fragment>
@@ -209,7 +265,7 @@ export function coatAndEars(mesh, b, id, member) {
   rest.elements[13] += b.Torso.position.y
   const tint = new T.Vector3(...tone)
   if (member >= 0) {
-    if (id === 'kangaroo') tint.set(0.458, 0.777, 1.05)
+    if (id === 'kangaroo') tint.set(member === 0 ? 0.316 : 0.38, 0.71, 1.05)
     else tint.multiplyScalar(member === 0 ? 0.91 : 1.12)
   }
   const uniforms = {
@@ -219,6 +275,7 @@ export function coatAndEars(mesh, b, id, member) {
     nose: { value: new T.Vector4(...nose, r) },
     coatTint: { value: tint },
     closing: { value: 0 },
+    grizzle: { value: id === 'kangaroo' ? (member === 0 ? 0.74 : member > 0 ? 0.54 : 0.15) : 0 },
   }
   // SkeletonUtils shares the material with the original animal. Each member
   // needs its own expression and time, but can share the same GPU textures.
@@ -227,12 +284,15 @@ export function coatAndEars(mesh, b, id, member) {
   skin.roughness = 0.879
   skin.normalScale.set(0.61, -0.61)
   if (lite) skin.normalMap = null
-  surface(skin, uniforms)
+  const panda = id === 'panda'
+  if (panda) skin.normalScale.set(0.21, -0.21)
+  surface(skin, uniforms, panda)
   if (!lite) {
     const hair = skin.clone()
     hair.normalMap = null
     hair.roughness = 0.98
     hair.side = T.DoubleSide
+    if (panda || id === 'kangaroo') surface(hair, uniforms, panda, true)
     const fluff = new T.SkinnedMesh(groom(mesh, id, rest), hair)
     fluff.name = 'Guard hairs'
     fluff.bind(mesh.skeleton, mesh.bindMatrix)

@@ -195,3 +195,40 @@ test('foraging sweeps the muzzle close to the ground and blends back into a norm
     assert.ok(last.y > 0.6)
   }
 })
+
+test('guard hairs share the coat mesh and stay attached when the bear turns', () => {
+  const skin = (root) => {
+    let body
+    root.traverse((mesh) => {
+      if (mesh.isSkinnedMesh && mesh.material.map) body = mesh
+    })
+    return body
+  }
+  const original = skin(model).geometry
+  const base = original.attributes.position.count
+  const rig = rigBear(habitats[0], clone(model))
+  const bear = skin(rig.root)
+  const { index, attributes } = bear.geometry
+  assert.notEqual(original, bear.geometry)
+  assert.equal(original.attributes.position.count, base)
+  const extra = index.count - original.index.count
+  assert.ok(extra > 3000 && extra % 3 === 0)
+  assert.equal(attributes.position.count, base + extra)
+  const a = newAnimal(habitats[0])
+  for (let frame = 0; frame < 80; frame++) {
+    step(a, 1 / 30, true, 1, 0.55)
+    rig.update(1 / 30, a)
+  }
+  rig.root.updateMatrixWorld(true)
+  const point = (i) => bear.applyBoneTransform(i, new Vector3().fromBufferAttribute(attributes.position, i))
+  for (let i = base; i < base + extra; i += 3 * 127) {
+    const root = point(i).lerp(point(i + 1), 0.5)
+    const length = point(i + 2).distanceTo(root)
+    assert.ok(length > 0 && length < 0.073, 'coat stretched off the skin')
+    for (const attr of [attributes.uv, attributes.skinIndex, attributes.skinWeight]) {
+      for (let j = 0; j < attr.itemSize; j++) {
+        assert.equal(attr.getComponent(i, j), attr.getComponent(i + 2, j))
+      }
+    }
+  }
+})

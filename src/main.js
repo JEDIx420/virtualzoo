@@ -634,6 +634,11 @@ function view(dt) {
       a.y +
       scale * height * (0.457 - 0.045 * strideView - (h.id === 'giraffe' ? 0 : 0.094 * (a.forage || 0))) +
       (a.leap?.height || 0) * 0.65
+    if (h.id === 'kangaroo' && a.leap) {
+      // Anticipate takeoff so the ears clear the HUD while the lens
+      // catches up. Ease back before the feet reach the landing.
+      target.y += 0.31 * scale * a.leap.lift * smooth((0.92 - a.leap.phase) / 0.56)
+    }
   } else if (mode === 2) {
     const ahead =
       (a.scale || 1) *

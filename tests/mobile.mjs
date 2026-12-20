@@ -34,7 +34,7 @@ try {
   })
   let attempts = 0
   const failed = new Set()
-  await page.route('**/mobile/animals/*.glb', (route) => {
+  await page.route(/\/mobile\/animals\/[^/?]+\.glb(?:\?.*)?$/, (route) => {
     const file = route.request().url()
     if (!failed.size) failed.add(file)
     if (failed.has(file) && ++attempts === 1) return route.abort()

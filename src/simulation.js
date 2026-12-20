@@ -418,6 +418,8 @@ export function label(a) {
   if (a.diving) return a.submersion < 0.85 ? 'Diving' : 'Submerged'
   if (a.submersion > 0.13) return 'Surfacing'
   if (a.swim > 0.5) return abs(a.speed) > 0.15 ? 'Swimming' : 'Floating'
+  if (a.h.id === 'kangaroo' && a.speed > 1.85 * Math.sqrt(a.scale || 1))
+    return a.speed > 4.5 * Math.sqrt(a.scale || 1) ? 'Bounding' : 'Hopping'
   if (abs(a.speed) > 0.15) return abs(a.speed) > 2 ? 'Running' : 'Walking'
   return a.h.id === 'crocodile' ? 'Basking' : 'Resting'
 }

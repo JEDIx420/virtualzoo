@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { loadAnimal } from './resources.js'
+import { bearCoat } from './bearCoat.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { makeSupport, makeLeg } from './megaik.js'
 import { clamp, damp, smooth } from './simulation.js'
@@ -12,7 +13,7 @@ export async function createBear(h) {
   return rigBear(h, clone((await source).scene))
 }
 
-function pelage(scene, h) {
+function pelage(scene, h, blink) {
   const black = h.id === 'blackBear'
   const grizzly = h.id === 'grizzly'
   scene.traverse((mesh) => {
@@ -20,43 +21,6 @@ function pelage(scene, h) {
     mesh.frustumCulled = false
     mesh.castShadow = mesh.receiveShadow = true
     if (!mesh.material.map) return
-    const mat = (mesh.material = mesh.material.clone())
-    mat.map.anisotropy = 4
-    mat.normalScale.setScalar(0.77)
-    mat.roughness = 0.96
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.bearColor = { value: new T.Vector2(black ? 1 : 0, grizzly ? 1 : 0) }
-      shader.vertexShader =
-        'varying vec3 pelt;\n' +
-        shader.vertexShader.replace(
-          '#include <begin_vertex>',
-          `
-        #include <begin_vertex>
-        pelt=position;
-      `
-        )
-      shader.fragmentShader =
-        'varying vec3 pelt; uniform vec2 bearColor;\n' +
-        shader.fragmentShader.replace(
-          '#include <map_fragment>',
-          `
-        #include <map_fragment>
-        vec3 brown=diffuseColor.rgb;
-        float value=dot(brown,vec3(.299,.587,.114));
-        float muzzle=smoothstep(.94,1.057,pelt.x)*smoothstep(.78,.93,pelt.y)*(1.-smoothstep(1.06,1.135,pelt.y));
-        float top=smoothstep(.62,1.22,pelt.y);
-        float silver=smoothstep(.07,.41,value)*top*(1.-smoothstep(.54,.74,pelt.x));
-        vec3 tips=mix(brown*vec3(.76,.91,1.),vec3(value)*vec3(1.52,1.23,.93),.57*silver);
-        vec3 umber=mix(brown*vec3(.36,.44,.49),brown*.74,max(muzzle,.16*silver));
-        vec3 charcoal=vec3(.175,.185,.191)*value+.022*brown;
-        charcoal+=vec3(.037,.029,.023)*silver;
-        charcoal=mix(charcoal,brown*vec3(.52,.65,.74),muzzle);
-        diffuseColor.rgb=mix(mix(umber,tips,bearColor.y),charcoal,bearColor.x);
-      `
-        )
-    }
-    mat.customProgramCacheKey = () => 'bear-pelt'
-    if (grizzly) return
     // Redistribute mass along the back, chest and flanks without changing
     // paw heights or the lip seam. The black bear's rump sits above its
     // withers. The brown bear keeps a broad muscular shoulder crest.
@@ -79,15 +43,32 @@ function pelage(scene, h) {
       const trunk = smooth((0.95 - x) / 0.32) * smooth((y - 0.24) / 0.44)
       const abdomen = smooth((x + 0.6) / 0.32) * smooth((0.28 - x) / 0.28)
       const under = abdomen * smooth((0.93 - y) / 0.49)
-      const tail = smooth((-x - 0.96) / 0.23)
+      // Short, rounded pinnae on the broader brow. Narrower cheeks and
+      // tall oval ears give the smaller black bear a distinct silhouette.
+      const cheeks = smooth((x - 0.45) / 0.31) * smooth((0.993 - x) / 0.13) * smooth((y - 0.59) / 0.27)
+      const ruff = smooth((x - 0.08) / 0.47) * smooth((0.92 - x) / 0.18)
+      const throat = ruff * smooth((y - 0.38) / 0.26) * smooth((1.02 - y) / 0.23)
       const top = black
-        ? -0.235 * crest + 0.047 * hip + 0.036 * ears + 0.035 * bridge
-        : -0.111 * crest + 0.026 * hip
+        ? -0.229 * crest + 0.044 * hip + 0.031 * ears + 0.032 * bridge
+        : grizzly
+          ? -0.037 * crest + 0.011 * hip
+          : -0.103 * crest + 0.027 * hip + 0.008 * ears
       const girth = black
-        ? -(0.156 + 0.139 * shoulder) * trunk + 0.15 * ears
-        : (0.042 - 0.149 * shoulder) * trunk
-      const belly = under * (black ? 0.04 : 0.079) * smooth((y - 0.21) / 0.2)
-      p.setXYZ(i, x + 0.087 * tail, y + top - belly + (0.935 - y) * 0.65 * tail, z * (1 + girth))
+        ? -(0.116 + 0.138 * shoulder) * trunk - 0.079 * cheeks + 0.099 * ears
+        : (grizzly ? -0.065 * shoulder * trunk : (0.035 - 0.119 * shoulder) * trunk) +
+          (grizzly ? 0.128 : 0.082) * cheeks
+      const belly = under * (black ? 0.011 : grizzly ? 0.012 : 0.046) * smooth((y - 0.21) / 0.2)
+      const chin = (black ? 0.024 : grizzly ? 0.067 : 0.052) * throat
+      // Fold the long hanging tail into a short, downturned stump. Keep
+      // the outer thighs fixed where they meet the rump.
+      const stump = smooth((-x - 0.949) / 0.26)
+      const recess = smooth((y - 1.054) / 0.18) * cheeks
+      p.setXYZ(
+        i,
+        x + 0.132 * stump + (black ? -0.024 : 0.015) * recess,
+        y + top - belly - chin + (0.905 - y) * 0.7 * stump,
+        (z + 0.106 * stump) * (1 + girth)
+      )
       // Some underside vertices were weighted to the shins. Keep their
       // volume under the spine instead of pulling it into the next stride.
       if (abdomen && y > 0.39 && y < 0.78 && abs(z) < 0.28) {
@@ -113,10 +94,11 @@ function pelage(scene, h) {
       }
     }
     p.needsUpdate = true
+    bearCoat(mesh, h, blink)
   })
 }
 
-function face(bones) {
+function face(bones, blink) {
   const { Head, Jaw } = bones
   const round = new T.SphereGeometry(1, 18, 12)
   const make = (parent, color, x, y, z, w, h, d, roughness) => {
@@ -128,14 +110,10 @@ function face(bones) {
   }
   const tongue = make(Jaw, 0x813941, 0.091, -0.008, 0, 0.089, 0.014, 0.046, 0.51)
   const throat = make(Jaw, 0x341419, 0.024, 0.007, 0, 0.062, 0.055, 0.059, 0.79)
-  const eyes = [],
-    teeth = []
+  const teeth = []
   const ivory = new T.MeshStandardMaterial({ color: 0xe9d6b4, roughness: 0.32 })
   const tooth = new T.CylinderGeometry(0.009, 0.002, 0.039, 9)
   for (const side of [-1, 1]) {
-    const iris = make(Head, 0x25180f, 0.232, 0.018, side * 0.091, 0.012, 0.011, 0.018, 0.21)
-    iris.rotation.y = -side * 0.47
-    eyes.push(iris)
     for (const upper of [true, false]) {
       const canine = new T.Mesh(tooth, ivory)
       if (upper) {
@@ -159,8 +137,10 @@ function face(bones) {
     pose(t, gape) {
       for (const part of teeth) part.visible = gape > 0.12
       tongue.visible = throat.visible = gape > 0.12
-      const lid = 1 - 0.86 * max(0, sin(1.58 * t + 0.43 * sin(0.9 * t))) ** 221
-      for (const eye of eyes) eye.scale.y = 0.011 * lid
+      // Vary the interval between blinks while keeping the closure brief.
+      const beat = Math.floor(t / 4.38)
+      const phase = t - beat * 4.38 - 2.09 - 0.86 * sin(beat * 1.17) - 0.78 * sin(beat * 2.73)
+      blink.value = smooth(phase / 0.068) * smooth((0.222 - phase) / 0.139)
     },
   }
 }
@@ -195,8 +175,9 @@ export function rigBear(h, model) {
   model.traverse((node) => {
     if (node.isBone) bones[node.name] = node
   })
-  pelage(model, h)
-  const muzzle = face(bones)
+  const blink = { value: 0 }
+  pelage(model, h, blink)
+  const muzzle = face(bones, blink)
   const { Spine, Hip, Chest, Neck, Head, Jaw, EarL, EarR, Tail } = bones
   const black = h.id === 'blackBear'
   const width = black ? 0.86 : h.id === 'brownBear' ? 0.94 : 1
@@ -313,7 +294,8 @@ export function rigBear(h, model) {
     Neck.position.y -= 0.1 * forage
     // The muzzle hangs forward of the shoulders and follows the ground
     // while walking. Relinquish this offset to the feeding solve on approach.
-    const carriage = (black ? 0.238 : h.id === 'brownBear' ? 0.161 : 0.055) * (1 - dip) * (1 - chew)
+    const posture = black ? 0.25 : h.id === 'brownBear' ? 0.179 : 0.073
+    const carriage = (posture + 0.097 * walk + 0.031 * relaxed * angle) * (1 - dip) * (1 - chew)
     Neck.rotation.set(
       0.018 * angle,
       swivel,
@@ -372,6 +354,7 @@ export function rigBear(h, model) {
       const side = ear === EarL ? -1 : 1
       const flick = max(0, sin(t * 1.4 + side * 0.37)) ** 16
       ear.rotation.x = side * (0.037 * breathing + 0.32 * flick * sin(t * 27))
+      ear.rotation.y = clamp(0.52 * swivel + side * (0.08 * angle + 0.28 * flick), -0.35, 0.35)
       ear.rotation.z = 0.095 * weight * cos(step + 0.41 * side) + 0.16 * flick
     }
     const duty = 0.655 - 0.121 * quick - 0.171 * canter

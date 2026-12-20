@@ -30,12 +30,15 @@ try {
   })
   page.on('response', (r) => {
     if (r.status() >= 400) errors.push(r.status() + ' ' + r.url())
-    if (r.ok() && /\.glb$/i.test(r.url())) models.add(decodeURIComponent(new URL(r.url()).pathname))
+    const { pathname } = new URL(r.url())
+    if (r.ok() && /\.glb$/i.test(pathname)) models.add(decodeURIComponent(pathname))
   })
   const assetCount = () =>
     page.evaluate(
       () =>
-        performance.getEntriesByType('resource').filter((r) => /\.(glb|bin|webp|gltf)$/i.test(r.name)).length
+        performance
+          .getEntriesByType('resource')
+          .filter((r) => /\.(glb|bin|webp|gltf)$/i.test(new URL(r.name).pathname)).length
     )
   const view = page.locator('#camera span')
   const stops = page.locator('#stops button')

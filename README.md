@@ -50,11 +50,13 @@ The first camera is **Visitor** while walking and **Orbit** while playing. Selec
 
 In a group habitat, **E** puts you in control of the first adult. Use **Q** to take over another member where they are standing or swimming. Each animal keeps its own momentum. Cats leap, bears bound, crocodilians hop or lunge and sharks surge upward. Hippos push off underwater and stamp on shore. Elephants raise their trunks. The movement action rests briefly after each use and is unavailable during meals. The walk-in aviaries and snake displays use observation cameras.
 
+When playing as a red kangaroo, hold **W** for paired hops or **Shift + W** for longer bounds. Press **J** for a single high hop. On a phone, ease the stick forward to see the short, tail-supported steps the kangaroos also use while grazing.
+
 Swim out past the shallow bank and press **B** to dive. The automatic camera rises so you can see through the surface. Press **B** again to come up, or wait for the animal to take a breath. Each resident can dive independently. A meal, a push-off or a return to shore brings the animal back up.
 
 ## Feeding
 
-In **Grasslands** and **World trail**, choose **Hand feed** or press **F** to offer a portion at the rail. Try grass for a zebra and acacia leaves for a giraffe. The selected animal comes to the gloved hand, takes the food and chews. Drag to watch from another angle. After the meal, your usual camera takes over.
+In **Grasslands** and **World trail**, choose **Hand feed** or press **F** to offer a portion at the rail. Try grass for a zebra and acacia leaves for a giraffe. The selected animal comes to the gloved hand, takes the food and chews. Watch the giraffe curl its tongue around the leaves and pull them in as the keeper opens their fingers. Drag to watch from another angle. After the meal, your usual camera takes over.
 
 Prepared food goes to the animal you controlled when you requested it. All hunters can compete for live prey. Each enclosure has three portions. A fish uses one, a chicken uses two, and a goat or deer uses the entire remaining ration. After the last portion is eaten, the feeding controls disappear for three minutes of active play. Switching viewpoints or walking to another animal keeps the timer running. Pausing the tour pauses digestion.
 
@@ -107,7 +109,7 @@ In both walk-in aviaries, follow the boardwalk or press **E** to move between lo
 
 In **Grasslands** and **World trail**, select **3** for Close-up. The camera turns alongside a moving animal and opens up enough to show its footfalls. At the rail, the controls briefly fade so you can see the hand release the food.
 
-The six mammals use procedural animation. Each limb follows a curved path to its next foothold, then stays planted while the body moves over it. Separate joints drive the ears, lower jaw and the tip of the kangaroo’s tail. Their motion takes cues from [giraffe running footage and gait analysis](https://pmc.ncbi.nlm.nih.gov/articles/PMC6376938/), [kangaroo tail propulsion](https://pmc.ncbi.nlm.nih.gov/articles/PMC4126630/) and [zebra behaviour](https://animals.sandiegozoo.org/animals/zebra). The jump heights, feeding distances and durations are tuned for play.
+The six mammals use procedural animation. Each limb follows a curved path to its next foothold, then stays planted while the body moves over it. Separate joints drive the ears, lower jaw and six sections of the kangaroo’s tail. The [red kangaroo hopping study](https://spot.colorado.edu/~kram/kangaroo.pdf) informed the change in stride length with speed. The heel rolls up over the toes using a separate [ankle and toe joint](https://elifesciences.org/articles/96437/figures). Their motion takes cues from [giraffe running footage and gait analysis](https://pmc.ncbi.nlm.nih.gov/articles/PMC6376938/), [kangaroo tail propulsion](https://pmc.ncbi.nlm.nih.gov/articles/PMC4126630/) and [zebra behaviour](https://animals.sandiegozoo.org/animals/zebra). The jump heights, feeding distances and durations are tuned for play.
 
 **Watch for tracks.** Paws and feet leave different impressions on grass, sand, earth and mud. Rain shortens their lifetime. On slopes, animals slow down, lift their feet higher and brace across the grade. Herd members anticipate crossings and give one another room, even when you drive one of them.
 

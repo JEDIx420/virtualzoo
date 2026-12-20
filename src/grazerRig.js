@@ -1,3 +1,4 @@
+import { kangarooTail } from './kangarooTail.js'
 import * as T from 'three'
 import { coatAndEars } from './grazerCoat.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
@@ -37,7 +38,10 @@ function spine(b, h) {
   const [neck, mid, head, down, curve, look] = reach[h.id]
   const roo = h.id === 'kangaroo',
     long = h.id === 'giraffe',
-    panda = h.id === 'panda'
+    panda = h.id === 'panda',
+    zebra = h.id === 'zebra',
+    camel = h.id === 'camel'
+  const balanceTail = roo && kangarooTail(b, h)
   const chest = b.Chest.position.clone(),
     hip = b.Hip.position.clone()
   const torsoY = b.Torso.position.y
@@ -59,7 +63,7 @@ function spine(b, h) {
     const g = stride.advance(a, dt, target)
     browse = g.reset ? target : damp(browse, target, food ? 11 : 8, dt)
     const graze = browse * (1 - g.lift)
-    const chew = max(a.chew || 0, 0.69 * graze)
+    const chew = max(a.chew || 0, 0.69 * graze) * (1 - (a.browseGrip || 0))
     const { phase, run, trot, motion, brace, lift } = g
     const wave = tau * phase,
       body = motion * (1 - lift)
@@ -82,12 +86,12 @@ function spine(b, h) {
     drive = shift(drive, clamp((a.acceleration || 0) * 0.01, -0.055, 0.045), 5.8)
     swivel = shift(swivel, clamp(a.turn * 0.12, -0.17, 0.17), 6)
     const balance = drive + 0.14 * (j?.pitch || 0)
-    const hipBob = -cos(wave - 0.99),
-      chestBob = -cos(wave - 3.39)
+    const hipBob = -cos(wave - (zebra ? 1.13 : 0.99)),
+      chestBob = -cos(wave - (zebra ? 3.2 : 3.39))
     const flex = sin(wave * 2 - 1.36)
     const step = body * ((0.012 + 0.012 * trot) * flex * (1 - gallop) - 0.029 - 0.024 * trot - 0.022 * run)
     const air = g.air
-    const compress = roo ? run * max(0, sin(PI * clamp(phase / g.duty))) * 0.099 : 0
+    const compress = roo ? g.compression : 0
     const settle = graze * (h.id === 'stag' ? 0.151 : panda ? 0.089 : h.id === 'camel' ? 0.081 : 0.025)
     b.Torso.position.y =
       torsoY + size * (step + 0.0045 * breathe - 0.084 * load) - settle + air - 0.084 * brace - compress
@@ -110,11 +114,63 @@ function spine(b, h) {
       -swivel * 0.42 + clamp((fr.reach - fl.reach) * 0.165, -0.13, 0.13),
       pitch - 0.041 * push * flex + 0.005 * breathe
     )
-    let liftNeck = 0
+    // A stride travels from pelvis to withers, then along the neck.
+    // These offsets move the limb anchors *before* solving the chains.
+    let liftNeck = 0,
+      recoil = 0,
+      scan = 0
+    if (panda) {
+      const rocking = body * (1 - 0.55 * run) * sin(wave - 0.52)
+      const roll = body * (0.5 + 0.5 * run) * sin(2 * wave - 1.54)
+      b.Hip.position.z += 0.018 * rocking
+      b.Chest.position.z -= 0.011 * rocking
+      b.Hip.rotation.x += 0.047 * rocking
+      b.Chest.rotation.x -= 0.051 * rocking
+      b.Hip.position.y += 0.014 * roll
+      b.Chest.position.y += body * 0.013 * sin(2 * wave - 0.34)
+      b.Torso.position.y += body * 0.012 * sin(2 * wave - 1.02)
+      const nose = sin(4.71 * t + 0.82 * sin(t * 1.95))
+      liftNeck = (-0.226 * body + 0.044 * roll + 0.027 * nose) * (1 - graze) * (1 - food)
+      recoil = 0.055 * body * (1 - food) - 0.012 * nose
+      scan = (0.075 * rocking + 0.026 * sin(t * 3.6)) * (1 - food)
+    } else if (camel) {
+      const roll = body * sin(wave - 0.33)
+      const crest = body * cos(wave * 2 - 0.82)
+      b.Chest.position.z += 0.044 * roll
+      b.Hip.position.z += 0.038 * body * sin(wave + 0.22)
+      b.Chest.rotation.x += 0.045 * roll
+      b.Hip.rotation.x += 0.054 * body * sin(wave + 0.17)
+      b.Chest.position.y += 0.019 * crest
+      b.Hip.position.y += 0.018 * body * cos(wave * 2 + 0.31)
+      b.Torso.position.y += 0.012 * body * cos(wave * 2 + 0.7)
+      // The long neck leads the turn, then takes up the side-to-side pace.
+      liftNeck = (0.056 * body * sin(wave * 2 - 0.38) - 0.027 * crest) * (1 - graze)
+      recoil = -0.057 * body * sin(wave * 2 - 1.47) * (1 - graze)
+      scan = 0.072 * body * sin(wave - 1.08)
+    } else if (zebra) {
+      const collect = body * run * cos(wave - 1.48)
+      const pushOff = body * run * sin(wave - 0.5)
+      const trotLift = body * (1 - run) * trot
+      b.Hip.rotation.z += 0.086 * collect
+      b.Chest.rotation.z -= 0.041 * collect
+      b.Hip.position.x += 0.034 * collect
+      b.Chest.position.x -= 0.019 * collect
+      b.Torso.position.y +=
+        body * run * (0.009 - 0.034 * cos(wave - 2.35)) - 0.014 * trotLift * cos(wave * 2 - 1.1)
+      b.Chest.position.y += 0.018 * pushOff
+      b.Hip.position.y -= 0.012 * pushOff
+      liftNeck =
+        (body * (1 - trot) * 0.055 * sin(wave * 2 - 0.72) + 0.084 * body * run * sin(wave - 1.91)) *
+        (1 - graze)
+      recoil = -0.052 * body * run * sin(wave - 2.24)
+    }
     if (roo) {
       // Pitch about the pelvis. Moving just the arms leaves the short
       // forelimbs reaching for the ground from a standing shoulder.
-      const lean = brace * (1.266 + 0.045 * sin(wave - 0.6)) + 0.43 * max(run * motion, lift)
+      const hop = max(lift, run * motion)
+      const gather = cos(wave - 0.84)
+      const lean = brace * (1.266 + 0.045 * sin(wave - 0.6)) + (0.61 + 0.101 * gather) * hop
+      b.Hip.position.y += 0.018 * g.tailLoad
       const x = chest.x - hip.x,
         y = chest.y - hip.y
       b.Chest.position.x = hip.x + x * cos(lean) + y * sin(lean)
@@ -122,20 +178,9 @@ function spine(b, h) {
       b.Chest.rotation.z = pitch - lean
       b.Hip.rotation.z = pitch * 0.38 - 0.24 * lean
       liftNeck = 0.54 * lean * (1 - graze)
-      // Keep the tail on the substrate for the support phase. The base
-      // rises behind the animal for a hop and the tip follows with lag.
-      const hop = max(lift, run * motion)
-      const bankHeight = clamp((grade(-0.54) - a.y) / g.s, -0.129, 0.129)
-      const tipHeight = clamp((grade(-1.03) - grade(-0.54)) / g.s, -0.11, 0.11)
-      const tail =
-        -0.017 -
-        brace * (0.228 + 0.026 * cos(wave)) -
-        hop * (0.496 + 0.087 * sin(wave - 0.87)) -
-        bankHeight * 1.74
-      b.Tail.rotation.z = tail - b.Hip.rotation.z
-      if (b.TailTip)
-        b.TailTip.rotation.z =
-          0.35 * brace + hop * (0.362 + 0.058 * sin(wave - 1.56)) + bankHeight * 1.74 - tipHeight * 1.84
+      liftNeck += hop * (0.095 + 0.046 * cos(wave + 0.26))
+      recoil = hop * (0.221 + 0.048 * gather)
+      balanceTail(a, g, hop)
     } else b.Tail.rotation.z = -0.32 * run - 0.071 * body * sin(wave - 0.25) - 0.048 * sin(3.23 * t)
     b.Tail.rotation.x = (roo ? 0.032 : 0.144) * sin(2.19 * t + sin(2 * t)) + 0.086 * body * sin(wave)
     b.Tail.rotation.y =
@@ -160,12 +205,13 @@ function spine(b, h) {
       0.39 * pitch
     b.Mid.rotation.z = mid * food + curve * graze + 0.34 * nod + 0.091 * stretch
     b.Head.rotation.z =
-      head * food + look * graze - 0.79 * nod + 0.116 * run + 0.019 * chew * chewing - 0.51 * pitch
+      head * food + look * graze + recoil - 0.79 * nod + 0.116 * run + 0.019 * chew * chewing - 0.51 * pitch
     b.Neck.rotation.y = -0.31 * gaze + 0.041 * sway * relaxed
-    b.Head.rotation.y = -0.46 * gaze + relaxed * (0.092 * sin(1.18 * t) + 0.121 * sway)
+    b.Head.rotation.y = scan - 0.46 * gaze + relaxed * (0.092 * sin(1.18 * t) + 0.121 * sway)
     b.Head.rotation.x = -0.68 * bank + 0.034 * relaxed * sin(0.83 * t)
     b.Jaw.rotation.z = -0.21 * a.bite - chew * (0.089 + 0.072 * chewing)
     b.Jaw.rotation.y = chew * 0.043 * sin(t * 10.28 + 0.81 + 0.49 * sin(2.61 * t))
+    if (long) b.Jaw.rotation.z -= 0.148 * (a.browseGrip || 0)
     g.bank = bank
     stride.solve(g)
   }

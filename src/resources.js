@@ -91,7 +91,8 @@ if (compact) {
 }
 
 export function loadAnimal(id) {
-  return loadAsset(models, textureRoot + 'animals/' + id + '.glb')
+  const revision = import.meta.env?.ZOO_RIG_VERSIONS?.[id]
+  return loadAsset(models, textureRoot + 'animals/' + id + '.glb' + (revision ? '?v=' + revision : ''))
 }
 
 export function loadCustom(path) {

@@ -21,6 +21,7 @@ for (const h of fullZoo.habitats.filter((h) => h.grazer)) {
     const scene = new Scene()
     const draw = handFeeding(scene)
     const hand = scene.children[0]
+    const tongue = hand.getObjectByName('Prehensile tongue')
     const dt = 1 / 50
     const rig = await loadRig(h)
     for (const aspect of [390 / 844, 390 / 664, 16 / 9]) {
@@ -45,7 +46,21 @@ for (const h of fullZoo.habitats.filter((h) => h.grazer)) {
         const portion = hand.children.slice(1).find((c) => c.visible)
         const lip = rig.feedPoint.getWorldPosition(new Vector3())
         const distance = gap(portion, lip)
-        assert.ok(distance < 0.078, h.id + ' missed food by ' + distance + ' m')
+        if (h.id === 'giraffe' && a.meal.age < 1.08) {
+          // The tongue bridges the gap until the leaves reach the lips.
+          assert.ok(tongue.visible)
+          assert.ok(gap(tongue, lip) < 0.05, 'tongue detached from muzzle')
+          if (a.meal.age < 0.65) assert.ok(distance > 0.12, 'keeper pushed the food straight into the mouth')
+          const q = new Vector3()
+          const attr = tongue.geometry.attributes.position
+          let contact = Infinity
+          for (let j = 0; j < attr.count; j += 8)
+            contact = Math.min(contact, gap(portion, tongue.localToWorld(q.fromBufferAttribute(attr, j))))
+          assert.ok(contact < 0.02, 'tongue missed branch by ' + contact + ' m')
+        } else {
+          assert.ok(distance < 0.078, h.id + ' missed food by ' + distance + ' m')
+          if (a.meal.age > 1.33 || h.id !== 'giraffe') assert.equal(tongue.visible, false)
+        }
         camera.updateMatrixWorld()
         if (a.meal.age < 0.81) {
           const palm = hand.position.clone().project(camera)
@@ -62,6 +77,17 @@ for (const h of fullZoo.habitats.filter((h) => h.grazer)) {
           Math.abs(screen.x) < 0.7 && Math.abs(screen.y) < 0.56 && screen.z < 1,
           'muzzle out of frame'
         )
+        if (a.meal.age < 0.75) {
+          a.meal.watch = true
+          const view = camera.clone()
+          draw(a, rig, camera)
+          assert.equal(hand.children[0].visible, false)
+          assert.ok(hand.visible && portion.visible)
+          assert.equal(tongue.visible, h.id === 'giraffe')
+          assert.ok(view.position.equals(camera.position) && view.quaternion.equals(camera.quaternion))
+          assert.equal(view.fov, camera.fov)
+          a.meal.watch = false
+        }
         checked++
       }
       assert.ok(checked >= 12)
