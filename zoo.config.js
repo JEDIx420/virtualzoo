@@ -2,7 +2,7 @@
 // See examples/custom-zoo.js for a working model and animation setup.
 export default {
   title: 'Virtual Zoo',
-  coffee: 'jayanand',
+  chai: 'jayanand.jayakumar',
   cover: { url: 'field-cover.webp', species: 'Bengal tiger', latin: 'Panthera tigris tigris' },
 
   // Order, remove, or repeat exhibits. An object can override individual fields.

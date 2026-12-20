@@ -9,7 +9,7 @@ npm ci
 npm run dev
 ```
 
-Open the local address printed by Vite. Edit [zoo.config.js](zoo.config.js) to change the zoo name, loading portrait and trail. The optional `coffee` field is a Buy Me a Coffee username. Replace it with yours or remove the field to hide the support link.
+Open the local address printed by Vite. Edit [zoo.config.js](zoo.config.js) to change the zoo name, loading portrait and trail. The optional `chai` field is a Buy Me a chai username. Replace it with yours or remove the field to hide the support link.
 
 ## Try a three-stop trail
 

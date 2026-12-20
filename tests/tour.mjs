@@ -69,13 +69,14 @@ try {
   assert.equal(await page.locator('#error').isVisible(), false, errors.join('\n'))
   assert.equal(await page.locator('#progress').getAttribute('value'), '100')
   assert.equal(await page.textContent('#continue'), 'Welcome to the Jungle')
-  assert.equal(await page.isVisible('#coffee'), !!config.coffee)
-  if (config.coffee) {
+  assert.equal(await page.isVisible('#chai'), !!config.chai)
+  if (config.chai) {
+    assert.equal(await page.textContent('#chai'), 'Buy Me a chai')
     assert.equal(
-      await page.getAttribute('#coffee', 'href'),
-      'https://buymeacoffee.com/' + encodeURIComponent(config.coffee)
+      await page.getAttribute('#chai', 'href'),
+      'https://buymeachai.in/' + encodeURIComponent(config.chai)
     )
-    assert.equal(await page.getAttribute('#coffee', 'target'), '_blank')
+    assert.equal(await page.getAttribute('#chai', 'target'), '_blank')
   }
   await page.click('#continue')
   await page.waitForSelector('#loading', { state: 'hidden', timeout: 60000 })

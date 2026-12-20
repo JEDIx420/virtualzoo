@@ -28,10 +28,10 @@ export default defineConfig({
         const accent = parts.length > 1 ? ' <em>' + escape(parts.pop()) + '</em>' : ''
         const vars = {
           title: escape(title),
-          coffee: config.coffee
-            ? '<a id="coffee" href="https://buymeacoffee.com/' +
-              encodeURIComponent(config.coffee) +
-              '" target="_blank" rel="noopener noreferrer"><i data-lucide="coffee"></i>Buy Me a Coffee<i data-lucide="arrow-up-right"></i></a>'
+          chai: config.chai
+            ? '<a id="chai" href="https://buymeachai.in/' +
+              encodeURIComponent(config.chai) +
+              '" target="_blank" rel="noopener noreferrer"><i data-lucide="coffee"></i>Buy Me a chai<i data-lucide="arrow-up-right"></i></a>'
             : '',
           wordmark: escape(parts.join(' ')) + accent,
           count: String(habitats.length).padStart(2, '0'),
